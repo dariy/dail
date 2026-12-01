@@ -45,6 +45,8 @@ impl Clock for ManualClock {
 struct ServingBackend {
     hub: Arc<ServeHub>,
     blobs: HashMap<String, Vec<u8>>,
+    /// The values the server handed to its keyring (`store_secret`).
+    stored: Arc<std::sync::Mutex<Vec<String>>>,
 }
 
 impl Backend for ServingBackend {
@@ -58,6 +60,9 @@ impl Backend for ServingBackend {
 
     fn execute(&self, effect: Effect) -> BoxFuture<'_, Result<Vec<Event>, SyncError>> {
         Box::pin(async move {
+            if let Effect::StoreSecret { value, .. } = &effect {
+                self.stored.lock().unwrap().push(value.expose().to_owned());
+            }
             match self.hub.execute(&effect).await {
                 Some(result) => result,
                 None => Ok(vec![Event::Persisted {}]),
@@ -80,6 +85,7 @@ struct Fixture {
     server: DailServer,
     addr: SocketAddr,
     fingerprint: String,
+    stored: Arc<std::sync::Mutex<Vec<String>>>,
 }
 
 fn temp_dir(name: &str) -> PathBuf {
@@ -94,9 +100,11 @@ async fn serve(name: &str, allow_send: bool) -> Fixture {
     let clock = Arc::new(ManualClock(AtomicI64::new(1_700_000_000_000)));
     let config = Arc::new(ConfigStore::open(dir.join("config.toml")).unwrap());
     let hub = Arc::new(ServeHub::new(config, Arc::clone(&clock) as Arc<dyn Clock>));
+    let stored = Arc::default();
     let backend = Arc::new(ServingBackend {
         hub: Arc::clone(&hub),
         blobs: HashMap::from([(BLOB.to_owned(), b"From: a\r\n\r\nbody".to_vec())]),
+        stored: Arc::clone(&stored),
     });
     let seeds = Arc::new(CounterSeeds::starting_at(1));
     let session = Session::open(backend, Arc::clone(&clock) as Arc<dyn Clock>, seeds.clone())
@@ -123,6 +131,7 @@ async fn serve(name: &str, allow_send: bool) -> Fixture {
         server,
         addr,
         fingerprint: identity.fingerprint().to_owned(),
+        stored,
     }
 }
 
@@ -898,4 +907,133 @@ fn old_uploads_no_draft_names_are_swept() {
         0
     );
     std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+}
+
+/// A raw connection of a paired device after `hello`: the test reads the server's frames as
+/// they arrive (a `RemoteClient` parses them into types whose secrets print `<redacted>`).
+async fn hello_raw(fx: &Fixture, token: &Secret) -> app_sync::rpc::RpcClient {
+    let rpc = fx.raw().await;
+    rpc.call(
+        "hello",
+        json!({ "token": token.expose(), "protocol": serve::PROTOCOL, "client_version": "test" }),
+    )
+    .await
+    .unwrap();
+    rpc
+}
+
+/// Secrets travel one way only (SRV-14): a device's passwords reach the server's keyring, and no
+/// frame the server sends back (answers, a resend's answer from memory, previews, refusals,
+/// `state`, `watch`) nor its answers file carries them.
+#[tokio::test]
+async fn secrets_reach_the_server_and_nothing_it_sends_back_carries_them() {
+    // Obviously fake values; no real credential is used in tests.
+    const PASSWORD: &str = "fake-password-sent-by-a-device";
+    const NEW_PASSWORD: &str = "fake-new-password-sent-by-a-device";
+    let fx = serve("one-way", false).await;
+    let paired = fx.pair(&fx.code(DeviceRole::User).await).await.unwrap();
+    let watcher = hello_raw(&fx, &paired.token).await;
+    let (first, mut changes) = watcher
+        .into_notifications("watch", json!({}))
+        .await
+        .unwrap();
+    let mut frames = vec![first.to_string()];
+    let rpc = hello_raw(&fx, &paired.token).await;
+    let submit = |origin: &str, n: u128, command: &serde_json::Value| {
+        json!({
+            "origin": origin,
+            "command": command,
+            "request_id": request_id(n),
+            "seed": (1000 + n).to_string(),
+        })
+    };
+
+    let add = json!({ "cmd": "add_account", "args": {
+        "preset": "hostinger", "email": "alice@example.com", "password": PASSWORD,
+    } });
+    let answer = rpc.call("submit", submit("cli", 1, &add)).await.unwrap();
+    assert_eq!(answer["ok"]["name"], "add_account", "{answer}");
+    frames.push(answer.to_string());
+    // A resend is answered from memory.
+    frames.push(
+        rpc.call("submit", submit("cli", 1, &add))
+            .await
+            .unwrap()
+            .to_string(),
+    );
+    fx.session.flush().await.unwrap();
+    let id = *fx.session.state().accounts.keys().next().unwrap();
+
+    let set = json!({ "cmd": "set_password", "args": { "id": id, "password": NEW_PASSWORD } });
+    frames.push(
+        rpc.call("preview", json!({ "origin": "cli", "command": set }))
+            .await
+            .unwrap()
+            .to_string(),
+    );
+    let answer = rpc.call("submit", submit("cli", 2, &set)).await.unwrap();
+    assert_eq!(answer["ok"]["name"], "set_password", "{answer}");
+    frames.push(answer.to_string());
+
+    // Refusals: an unknown account, a malformed command, an origin a user device can't claim.
+    let unknown = json!({ "cmd": "set_password", "args": {
+        "id": "00000000-0000-0000-0000-00000000beef", "password": NEW_PASSWORD,
+    } });
+    let answer = rpc
+        .call("submit", submit("cli", 3, &unknown))
+        .await
+        .unwrap();
+    assert!(answer.get("rejected").is_some(), "{answer}");
+    frames.push(answer.to_string());
+    let malformed = json!({ "cmd": "set_password", "args": {
+        "id": "not-an-account", "password": NEW_PASSWORD, "extra": 1,
+    } });
+    let answer = rpc
+        .call("submit", submit("cli", 4, &malformed))
+        .await
+        .unwrap();
+    assert!(answer.get("rejected").is_some(), "{answer}");
+    frames.push(answer.to_string());
+    let refused = rpc
+        .call("submit", submit("mcp", 5, &set))
+        .await
+        .unwrap_err();
+    frames.push(format!("{refused:?}"));
+
+    rpc.call("flush", serde_json::Value::Null).await.unwrap();
+    frames.push(
+        rpc.call("state", serde_json::Value::Null)
+            .await
+            .unwrap()
+            .to_string(),
+    );
+    // Every change the watcher was sent, until the server is quiet.
+    while let Ok(Some((method, params))) =
+        tokio::time::timeout(Duration::from_millis(500), changes.next()).await
+    {
+        frames.push(format!("{method} {params}"));
+    }
+    assert!(
+        frames
+            .iter()
+            .filter(|frame| frame.contains("alice@example.com"))
+            .count()
+            >= 2,
+        "the state and the watch carried the account"
+    );
+    for frame in &frames {
+        for secret in [PASSWORD, NEW_PASSWORD] {
+            assert!(!frame.contains(secret), "a frame to the device: {frame}");
+        }
+    }
+    for entry in std::fs::read_dir(fx.dir.join("serve").join("answers")).unwrap() {
+        let answers = std::fs::read_to_string(entry.unwrap().path()).unwrap();
+        assert!(!answers.contains(PASSWORD) && !answers.contains(NEW_PASSWORD));
+    }
+    // The server's keyring got both, as sent.
+    let stored = fx.stored.lock().unwrap().clone();
+    assert!(
+        stored == [PASSWORD, NEW_PASSWORD],
+        "the server stored other values than the device sent"
+    );
 }

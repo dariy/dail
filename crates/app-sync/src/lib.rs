@@ -31,6 +31,7 @@ pub mod smtp;
 pub mod tls;
 pub mod trust;
 pub mod verify;
+mod wire;
 
 /// Image decoding with the shared limits (`app_io::images`), for the front-ends that reach
 /// `app-io` only through the runtime.

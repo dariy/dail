@@ -1381,11 +1381,14 @@ server's 5, the desktop all of them. Design in ADR 0017, *Amendment 1*. All new 
   refused by the server.
 - Changing a device's scope takes effect at once on that device, online or at its next connection.
 
-- [ ] SRV-14 (S) [sync][tk]: every `Secret` of a command on the wire from a client to a server (an exhaustive match
+- [x] SRV-14 (S) [sync][tk]: every `Secret` of a command on the wire from a client to a server (an exhaustive match
   over the commands that hold one; fixes `set_password` reaching the server and the local profile socket as
   `<redacted>`), and device-path tests of every account command through `RemoteSession` that check what the server
   stores. One way only: nothing a server sends to a device (receipts, `state`, `watch`, approvals, errors) ever carries
   a secret, by design and pinned by a test; only the server's own connections to mail servers use them
+  *(`app_sync::wire`: `add_account`, `set_password`, `trust_server`; a test checks the match against the schema's
+  `writeOnly` fields. Tests: `app-testkit/tests/it/remote_accounts.rs`, the frames of `serve.rs` and `ipc.rs`.
+  ARCHITECTURE §5.4)*
 - [x] SRV-15 (M) [core][io]: `AccountScope` on `Device` and `[[serve.devices]]` (`accounts`, missing = all),
   `set_device_accounts` (UserOnly, Server, refused offline), `start_pairing {accounts?}`, `state.link.device` from
   `hello`, an account added from a scoped device joins its scope; agent access, placement, offline policy, reach;

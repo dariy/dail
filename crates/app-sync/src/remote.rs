@@ -25,10 +25,11 @@ use tokio_rustls::TlsConnector;
 use tokio_rustls::client::TlsStream;
 
 use crate::error::SyncError;
-use crate::ipc::{PreviewReply, SubmitReply, wire_command};
+use crate::ipc::{PreviewReply, SubmitReply};
 use crate::rpc::{CallError, Notifications, RpcClient};
 use crate::serve::PROTOCOL;
 use crate::session::{PreviewResult, SubmitResult};
+use crate::wire::wire_command;
 
 /// How long connecting, the TLS handshake and `hello` may take.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);

@@ -31,6 +31,11 @@
 //! The framing is [`crate::rpc`]'s and works over any byte stream ([`serve_stream`]); the dail
 //! server ([`crate::serve`]) speaks the same protocol over TLS.
 //!
+//! A client sends a command in its wire form (`crate::wire`): every `Secret` it holds (the
+//! password of `add_account` and `set_password`, the code of `trust_server`) reaches the owner,
+//! which hands it to its keyring. Nothing the owner answers carries one: receipts, errors and
+//! `state` keep `<redacted>`.
+//!
 //! Only the `tui`, `cli`, `batch`, `mcp` and `mcp_allow_send` origins may be claimed by a client: a local process
 //! can't pose as the GUI or as the runtime. (`tui` and `cli` may approve agent sends, like the GUI; a process that
 //! can open the user's socket acts as the user anyway, `ARCHITECTURE.md §9`.)
@@ -57,6 +62,7 @@ use crate::rpc::{
     LineReader, METHOD_NOT_FOUND, Request, RpcClient,
 };
 use crate::session::SubmitResult;
+use crate::wire::wire_command;
 
 /// How long [`claim`] waits for a busy profile (another process holds the lock but does not
 /// listen yet, or is a short `dail exec`).
@@ -422,22 +428,6 @@ async fn preview(params: Value, session: &Connection) -> Result<Value, (i64, Str
 
 pub(crate) fn internal(err: SyncError) -> (i64, String) {
     (INTERNAL_ERROR, err.to_string())
-}
-
-/// The wire form of a command. Unlike its `Serialize` form (used for receipts and logs), it
-/// carries the password of `add_account`: the socket is private to the user, and the owner has
-/// to hand the password to the keyring.
-pub(crate) fn wire_command(cmd: &Command) -> Result<Value, SyncError> {
-    let mut value =
-        serde_json::to_value(cmd).map_err(|err| SyncError::Ipc(format!("bad command: {err}")))?;
-    if let Command::AddAccount {
-        password: Some(password),
-        ..
-    } = cmd
-    {
-        value["args"]["password"] = json!(password.expose());
-    }
-    Ok(value)
 }
 
 /// A connection to the owner of a profile.
