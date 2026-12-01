@@ -116,7 +116,7 @@ The newline-delimited JSON-RPC 2.0 of the profile socket, generalized over any b
 
 ## Amendment 1 — accounts from devices (2026-11-21, proposed)
 
-Plan: `ROADMAP.md`, Wave 18.5 (SRV-9 to SRV-12).
+Plan: `ROADMAP.md`, Wave 18.5 (SRV-14 to SRV-17; renumbered from SRV-9 to SRV-12, whose numbers Wave 18 had used).
 
 ### Context
 The mail accounts live on the server. A paired user device can already send the account commands (`add_account`,
@@ -138,6 +138,9 @@ undo the rule that only the server talks to mail servers, and with it mirror mod
 - **Secrets on the wire.** Every `Secret` field of a `Command` is carried by the wire form. The commands that hold one
   are named by an exhaustive match (no `_ =>`), so a new one cannot be forgotten. Receipts, logs and replay files keep
   `<redacted>`.
+  Secrets travel one way only, from a client to the server (or to the owner of a local profile socket). Nothing the
+  server sends to a device carries one: receipts, `state`, `watch`, approvals and errors keep `<redacted>` by design,
+  and a test pins it. The only other place a secret goes is the server's own connection to a mail server.
 - **Account scope per device.** `Device` gains `accounts: AccountScope` (`All` | `Only(set of AccountId)`), kept by the
   server in `state.devices` and in `config.toml` `[[serve.devices]]` (`accounts = [..]`; missing means `All`, so
   existing servers keep their behaviour).

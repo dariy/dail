@@ -1362,9 +1362,10 @@ Design in ADR 0017. All new text ships in the 7 languages.
   (`<name>-local`), paired with the local server over loopback on its first start (a code through the profile socket,
   the fingerprint from `serve/listening.json`), instead of refusing to start *(GUI only: the TUI, exec, batch and mcp
   already attach to the socket. ARCHITECTURE §5.4)*
-- [ ] SRV-8 [user]: live check: `dail serve` under systemd on the home server with the `ai@darii.net` profile, the
+- [x] SRV-8 [user]: live check: `dail serve` under systemd on the home server with the `ai@darii.net` profile, the
   desktop over Tailscale, then the phone. Covers triage offline and reconnect, an MCP send approved from the phone,
-  and rules sorting overnight with every device closed
+  and rules sorting overnight with every device closed *(2026-12-01: an Android client against a Linux
+  server works as expected)*
 
 ---
 
@@ -1380,20 +1381,22 @@ server's 5, the desktop all of them. Design in ADR 0017, *Amendment 1*. All new 
   refused by the server.
 - Changing a device's scope takes effect at once on that device, online or at its next connection.
 
-- [ ] SRV-9 (S) [sync][tk]: every `Secret` of a command on the wire (an exhaustive match over the commands that hold
-  one; fixes `set_password` reaching the server and the local profile socket as `<redacted>`), and device-path tests
-  of every account command through `RemoteSession` that check what the server stores
-- [ ] SRV-10 (M) [core][io]: `AccountScope` on `Device` and `[[serve.devices]]` (`accounts`, missing = all),
+- [ ] SRV-14 (S) [sync][tk]: every `Secret` of a command on the wire from a client to a server (an exhaustive match
+  over the commands that hold one; fixes `set_password` reaching the server and the local profile socket as
+  `<redacted>`), and device-path tests of every account command through `RemoteSession` that check what the server
+  stores. One way only: nothing a server sends to a device (receipts, `state`, `watch`, approvals, errors) ever carries
+  a secret, by design and pinned by a test; only the server's own connections to mail servers use them
+- [ ] SRV-15 (M) [core][io]: `AccountScope` on `Device` and `[[serve.devices]]` (`accounts`, missing = all),
   `set_device_accounts` (UserOnly, Server, refused offline), `start_pairing {accounts?}`, `state.link.device` from
   `hello`, an account added from a scoped device joins its scope; agent access, placement, offline policy, reach;
   a replay fixture `device_scope.jsonl`
-- [ ] SRV-11 (M) [sync][tk]: the server enforces the scope: per-scope `state`, `watch` diffs, `blob` and search
+- [ ] SRV-16 (M) [sync][tk]: the server enforces the scope: per-scope `state`, `watch` diffs, `blob` and search
   answers, `resync` on a change of scope, out-of-scope commands refused (a new error code); the device drops the
   mirror and cached bodies of an account that leaves its scope
-- [ ] SRV-12 (M) [front][gui][tui][mobile][kt][ios]: the account checklist per device in *Devices*, *Accounts on this
+- [ ] SRV-17 (M) [front][gui][tui][mobile][kt][ios]: the account checklist per device in *Devices*, *Accounts on this
   device* on a linked device, the choice in *Pair a device…*, account controls on a linked device labelled as acting
   on the server
-- [ ] SRV-13 [user]: live check with the `ai@darii.net` server: a phone scoped to a subset, an account added and its
+- [ ] SRV-18 [user]: live check with the `ai@darii.net` server: a phone scoped to a subset, an account added and its
   password changed from the phone, a scope change while the phone is offline
 
 ---
