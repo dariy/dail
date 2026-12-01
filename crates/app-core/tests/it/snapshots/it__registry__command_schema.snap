@@ -9,6 +9,33 @@ expression: command_schema()
       "format": "uuid",
       "type": "string"
     },
+    "AccountScope": {
+      "description": "Which of the server's accounts a paired device carries (ADR 0017, Amendment 1). In JSON\n`\"all\"` or `{\"only\": [account IDs]}`; the IDs are kept sorted, so the same scope always\nserializes the same way. In `config.toml` a `[[serve.devices]]` row without `accounts` is\n`All`, and `accounts = [..]` is `Only`.",
+      "oneOf": [
+        {
+          "const": "all",
+          "description": "Every account of the server, the ones added later included.",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Only these accounts (possibly none).",
+          "properties": {
+            "only": {
+              "items": {
+                "$ref": "#/$defs/AccountId"
+              },
+              "type": "array",
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "only"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "Addr": {
       "description": "A mail address with an optional display name.",
       "properties": {
@@ -4182,7 +4209,7 @@ expression: command_schema()
       "type": "object"
     },
     {
-      "description": "List the devices paired with this dail server (`dail serve`, ADR 0017), in pairing\norder: each with its ID, name, role (`user` or `agent`), pairing time and last\nconnection. Read-only.",
+      "description": "List the devices paired with this dail server (`dail serve`, ADR 0017), in pairing\norder: each with its ID, name, role (`user` or `agent`), pairing time, last connection\nand, if it carries only some accounts, `accounts: {\"only\": [...]}`. Read-only.",
       "properties": {
         "args": {
           "type": "object"
@@ -4203,6 +4230,10 @@ expression: command_schema()
       "properties": {
         "args": {
           "properties": {
+            "accounts": {
+              "$ref": "#/$defs/AccountScope",
+              "description": "The accounts the device will carry: `all` (the default) or `{\"only\": [account\nIDs]}` (each from `get_view` or `list_mailboxes`); see `set_device_accounts`."
+            },
             "name": {
               "description": "A name to recognize the device by, e.g. `Phone` (at most 64 characters).",
               "type": "string"
@@ -4251,6 +4282,37 @@ expression: command_schema()
         },
         "cmd": {
           "const": "revoke_device",
+          "type": "string"
+        }
+      },
+      "required": [
+        "cmd",
+        "args"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "Choose which of this dail server's accounts a paired device carries (see\n`list_devices`): `all` (every account, the ones added later included) or\n`{\"only\": [account IDs]}`. An account added from a device with an `only` scope joins\nit. Not undoable. Only the user can do this; agents (MCP) get\n`error_008_origin_not_allowed`.",
+      "properties": {
+        "args": {
+          "properties": {
+            "accounts": {
+              "$ref": "#/$defs/AccountScope",
+              "description": "`all`, or `{\"only\": [...]}` with IDs of this server's accounts (possibly none)."
+            },
+            "device": {
+              "$ref": "#/$defs/DeviceId",
+              "description": "The device (an ID from `list_devices`)."
+            }
+          },
+          "required": [
+            "device",
+            "accounts"
+          ],
+          "type": "object"
+        },
+        "cmd": {
+          "const": "set_device_accounts",
           "type": "string"
         }
       },

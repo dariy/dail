@@ -192,7 +192,7 @@ impl Shell {
         let queue: Vec<Request> = queue
             .into_iter()
             .map(|request| match &request.cmd {
-                Command::StartPairing { role, name } if request.purpose == Purpose::User => {
+                Command::StartPairing { role, name, .. } if request.purpose == Purpose::User => {
                     self.pairing.submitted(*role, name, state);
                     ui.ctx().request_repaint();
                     Request {

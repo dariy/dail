@@ -653,6 +653,7 @@ fn a_saved_rule_survives_a_restart_unpushed() {
             now_ms: 1_700_000_000_000,
             id_seed: 9 << 64,
             origin: Origin::Cli,
+            device: None,
         };
         let out = engine
             .dispatch(

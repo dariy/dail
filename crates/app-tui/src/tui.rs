@@ -630,7 +630,7 @@ impl Tui {
         let requests: Vec<Request> = requests
             .into_iter()
             .map(|request| match &request.cmd {
-                Command::StartPairing { role, name } if request.purpose == Purpose::User => {
+                Command::StartPairing { role, name, .. } if request.purpose == Purpose::User => {
                     self.pair = Some(PairView::submitted(*role, name, state));
                     Request {
                         purpose: Purpose::Pairing,

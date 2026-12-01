@@ -429,7 +429,11 @@ pub fn start_pairing() -> Flow {
             text(
                 crate::i18n::s(Key::DeviceNameQuestion),
                 crate::i18n::s(Key::DeviceNameHint),
-                move |name| Command::StartPairing { role, name },
+                move |name| Command::StartPairing {
+                    role,
+                    name,
+                    accounts: app_core::AccountScope::All,
+                },
             )
         },
     )
@@ -467,6 +471,82 @@ fn revoke_device(state: &AppState) -> Flow {
                 return Flow::Hidden;
             };
             confirm_revoke(id, &name)
+        },
+    )
+}
+
+/// `set_device_accounts`: which device, then *Every account* or one account to add to or
+/// remove from its scope (one change per run; SRV-17 draws a checklist).
+fn device_accounts(state: &AppState) -> Flow {
+    let devices: Vec<(app_core::DeviceId, String)> = state
+        .devices
+        .values()
+        .map(|d| (d.id, d.name.clone()))
+        .collect();
+    let items = state
+        .devices
+        .values()
+        .map(|d| (d.name.clone(), role_labels(d.role).0))
+        .collect();
+    options(
+        crate::i18n::s(Key::AccountsOfWhichDevice),
+        items,
+        move |state, i| {
+            let Some((id, name)) = devices.get(i).cloned() else {
+                return Flow::Hidden;
+            };
+            device_accounts_of(state, id, &name)
+        },
+    )
+}
+
+/// The second step of `set_device_accounts` for device `id`: *Every account*, then each
+/// account of the server, marked as carried or not; choosing one toggles it.
+pub fn device_accounts_of(state: &AppState, id: app_core::DeviceId, name: &str) -> Flow {
+    use app_core::AccountScope;
+    let scope = state
+        .devices
+        .get(&id)
+        .map(|d| d.accounts.clone())
+        .unwrap_or_default();
+    let accounts: Vec<AccountId> = state.accounts.keys().copied().collect();
+    let mut items = vec![(
+        crate::i18n::s(Key::EveryAccount).to_owned(),
+        crate::i18n::s(Key::EveryAccountDetail).to_owned(),
+    )];
+    items.extend(state.accounts.values().map(|account| {
+        let detail = if scope.includes(account.id) {
+            Key::OnThisDeviceChooseToRemove
+        } else {
+            Key::NotOnThisDeviceChooseToAdd
+        };
+        (account.email.clone(), crate::i18n::s(detail).to_owned())
+    }));
+    options(
+        &crate::i18n::f(Key::AccountsOnName, &[("name", name)]),
+        items,
+        move |_, i| {
+            let accounts = match i.checked_sub(1) {
+                None => AccountScope::All,
+                Some(at) => {
+                    let Some(account) = accounts.get(at).copied() else {
+                        return Flow::Hidden;
+                    };
+                    let mut carried: std::collections::BTreeSet<AccountId> = accounts
+                        .iter()
+                        .copied()
+                        .filter(|a| scope.includes(*a))
+                        .collect();
+                    if !carried.remove(&account) {
+                        carried.insert(account);
+                    }
+                    AccountScope::Only(carried)
+                }
+            };
+            Flow::Run(Command::SetDeviceAccounts {
+                device: id,
+                accounts,
+            })
         },
     )
 }
@@ -1954,6 +2034,7 @@ pub fn flow(name: CommandName, state: &AppState) -> Flow {
         CommandName::ListDevices => Flow::Run(Command::ListDevices {}),
         CommandName::StartPairing => start_pairing(),
         CommandName::RevokeDevice => revoke_device(state),
+        CommandName::SetDeviceAccounts => device_accounts(state),
         CommandName::ConnectServer => connect_server(),
         CommandName::TrustServer => trust_server(state),
         CommandName::DisconnectServer => disconnect_server(state),

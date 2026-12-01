@@ -379,6 +379,7 @@ impl Engine {
             } => Ok(self.ingest_remote_synced(revision, &diff, snapshot, receipt)),
             Event::DevicePaired { device } => Ok(self.ingest_device_paired(device, receipt)),
             Event::DeviceSeen { id, at_ms } => Ok(self.ingest_device_seen(id, at_ms, receipt)),
+            Event::LinkIdentified { device } => Ok(self.ingest_link_identified(device, receipt)),
             Event::ServeFailed { error } => Ok(self.ingest_serve_failed(error, receipt)),
             Event::ServeListening {
                 addresses,
@@ -1102,12 +1103,19 @@ impl Engine {
             Command::ApproveRequest { id } => self.approve_request(id, ctx, receipt),
             Command::RejectRequest { id } => self.reject_request(id, receipt).map(Applied::plain),
             Command::ListDevices {} => Ok(Applied::plain(self.list_devices(receipt))),
-            Command::StartPairing { role, name } => self
-                .start_pairing(role, &name, ctx, receipt)
+            Command::StartPairing {
+                role,
+                name,
+                accounts,
+            } => self
+                .start_pairing(role, &name, accounts, ctx, receipt)
                 .map(Applied::plain),
             Command::RevokeDevice { id, confirm } => {
                 self.revoke_device(id, confirm, receipt).map(Applied::plain)
             }
+            Command::SetDeviceAccounts { device, accounts } => self
+                .set_device_accounts(device, accounts, receipt)
+                .map(Applied::plain),
             Command::ConnectServer { host, port } => self
                 .connect_server(&host, port, receipt)
                 .map(Applied::plain),

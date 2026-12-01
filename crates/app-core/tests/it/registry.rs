@@ -91,6 +91,7 @@ fn the_agent_policy_is_pinned() {
             "reject_request",
             "start_pairing",
             "revoke_device",
+            "set_device_accounts",
             "connect_server",
             "trust_server",
             "disconnect_server"
@@ -129,4 +130,14 @@ fn palette_availability_depends_on_view() {
 #[test]
 fn command_schema_snapshot() {
     insta::assert_json_snapshot!("command_schema", command_schema());
+}
+
+#[test]
+fn command_docs_agree_with_the_per_command_schema() {
+    let docs = app_core::registry::command_docs();
+    assert_eq!(docs.len(), CommandName::ALL.len());
+    for (name, description, args) in docs {
+        assert_eq!(description, name.description(), "{}", name.as_str());
+        assert_eq!(args, name.args_schema(), "{}", name.as_str());
+    }
 }

@@ -6909,6 +6909,54 @@ strings! {
         "Revogar {name}",
         "Revogar {name}",
         "Revoca {name}";
+    AccountsOfWhichDevice:
+        "Choose the accounts of which device?",
+        "Choisir les comptes de quel appareil ?",
+        "¿Elegir las cuentas de qué dispositivo?",
+        "Alegeți conturile cărui dispozitiv?",
+        "Escolher as contas de qual dispositivo?",
+        "Escolher as contas de que dispositivo?",
+        "Cuius instrumenti rationes eligere?";
+    AccountsOnName:
+        "Accounts on {name}",
+        "Comptes sur {name}",
+        "Cuentas en {name}",
+        "Conturi pe {name}",
+        "Contas em {name}",
+        "Contas em {name}",
+        "Rationes in {name}";
+    EveryAccount:
+        "Every account",
+        "Tous les comptes",
+        "Todas las cuentas",
+        "Toate conturile",
+        "Todas as contas",
+        "Todas as contas",
+        "Omnes rationes";
+    EveryAccountDetail:
+        "Also the ones added later",
+        "Y compris ceux ajoutés plus tard",
+        "También las que se añadan más tarde",
+        "Inclusiv cele adăugate mai târziu",
+        "Inclusive as adicionadas depois",
+        "Incluindo as adicionadas mais tarde",
+        "Etiam quae postea adduntur";
+    OnThisDeviceChooseToRemove:
+        "On this device: choose to remove it",
+        "Sur cet appareil : choisir pour le retirer",
+        "En este dispositivo: elegir para quitarla",
+        "Pe acest dispozitiv: alegeți pentru a-l elimina",
+        "Neste dispositivo: escolha para removê-la",
+        "Neste dispositivo: escolha para a remover",
+        "In hoc instrumento: elige ut removeas";
+    NotOnThisDeviceChooseToAdd:
+        "Not on this device: choose to add it",
+        "Pas sur cet appareil : choisir pour l’ajouter",
+        "No está en este dispositivo: elegir para añadirla",
+        "Nu este pe acest dispozitiv: alegeți pentru a-l adăuga",
+        "Não está neste dispositivo: escolha para adicioná-la",
+        "Não está neste dispositivo: escolha para a adicionar",
+        "Non in hoc instrumento: elige ut addas";
     WhichDailServer:
         "Which dail server?",
         "Quel serveur dail ?",

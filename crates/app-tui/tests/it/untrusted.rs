@@ -95,6 +95,7 @@ fn an_agents_poisoned_draft_is_shown_cleaned() {
         now_ms: fixed_now(),
         id_seed: seed << 64,
         origin: Origin::Mcp,
+        device: None,
     };
     let created = t
         .engine

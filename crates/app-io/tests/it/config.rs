@@ -464,3 +464,58 @@ fn a_config_with_remote_and_accounts_is_refused() {
         Err(IoError::Config { .. })
     ));
 }
+
+/// A `[[serve.devices]]` row written before SRV-15 has no `accounts`: the device carries every
+/// account, and writing it back adds nothing. A scope round-trips sorted; an empty list stays
+/// "no account", not "every account".
+#[test]
+fn a_device_row_without_accounts_carries_every_account() {
+    use app_core::AccountScope;
+    let device = "00000000-0000-0000-0000-0000000000d1";
+    let old = format!(
+        "[[serve.devices]]\nid = \"{device}\"\nname = \"Phone\"\nrole = \"user\"\ntoken_sha256 = \"{}\"\npaired_at_ms = 5\n",
+        "ab".repeat(32)
+    );
+    let parsed = Config::parse(&old, "config.toml".as_ref()).unwrap();
+    let row = &parsed.serve.devices[0];
+    assert_eq!(row.accounts, None);
+    assert_eq!(row.scope(), AccountScope::All);
+    let mut state = AppState::default();
+    parsed.apply_to(&mut state);
+    assert_eq!(
+        state.devices.values().next().unwrap().accounts,
+        AccountScope::All
+    );
+    assert!(!parsed.to_toml().unwrap().contains("accounts"));
+
+    let (a, b) = (
+        AccountId::from_uuid(uuid::Uuid::from_u128(0xa1)),
+        AccountId::from_uuid(uuid::Uuid::from_u128(0xa2)),
+    );
+    let mut scoped = parsed.clone();
+    scoped.serve.devices[0].set_scope(&AccountScope::Only([b, a].into_iter().collect()));
+    let text = scoped.to_toml().unwrap();
+    assert!(text.contains("accounts = ["), "{text}");
+    assert!(
+        text.find(&a.to_string()) < text.find(&b.to_string()),
+        "sorted: {text}"
+    );
+    let back = Config::parse(&text, "config.toml".as_ref()).unwrap();
+    assert_eq!(
+        back.serve.devices[0].to_device().accounts,
+        AccountScope::Only([a, b].into_iter().collect())
+    );
+
+    let mut none = parsed.clone();
+    none.serve.devices[0].set_scope(&AccountScope::Only(std::collections::BTreeSet::new()));
+    let text = none.to_toml().unwrap();
+    assert!(text.contains("accounts = []"), "{text}");
+    let back = Config::parse(&text, "config.toml".as_ref()).unwrap();
+    assert_eq!(
+        back.serve.devices[0].scope(),
+        AccountScope::Only(std::collections::BTreeSet::new())
+    );
+    // Back to every account: the key goes away.
+    none.serve.devices[0].set_scope(&AccountScope::All);
+    assert!(!none.to_toml().unwrap().contains("accounts"));
+}

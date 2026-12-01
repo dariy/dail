@@ -16,6 +16,7 @@ fn ctx(n: u128, now_ms: i64) -> Ctx {
         now_ms,
         id_seed: n << 64,
         origin: Origin::Cli,
+        device: None,
     }
 }
 

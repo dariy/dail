@@ -442,6 +442,7 @@ fn linked() -> (Phone, app_core::RequestId) {
             role: DeviceRole::User,
             paired_at_ms: crate::support::NOW,
             last_seen_ms: None,
+            accounts: app_core::AccountScope::All,
         },
     );
     let refused: app_core::RequestId = ids.next_id();

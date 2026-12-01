@@ -9,6 +9,7 @@ fn ctx() -> Ctx {
         now_ms: 1_700_000_000_000,
         id_seed: 1,
         origin: Origin::Batch,
+        device: None,
     }
 }
 

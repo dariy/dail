@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::ids::IdGen;
+use crate::ids::{DeviceId, IdGen};
 
 /// Everything non-deterministic that a call needs, supplied by the runtime. `app-core` never reads
 /// clocks or RNGs itself.
@@ -15,6 +15,11 @@ pub struct Ctx {
     pub id_seed: u128,
     /// The front-end the input came from.
     pub origin: Origin,
+    /// The paired device of a dail server that submitted the input (ADR 0017), as the server
+    /// authenticated it; `None` for an input of this process or its profile socket. An account
+    /// added from a device with an account scope joins that scope.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<DeviceId>,
 }
 
 impl Ctx {

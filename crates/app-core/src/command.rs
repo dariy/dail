@@ -972,8 +972,8 @@ pub enum Command {
         id: ApprovalId,
     },
     /// List the devices paired with this dail server (`dail serve`, ADR 0017), in pairing
-    /// order: each with its ID, name, role (`user` or `agent`), pairing time and last
-    /// connection. Read-only.
+    /// order: each with its ID, name, role (`user` or `agent`), pairing time, last connection
+    /// and, if it carries only some accounts, `accounts: {"only": [...]}`. Read-only.
     ListDevices {},
     /// Start pairing a device with this dail server (ADR 0017): returns a single-use code of 8
     /// characters, valid for 10 minutes (`code`, `expires_at_ms`), that the device enters in
@@ -985,6 +985,10 @@ pub enum Command {
         role: crate::link::DeviceRole,
         /// A name to recognize the device by, e.g. `Phone` (at most 64 characters).
         name: String,
+        /// The accounts the device will carry: `all` (the default) or `{"only": [account
+        /// IDs]}` (each from `get_view` or `list_mailboxes`); see `set_device_accounts`.
+        #[serde(default, skip_serializing_if = "crate::link::AccountScope::is_all")]
+        accounts: crate::link::AccountScope,
     },
     /// Revoke a paired device (see `list_devices`): its token stops working and its
     /// connections close. It has to be paired again to reconnect. Needs `confirm: true`; not
@@ -995,6 +999,17 @@ pub enum Command {
         /// Must be `true`: the device loses its access.
         #[serde(default)]
         confirm: bool,
+    },
+    /// Choose which of this dail server's accounts a paired device carries (see
+    /// `list_devices`): `all` (every account, the ones added later included) or
+    /// `{"only": [account IDs]}`. An account added from a device with an `only` scope joins
+    /// it. Not undoable. Only the user can do this; agents (MCP) get
+    /// `error_008_origin_not_allowed`.
+    SetDeviceAccounts {
+        /// The device (an ID from `list_devices`).
+        device: DeviceId,
+        /// `all`, or `{"only": [...]}` with IDs of this server's accounts (possibly none).
+        accounts: crate::link::AccountScope,
     },
     /// Link this profile to a dail server (ADR 0017): dail connects to `host:port` and shows
     /// the SHA-256 fingerprint of the server's certificate in `link.server.offered`, to compare
@@ -1457,6 +1472,7 @@ impl Command {
             | Self::ListDevices {}
             | Self::StartPairing { .. }
             | Self::RevokeDevice { .. }
+            | Self::SetDeviceAccounts { .. }
             | Self::ConnectServer { .. }
             | Self::TrustServer { .. }
             | Self::DisconnectServer { .. }
@@ -1579,6 +1595,7 @@ impl Command {
             Self::ListDevices {} => CommandName::ListDevices,
             Self::StartPairing { .. } => CommandName::StartPairing,
             Self::RevokeDevice { .. } => CommandName::RevokeDevice,
+            Self::SetDeviceAccounts { .. } => CommandName::SetDeviceAccounts,
             Self::ConnectServer { .. } => CommandName::ConnectServer,
             Self::TrustServer { .. } => CommandName::TrustServer,
             Self::DisconnectServer { .. } => CommandName::DisconnectServer,

@@ -62,6 +62,7 @@ fn mirror() -> (AppState, RequestId, app_core::DeviceId) {
             ..ServerEndpoint::default()
         }),
         error: Some("connect failed: connection refused".into()),
+        device: None,
     });
     let phone: app_core::DeviceId = ids.next_id();
     state.devices.insert(
@@ -72,6 +73,7 @@ fn mirror() -> (AppState, RequestId, app_core::DeviceId) {
             role: DeviceRole::User,
             paired_at_ms: fixed_now() - 86_400_000,
             last_seen_ms: Some(fixed_now() - 300_000),
+            accounts: app_core::AccountScope::All,
         },
     );
     (state, refused, phone)

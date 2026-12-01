@@ -513,6 +513,7 @@ fn copies_no_draft_names_are_swept() {
         now_ms: 0,
         id_seed: 1 << 64,
         origin: Origin::Cli,
+        device: None,
     };
     let fixture = app_testkit::Fixture::builtin("basic").unwrap();
     let synced = app_testkit::synced_state(fixture).unwrap();

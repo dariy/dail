@@ -206,6 +206,9 @@ pub struct DeviceInfo {
     pub name: String,
     /// What it may do.
     pub role: DeviceRole,
+    /// The accounts it carries (absent in the answer: every account).
+    #[serde(default)]
+    pub accounts: app_core::AccountScope,
 }
 
 fn call_error(method: &str, err: CallError) -> SyncError {

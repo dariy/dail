@@ -41,7 +41,9 @@ impl Backend for Served {
     fn execute(&self, effect: Effect) -> BoxFuture<'_, Result<Vec<Event>, SyncError>> {
         Box::pin(async move {
             match effect {
-                Effect::OpenPairing { .. } | Effect::RevokeDevice { .. } => {
+                Effect::OpenPairing { .. }
+                | Effect::RevokeDevice { .. }
+                | Effect::SetDeviceAccounts { .. } => {
                     self.hub.execute(&effect).await.unwrap_or(Ok(Vec::new()))
                 }
                 effect => self.inner.execute(effect).await,
@@ -214,6 +216,7 @@ impl TestServer {
                 Command::StartPairing {
                     role,
                     name: "Test device".to_owned(),
+                    accounts: app_core::AccountScope::All,
                 },
                 Origin::Cli,
             )

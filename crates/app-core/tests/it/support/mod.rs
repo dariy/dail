@@ -16,6 +16,7 @@ pub fn ctx(n: u128) -> Ctx {
         now_ms: T0 + i64::try_from(n).unwrap() * 1000,
         id_seed: n << 64,
         origin: Origin::Cli,
+        device: None,
     }
 }
 

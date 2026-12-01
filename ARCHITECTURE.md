@@ -497,7 +497,7 @@ A device with a remote profile runs its own engine over a *mirror* of a dail ser
   `quarantined`, `compaction` (its own store), `metered` (its own network) and `saves` (`save_attachments`); the rest
   (keyring, sync, polls, fetches, searches, discovery, certificate offers, `serve_error`, `serve`) is the server's. `diff(a, b).apply(a)` gives
   `b` on every other field, order included (a proptest over random triage sessions).
-- **`state.link: Option<LinkState{status: connecting|online|offline, revision, queued, rejected}>`**: present only in
+- **`state.link: Option<LinkState{status: connecting|online|offline, revision, queued, rejected, device?}>`**: present only in
   mirror mode. While it is set, every input still applies locally (optimistic), but `dispatch` and `ingest` return only
   the effects for which `Effect::is_device_local()` holds: `persist_state`, `schedule_tick`, `inspect_attachment`,
   `save_attachments`, `compact_store` and the update effects. Mail-server, keyring, discovery, full-text-index and
@@ -508,7 +508,7 @@ A device with a remote profile runs its own engine over a *mirror* of a dail ser
   locally and are appended to `link.queued` as `QueuedCommand{request_id, seed /* the call's id_seed, as a decimal
   string */, origin, command, queued_at_ms}` (the receipt lists `link`); **`refuse`**, the destructive commands the
   server runs, the account, identity, certificate and settings-account commands, `start_pairing`, `revoke_device`,
-  `approve_request`, `reject_request`, and `sync_now`, `pull_settings`, `push_settings` (only meaningful now), fail
+  `set_device_accounts`, `approve_request`, `reject_request`, and `sync_now`, `pull_settings`, `push_settings` (only meaningful now), fail
   with `error_014_refused_offline` (ERR014) and change nothing (a queued `start_pairing` would keep its code-bearing
   seed in the state); **`local`**, every `client`/`client_with_blob` command and every query, run as usual. While
   online nothing is queued, as the runtime forwards the command (SRV-5). The runtime reports a replayed command's fate
@@ -525,11 +525,23 @@ A device with a remote profile runs its own engine over a *mirror* of a dail ser
   not left in the local store. Neither is recorded in history. Fixtures: `tests/replay/remote_offline.jsonl`,
   `tests/replay/remote_replay.jsonl` (queue, refusals, delivered, rejected, retried).
 - **Pairing and the link** (SRV-2; fixture `tests/replay/devices.jsonl`). On the server, `state.devices:
-  IndexMap<DeviceId, Device{id, name, role: user|agent, paired_at_ms, last_seen_ms?}>` is shared (part of `StateDiff`,
+  IndexMap<DeviceId, Device{id, name, role: user|agent, paired_at_ms, last_seen_ms?, accounts}>` is shared (part of `StateDiff`,
   so a paired desktop lists them); no token or token hash is in state (the server keeps the hash in `config.toml`,
   SRV-3). `start_pairing` returns its code in the receipt only and emits `OpenPairing`; `revoke_device` emits
   `RevokeDevice`; the runtime reports `DevicePaired` and `DeviceSeen`, and `ServeFailed` (into the shared
-  `status.serve_error`, cleared by the next pairing) when it cannot open a code or revoke. On a device,
+  `status.serve_error`, cleared by the next pairing) when it cannot open a code, revoke or store a scope.
+- **Account scope** (ADR 0017 Amendment 1, SRV-15; fixture `tests/replay/device_scope.jsonl`). `Device.accounts:
+  AccountScope` is `all` (the default, left out of JSON) or `{"only": [AccountId]}` (a `BTreeSet`, so sorted; may be
+  empty). `set_device_accounts` and `start_pairing {accounts}` check every named account exists (`ERR004`
+  `account`); the code carries the scope in `OpenPairing.accounts` to the device it pairs. `Ctx.device:
+  Option<DeviceId>` (absent from JSON when `None`, like `ReplayRecord.device`) is the paired device a dail server
+  authenticated for the submission (`SessionClient::submit_from_device`); it is `None` for every local input. An
+  `add_account` whose `ctx.device` names a device with an `only` scope adds the new account to that scope (no other
+  device's), and `remove_account` takes the account out of every scope; each changed scope emits
+  `Effect::SetDeviceAccounts{id, accounts}`, which `ServeHub` writes to the device's `[[serve.devices]]` row (server
+  only, never device-local; a failure is `ServeFailed`). On a device, `Event::LinkIdentified{device}` (the `hello`
+  answer's device ID, ingested by the link task before it replays its queue) sets `link.device`; ignored without a
+  link. The server does not enforce the scope yet (SRV-16). On a device,
   `link.server: Option<ServerEndpoint{host, port, offered?, pairing?, fingerprint?, token?: SecretRef}>` and `link.error`:
   `connect_server` sets the server (and turns mirror mode on) and emits `ProbeServer`; `ServerOffered` records the
   fingerprint the server presented (`offered`; an offer from another host or port is ignored); `trust_server` records
@@ -974,13 +986,14 @@ serve` (§5.6) runs the server; remote profiles (§5.6 *Remote profiles*, `app_s
   Without a hub (`LiveBackend` not serving) both effects fail with `ERR210` → `serve_failed`.
 - **Protocol v1** (`serve::PROTOCOL`; the first request is `pair` or `hello`, anything else, a wrong token or another
   protocol number gets an error and the connection is closed):
-  `pair {code}` → `{token, device: {id, name, role}, protocol, instance}`;
+  `pair {code}` → `{token, device: {id, name, role, accounts?}, protocol, instance}`;
   `hello {token, protocol, client_version}` → `{protocol, server_version, instance, device}` (`instance`: a UUID per
-  server process, so a device sees a restart);
+  server process, so a device sees a restart; `device.accounts` is the device's scope, left out when `all`, SRV-15);
   `submit {origin, command, request_id, seed}` → as on the socket. Roles: `user` claims `gui`, `tui`, `cli`, `batch`;
   `agent` only `mcp` (and `mcp_allow_send` with `ServeOptions::allow_send`); others get `-32004`. `seed` (a `u128` as a
-  decimal string) is the dispatch's `Ctx::id_seed` (`SessionClient::submit_seeded`), so IDs equal those the device made
-  offline. The answers to each device's last 1024 `request_id`s are kept (`REPLAY_MEMORY`): a resend gets
+  decimal string) is the dispatch's `Ctx::id_seed` and the authenticated device its `Ctx::device`
+  (`SessionClient::submit_from_device`), so IDs equal those the device made offline and an account it adds joins its
+  scope. The answers to each device's last 1024 `request_id`s are kept (`REPLAY_MEMORY`): a resend gets
   the stored answer without a dispatch. Those of commands that are not queries (and not `start_pairing`, whose
   receipt holds the pairing code) are also written to `<profile>/serve/answers/<device-id>.json` (user-only
   permissions, at most 1024, oldest first, rewritten after each such submission; read when the device first submits
@@ -1253,7 +1266,7 @@ tailnet address with `--advertise <MagicDNS name>`, pairs a desktop, and covers 
   index/             # full-text index of downloaded bodies (tantivy, ADR 0005; derived, rebuildable)
   backups/20261020T081500Z/{config.toml,state.redb}   # daily, newest 7 (`store::backup`)
   state.redb.broken-<time>     # a cache that did not open, set aside (`dail doctor` lists them)
-  logs/replay-YYYYMMDD.jsonl   # {"t":ms,"seed"?:u128,"origin":"mcp","input":{"command":…}|{"event":…}} — bodies/secrets redacted
+  logs/replay-YYYYMMDD.jsonl   # {"t":ms,"seed"?:u128,"origin":"mcp","device"?:uuid,"input":{"command":…}|{"event":…}} — bodies/secrets redacted
   serve/             # `dail serve` only (ADR 0017), 0700: key.p256 (raw P-256 scalar), cert.der, uploads/<id>/<name> (0600 files),
                      #   answers/<device-id>.json (0600: the last ≤1024 non-query answers per device, SRV-5b)
 ```
@@ -1280,7 +1293,8 @@ steps + final state with `insta` and checks that replaying twice is identical.
   written when not all default; UX-1) and one `[[account]]`
   table per account (`id, display_name, email, preset, imap, smtp, secret` — `SecretRef` only; `status` is runtime state
   and not saved). A profile that serves (ADR 0017) also has `[[serve.devices]]` (`id, name, role, token_sha256,
-  paired_at_ms`; absent otherwise); it loads into `state.devices`, and only `dail serve` writes it
+  paired_at_ms`, and `accounts = [..]` when the device carries only some accounts: a missing key is every account, as
+  in every row written before SRV-15; absent otherwise); it loads into `state.devices`, and only `dail serve` writes it
   (`ConfigStore::update_serve`, under the same lock as every other change). A remote profile (ADR 0017, §5.6) has
   `[remote]` (`host, port, fingerprint` — the pinned SHA-256, 64 lower-case hex — and `[remote.token]`, the
   `SecretRef` of the device token; absent otherwise), which loads into `state.link` (`connecting`, the pinned server)
@@ -2590,11 +2604,11 @@ credential store and the logs. It builds and is tested on every host; the iOS-on
 | `set_theme` | Mutation | `mode?: system | light | dark, light?, dark?` (theme names, slugs; at least one field); sets `theme`, `theme_light`, `theme_dark` in one undo step; agents allowed (only the look changes); an unknown name falls back to the mode's default in the GUI with a notice | UI-11 |
 | `undo` / `redo` | Mutation (not recorded) | — | M0 |
 | `open_palette` / `close_palette` | View | — | M0 |
-| `add_account` | Mutation | `preset, email, display_name?, password?, imap?, smtp?` (password → keyring via `StoreSecret`; user only, §9) | M1 |
+| `add_account` | Mutation | `preset, email, display_name?, password?, imap?, smtp?` (password → keyring via `StoreSecret`; user only, §9); from a paired device with an `only` scope (`Ctx.device`) the account joins that scope (`SetDeviceAccounts`, SRV-15) | M1 |
 | `test_account` | Query | `id` (emits `VerifyAccount`; result lands in `Account.status`) | M1 |
 | `update_account` | Mutation | `id, display_name?, imap?, smtp?` (a server change resets status to `unverified`; user only, §9) | M1 |
 | `set_password` | Mutation (no history; user only, §9) | `id, password` (write-only `Secret`) → status `unverified`, emits `PersistState`, `StoreSecret`, `VerifyAccount`; the result lands in `Account.status` | Wave 2 |
-| `remove_account` | Destructive | `id, confirm` (also emits `DeleteSecret`) | M1 |
+| `remove_account` | Destructive | `id, confirm` (also emits `DeleteSecret`; the account leaves every device scope, each stored with `SetDeviceAccounts`, SRV-15) | M1 |
 | `discover_servers` | Query | `email` → emits `DiscoverServers{email, domain}`: HTTPS autoconfig at `autoconfig.<domain>`, `<domain>/.well-known/autoconfig`, then Mozilla's ISPDB (ADR 0006); the servers (or why not) land in `status.discovery`, and asking again for the same address returns the servers found (`state: found`, no new lookup); nothing is configured | Wave 2 |
 | `sync_now` | Mutation (no history) | `account?` (lists mailboxes → fetches each; skips accounts still syncing; starts polling); on a mirror whose link is down refused with `ERR014`, never queued (§4.7) | M2, SRV-5b |
 | `pull_settings` | Mutation (no history) | `account?` (none: the settings account, `set_settings_account`, else the first account) → `{account, started}`; emits `ReadSettingsBlob{account, imap, path, known?}` unless a pull runs; the newest server copy is merged into `synced.settings` (`SettingsRead`), an invalid or oversized one is ignored with its error in `synced.error`; agents allowed | SET-2 |
@@ -2663,8 +2677,9 @@ credential store and the logs. It builds and is tested on every host; the iOS-on
 | `list_approvals` | Query | — → `{approvals: [{id, draft, account, origin, requested_ms, message: <draft as in create_draft>}]}`, oldest first | M7 |
 | `approve_request` / `reject_request` | Mutation | `id` (user only: GUI/TUI/CLI/batch origin, else `error_008_origin_not_allowed`). Approve → the `send_draft` receipt plus `approved` (undoable: cancels the send); reject → `{rejected, draft, undoable: false}` (no history) | M7 |
 | `list_devices` | Query | — → `{devices: [{id, name, role: user\|agent, paired_at_ms, last_seen_ms?}]}` in pairing order (`state.devices`); agents allowed; placement `server` | SRV-2 |
-| `start_pairing` | Mutation (no history, like `sync_now`) | `role: user\|agent, name` (trimmed, 1–64 characters, no control characters, else `ERR002` on `name`) → `{code, role, name, expires_at_ms, undoable: false}`: `code` is 8 RFC 4648 base32 characters from 40 bits of `id_seed` (`link::pairing_code`), valid 10 minutes, in the receipt only (never in state; the audit line leaves out the call's seed); emits `OpenPairing{code: Secret, role, name, expires_at_ms}`; user only; placement `server`; on a mirror whose link is down refused with `ERR014` (as `revoke_device`), never queued (§4.7) | SRV-2, SRV-5b |
+| `start_pairing` | Mutation (no history, like `sync_now`) | `role: user\|agent, name` (trimmed, 1–64 characters, no control characters, else `ERR002` on `name`), `accounts?` (default `all`; an unknown account `ERR004`, SRV-15) → `{code, role, name, expires_at_ms, accounts?, undoable: false}`: `code` is 8 RFC 4648 base32 characters from 40 bits of `id_seed` (`link::pairing_code`), valid 10 minutes, in the receipt only (never in state; the audit line leaves out the call's seed); emits `OpenPairing{code: Secret, role, name, expires_at_ms, accounts}`; user only; placement `server`; on a mirror whose link is down refused with `ERR014` (as `revoke_device`), never queued (§4.7) | SRV-2, SRV-5b |
 | `revoke_device` | Destructive | `id, confirm` → `{revoked, name, undoable: false}`; without `confirm` `ERR006`, unknown `ERR004` (`device`); emits `RevokeDevice{id}`; user only; placement `server` | SRV-2 |
+| `set_device_accounts` | Mutation (no history: `undo` is open to agents, which must not widen a scope) | `device, accounts: "all" \| {"only": [AccountId]}` → `{device, name, accounts, previous, undoable: false}`; unknown device or account `ERR004` (`device`, `account`); emits `SetDeviceAccounts{id, accounts}`; user only; placement `server`; refused offline (`ERR014`); palette only until SRV-17 | SRV-15 |
 | `connect_server` | Mutation (no history) | `host, port` → `{host, port, undoable: false}`: `link` with `server{host, port}`, status `connecting`, and `ProbeServer{host, port}`; a profile with accounts `ERR013`, a bad host or port 0 `ERR002`, a link already pinned `ERR005` (`server link`); user only; placement `client` | SRV-2 |
 | `trust_server` | Mutation (no history) | `fingerprint, code: Secret` → `{host, port, fingerprint, undoable: false}`: the fingerprint (hex, colons and case ignored) must equal `link.server.offered` (`ERR002` on `fingerprint`: none offered yet, mismatch, malformed), `code` 8 base32 characters (case ignored, `ERR002` on `code`); sets `server.pairing` to the fingerprint and `server.token` = `SecretRef::for_server(uuid(id_seed))` (a retry keeps the first one) and emits `PairWithServer{host, port, fingerprint, code, secret}`; the fingerprint is pinned (`server.fingerprint`) only by `ServerPaired`, and `LinkFailed` clears `pairing`, so a refused or expired code is retried with a new one; no link `ERR012`, already paired `ERR005`; user only; placement `client` | SRV-2 |
 | `disconnect_server` | Destructive | `confirm` → `{disconnected: "host:port"?, lost: <queued commands>, undoable: false}`: clears `link`, the mirrored shared state (`StateDiff::clear`) and the history; emits `PersistState` removals of the mirrored accounts and mail (and the settings and synced document if they changed), so they don't come back from the store, then `DisconnectServer{secret?}`; without `confirm` `ERR006`, no link `ERR012`; user only; placement `client` | SRV-2 |
@@ -2685,7 +2700,7 @@ canonical form, which parses back to the same `Query`.
 |---|---|
 | Prompt injection via email | `untrusted_content` envelopes; MCP instructions; agents can't escalate via content; no auto-actions on content in the MVP |
 | Agent sends mail | `Origin::Mcp` + `send_draft` (also via `undo` of a `cancel_send` or `redo` of an approval) → `ApprovalRequest`, unless `--allow-send`; `approve_request`/`reject_request` refused from agent origins (`error_008_origin_not_allowed`); an agent's edit withdraws its request; IPC clients can't claim the `gui` origin (§5.4) |
-| Agent goes beyond triage and drafting | One policy per command in the registry (`CommandSpec.agents`: `allowed`, `approval`, `user_only`; ADR 0002), enforced by `Engine::dispatch`. User only: `add_account`, `update_account`, `set_password`, `set_identity`, `remove_identity`, `save_attachments`, `restore_draft`, `approve_request`, `reject_request`, `install_update`, and the dail server's pairing and link (`start_pairing`, `revoke_device`, `connect_server`, `trust_server`, `disconnect_server`, ADR 0017) → `error_008_origin_not_allowed` (`install_update` runs downloaded code; `save_attachments` writes files where the caller says; an agent could plant one that gets run). `undo`/`redo` apply the engine's own history and are not checked again. The policy binds the MCP origins: a process that runs `dail exec` as the user (or claims `cli` on the profile socket) is the user |
+| Agent goes beyond triage and drafting | One policy per command in the registry (`CommandSpec.agents`: `allowed`, `approval`, `user_only`; ADR 0002), enforced by `Engine::dispatch`. User only: `add_account`, `update_account`, `set_password`, `set_identity`, `remove_identity`, `save_attachments`, `restore_draft`, `approve_request`, `reject_request`, `install_update`, and the dail server's pairing, link and device scopes (`start_pairing`, `revoke_device`, `set_device_accounts`, `connect_server`, `trust_server`, `disconnect_server`, ADR 0017) → `error_008_origin_not_allowed` (`install_update` runs downloaded code; `save_attachments` writes files where the caller says; an agent could plant one that gets run). `undo`/`redo` apply the engine's own history and are not checked again. The policy binds the MCP origins: a process that runs `dail exec` as the user (or claims `cli` on the profile socket) is the user |
 | Agent exfiltrates local files | `attach_file` takes any readable path. The file leaves the machine when the draft is sent (agent sends need approval; the card lists attachments with their paths) and when the draft is saved to its account's Drafts mailbox, on a server only the user sets up (`add_account`/`update_account` are user only). An agent can't hand the engine a draft with a forged attachment check: `restore_draft` is user only, and it checks every attachment again anyway |
 | Agent mass-deletes | No permanent delete in the MVP besides `remove_account` (agents may run it: `Destructive`, needs `confirm`, MCP `destructiveHint`); trash is undoable |
 | Credential leak | Keyring only; `SecretRef` in state; `Secret` redacts itself in `Debug` and `Serialize` (receipts, effects, replay logs); the password goes only to the servers of its account, which agents can't change |

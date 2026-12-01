@@ -77,6 +77,7 @@ fn audit_records_hide_secrets_and_message_text() {
         now_ms: 1_700_000_000_000,
         id_seed: 42,
         origin: Origin::Mcp,
+        device: None,
     };
     let add = ReplayRecord::new(
         &ctx,
@@ -115,6 +116,7 @@ fn audit_records_hide_secrets_and_message_text() {
         ReplayInput::Command(Command::StartPairing {
             role: app_core::DeviceRole::User,
             name: "Phone".into(),
+            accounts: app_core::AccountScope::All,
         }),
     );
     let text = pairing.redacted_line();

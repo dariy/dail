@@ -211,5 +211,8 @@ const fn row(name: CommandName) -> Row {
         N::DisconnectServer | N::RevokeDevice => Row(F, F, F),
         // The Devices settings draw `state.devices` without running the query.
         N::ListDevices => Row(P, P, P),
+        // A device's account scope (SRV-15): the palette's device and account steps until
+        // SRV-17 draws the checklist in *Devices*.
+        N::SetDeviceAccounts => Row(P, P, P),
     }
 }

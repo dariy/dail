@@ -111,7 +111,8 @@ fn the_gui_gaps_are_pinned() {
             "get_view",
             "compact_store",
             "list_approvals",
-            "list_devices"
+            "list_devices",
+            "set_device_accounts"
         ]
     );
     assert!(with(FrontEnd::Gui, Reach::Never).is_empty());
@@ -167,7 +168,8 @@ fn the_tui_gaps_are_pinned() {
             "get_view",
             "compact_store",
             "list_approvals",
-            "list_devices"
+            "list_devices",
+            "set_device_accounts"
         ]
     );
     assert!(with(FrontEnd::Tui, Reach::Never).is_empty());
@@ -210,7 +212,8 @@ fn the_touch_gaps_are_pinned() {
             "approve_request",
             "reject_request",
             "list_devices",
-            "start_pairing"
+            "start_pairing",
+            "set_device_accounts"
         ]
     );
     assert!(with(FrontEnd::Touch, Reach::Never).is_empty());
@@ -489,6 +492,7 @@ fn what_the_server_lists_offer_has_a_control_on_every_front_end() {
             role: DeviceRole::User,
             paired_at_ms: 0,
             last_seen_ms: None,
+            accounts: app_core::AccountScope::All,
         },
     );
     state.status.serve = Some(ServeInfo {

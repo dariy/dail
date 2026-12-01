@@ -180,6 +180,7 @@ impl MemoryBackend {
                 | Effect::SearchIndex { .. }
                 | Effect::OpenPairing { .. }
                 | Effect::RevokeDevice { .. }
+                | Effect::SetDeviceAccounts { .. }
                 | Effect::DisconnectServer { .. }
         );
         if networked && *self.offline.lock() {
@@ -608,9 +609,12 @@ impl MemoryBackend {
             Effect::InstallUpdate { version, path, .. } => {
                 Ok(vec![self.updates.lock().install(version, &path)])
             }
-            // The fake dail server (ADR 0017): a code opens and a device is revoked silently
-            // (devices pair through `Event::DevicePaired`, which tests ingest).
-            Effect::OpenPairing { .. } | Effect::RevokeDevice { .. } => Ok(Vec::new()),
+            // The fake dail server (ADR 0017): a code opens, a device is revoked and its account
+            // scope is stored silently (devices pair through `Event::DevicePaired`, which tests
+            // ingest).
+            Effect::OpenPairing { .. }
+            | Effect::RevokeDevice { .. }
+            | Effect::SetDeviceAccounts { .. } => Ok(Vec::new()),
             // Every server presents `FAKE_SERVER_FINGERPRINT`.
             Effect::ProbeServer { host, port } => Ok(vec![Event::ServerOffered {
                 host,

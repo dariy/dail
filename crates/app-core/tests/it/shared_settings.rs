@@ -101,6 +101,7 @@ fn a_second_change_in_the_same_millisecond_still_wins() {
         now_ms: T0,
         id_seed: 0,
         origin: app_core::Origin::Gui,
+        device: None,
     };
     m.engine
         .dispatch(set(SettingKey::Language, 2), &now)

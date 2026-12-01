@@ -35,6 +35,7 @@ fn failures_are_listed_and_failed_changes_can_be_retried() {
         now_ms: fixed_now(),
         id_seed: 7 << 64,
         origin: Origin::Cli,
+        device: None,
     };
     engine
         .dispatch(

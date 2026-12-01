@@ -15,7 +15,7 @@ use crate::ids::{
     AccountId, ApprovalId, DeviceId, DraftId, MailboxId, MessageId, OpId, RequestId, RuleId,
     ThreadId,
 };
-use crate::link::{DeviceRole, OfflinePolicy, Placement};
+use crate::link::{AccountScope, DeviceRole, OfflinePolicy, Placement};
 use crate::mailbox::FolderKey;
 use crate::message::Addr;
 use crate::state::{AppState, Pane};
@@ -308,6 +308,8 @@ pub enum CommandName {
     StartPairing,
     /// See [`Command::RevokeDevice`].
     RevokeDevice,
+    /// See [`Command::SetDeviceAccounts`].
+    SetDeviceAccounts,
     /// See [`Command::ConnectServer`].
     ConnectServer,
     /// See [`Command::TrustServer`].
@@ -607,6 +609,7 @@ impl CommandName {
         Self::ListDevices,
         Self::StartPairing,
         Self::RevokeDevice,
+        Self::SetDeviceAccounts,
         Self::ConnectServer,
         Self::TrustServer,
         Self::DisconnectServer,
@@ -728,6 +731,7 @@ impl CommandName {
             Self::ListDevices => "list_devices",
             Self::StartPairing => "start_pairing",
             Self::RevokeDevice => "revoke_device",
+            Self::SetDeviceAccounts => "set_device_accounts",
             Self::ConnectServer => "connect_server",
             Self::TrustServer => "trust_server",
             Self::DisconnectServer => "disconnect_server",
@@ -825,6 +829,7 @@ impl CommandName {
             | Self::ApproveRequest
             | Self::RejectRequest
             | Self::StartPairing
+            | Self::SetDeviceAccounts
             | Self::ConnectServer
             | Self::TrustServer
             | Self::RetryOffline
@@ -871,9 +876,9 @@ impl CommandName {
     /// (a forged attachment check or header) and deciding approval requests. Also user-only:
     /// writing files (`save_attachments`), which could plant a file where it gets run, and
     /// trusting a certificate (`trust_certificate`), which decides whom dail talks to. And the
-    /// dail server's pairing and link (ADR 0017): a pairing code or a revocation decides who
-    /// reaches the mail, and connecting or trusting a server decides where this profile's
-    /// commands go.
+    /// dail server's pairing and link (ADR 0017): a pairing code, a revocation or a device's
+    /// account scope decides who reaches which mail, and connecting or trusting a server
+    /// decides where this profile's commands go.
     pub const fn agent_access(self) -> AgentAccess {
         match self {
             Self::AddAccount
@@ -891,6 +896,7 @@ impl CommandName {
             | Self::InstallUpdate
             | Self::StartPairing
             | Self::RevokeDevice
+            | Self::SetDeviceAccounts
             | Self::ConnectServer
             | Self::TrustServer
             | Self::DisconnectServer => AgentAccess::UserOnly,
@@ -1001,9 +1007,9 @@ impl CommandName {
     /// search the server). `Client`: every `View` command, the device's appearance (theme, key
     /// bindings), its own store (`compact_store`), updates of its own dail, and its own link to
     /// the server (`connect_server` … `dismiss_offline_rejection`). The paired devices
-    /// (`list_devices`, `start_pairing`, `revoke_device`) are the server's. `set_setting` is
-    /// `Server` here; [`crate::Command::placement`] refines it by key
-    /// ([`crate::SettingKey::placement`]).
+    /// (`list_devices`, `start_pairing`, `revoke_device`, `set_device_accounts`) are the
+    /// server's. `set_setting` is `Server` here; [`crate::Command::placement`] refines it by
+    /// key ([`crate::SettingKey::placement`]).
     pub const fn placement(self) -> Placement {
         match self {
             Self::AttachFile => Placement::ServerWithUpload,
@@ -1121,7 +1127,8 @@ impl CommandName {
             | Self::RejectRequest
             | Self::ListDevices
             | Self::StartPairing
-            | Self::RevokeDevice => Placement::Server,
+            | Self::RevokeDevice
+            | Self::SetDeviceAccounts => Placement::Server,
         }
     }
 
@@ -1155,6 +1162,7 @@ impl CommandName {
             | Self::PullSettings
             | Self::SyncNow
             | Self::StartPairing
+            | Self::SetDeviceAccounts
             | Self::ApproveRequest
             | Self::RejectRequest => OfflinePolicy::Refuse,
             Self::SetSetting
@@ -1713,6 +1721,10 @@ impl CommandName {
                 available: has_devices,
                 ..base("Revoke a device", Category::App, &[])
             },
+            Self::SetDeviceAccounts => CommandSpec {
+                available: has_devices,
+                ..base("Choose a device's accounts", Category::App, &[])
+            },
             Self::ConnectServer => CommandSpec {
                 available: can_connect_server,
                 ..base("Connect to a dail server", Category::App, &[])
@@ -2072,10 +2084,15 @@ impl CommandName {
             Self::StartPairing => Command::StartPairing {
                 role: DeviceRole::User,
                 name: "Phone".to_owned(),
+                accounts: AccountScope::All,
             },
             Self::RevokeDevice => Command::RevokeDevice {
                 id: EXAMPLE_DEVICE,
                 confirm: true,
+            },
+            Self::SetDeviceAccounts => Command::SetDeviceAccounts {
+                device: EXAMPLE_DEVICE,
+                accounts: AccountScope::Only(std::iter::once(EXAMPLE_ACCOUNT).collect()),
             },
             Self::ConnectServer => Command::ConnectServer {
                 host: "home.tailnet.example".to_owned(),
@@ -2139,6 +2156,31 @@ impl CommandName {
             .and_then(|variant| variant.pointer("/properties/args").cloned())
             .unwrap_or_else(|| serde_json::json!({ "type": "object" }))
     }
+}
+
+/// The description and `args` schema of every command, in registry order, from one generation
+/// of the [`Command`] schema: what [`CommandName::description`] and
+/// [`CommandName::args_schema`] give one at a time, without generating the schema again for each
+/// (the MCP tool list).
+pub fn command_docs() -> Vec<(CommandName, String, serde_json::Value)> {
+    let variants = variants(&schema_value::<Command>(true));
+    CommandName::ALL
+        .iter()
+        .map(|&name| {
+            let variant = variants
+                .iter()
+                .find(|variant| variant_tag(variant).as_deref() == Some(name.as_str()));
+            let description = variant
+                .and_then(|v| v.get("description"))
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default()
+                .to_owned();
+            let args = variant
+                .and_then(|v| v.pointer("/properties/args").cloned())
+                .unwrap_or_else(|| serde_json::json!({ "type": "object" }));
+            (name, description, args)
+        })
+        .collect()
 }
 
 /// JSON Schema (draft 2020-12) of the whole [`Command`] enum.

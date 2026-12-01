@@ -18,6 +18,7 @@ fn at(ms: i64, origin: Origin) -> Ctx {
         now_ms: ms,
         id_seed: u128::try_from(ms).unwrap() << 64,
         origin,
+        device: None,
     }
 }
 

@@ -26,12 +26,19 @@ pub fn annotations(kind: CommandKind) -> ToolAnnotations {
 
 /// One tool per registry entry, in registry order.
 pub fn tools() -> Vec<Tool> {
+    // One schema generation for every tool (per command it would be quadratic).
+    let docs: std::collections::HashMap<CommandName, (String, Value)> =
+        app_core::registry::command_docs()
+            .into_iter()
+            .map(|(name, description, args)| (name, (description, args)))
+            .collect();
     Command::specs()
         .into_iter()
         .map(|spec| {
-            let schema = CommandName::from_name(spec.name)
-                .map(CommandName::args_schema)
-                .and_then(|schema| schema.as_object().cloned())
+            let doc = CommandName::from_name(spec.name).and_then(|name| docs.get(&name));
+            let description = doc.map(|(d, _)| d.clone()).unwrap_or_default();
+            let schema = doc
+                .and_then(|(_, schema)| schema.as_object().cloned())
                 .unwrap_or_else(|| {
                     let mut object = JsonObject::new();
                     object.insert("type".to_owned(), json!("object"));
@@ -43,7 +50,7 @@ pub fn tools() -> Vec<Tool> {
             }
             let mut hints = annotations(spec.kind);
             hints.title = Some(spec.title.to_owned());
-            Tool::new(spec.name, spec.description(), Arc::new(schema))
+            Tool::new(spec.name, description, Arc::new(schema))
                 .with_title(spec.title)
                 .with_annotations(hints)
         })

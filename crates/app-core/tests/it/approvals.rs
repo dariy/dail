@@ -29,6 +29,7 @@ fn run(m: &mut Mail, cmd: Command, now_ms: i64, origin: Origin) -> Result<Outcom
     let ctx = Ctx {
         now_ms,
         origin,
+        device: None,
         ..support::ctx(m.seed + 1_000)
     };
     m.engine.dispatch(cmd, &ctx)
@@ -167,6 +168,7 @@ fn approving_sends_like_the_users_own_send_and_undo_cancels_it() {
     let ctx = Ctx {
         now_ms: T0 + 7_000 + WINDOW,
         origin: Origin::Runtime,
+        device: None,
         ..support::ctx(9_999)
     };
     let tick = m

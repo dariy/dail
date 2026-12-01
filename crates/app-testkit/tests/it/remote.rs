@@ -136,6 +136,11 @@ async fn a_device_mirrors_the_snapshot_and_the_servers_changes() {
     assert_eq!(mirrored.messages.len(), served.messages.len());
     assert!(mirrored.link.as_ref().unwrap().revision > 0);
     assert!(mirrored.link.as_ref().unwrap().error.is_none());
+    // `hello` named the device (SRV-15): its entry in the mirrored devices is its own.
+    let me = mirrored.link.as_ref().unwrap().device.unwrap();
+    assert!(mirrored.devices[&me].accounts.is_all());
+    assert_eq!(served.devices.len(), 1);
+    assert!(served.devices.contains_key(&me));
 
     // A change made on the server arrives as a diff.
     let q3 = thread(&served, "Q3 numbers");

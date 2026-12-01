@@ -330,6 +330,17 @@ async fn online(
 ) -> Ended {
     let session = &task.session;
     let gone = |_: SyncError| Ended::Gone;
+    // Which device this is on the server (`state.link.device`): its entry in the mirrored
+    // devices holds its account scope.
+    if session
+        .ingest(Event::LinkIdentified {
+            device: client.hello().device.id,
+        })
+        .await
+        .is_err()
+    {
+        return Ended::Gone;
+    }
     // Shared before the replay: queries go to the server, and a command submitted meanwhile is
     // queued by the engine (the link is not online yet) behind the others.
     link.set_client(Some(client.clone()));

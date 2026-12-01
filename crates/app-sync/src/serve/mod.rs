@@ -12,9 +12,9 @@
 //! request of a connection is `pair` or `hello`; anything else closes it.
 //!
 //! ```text
-//! → pair {code}                      ← {token, device: {id, name, role}, protocol, instance}  (then closed)
+//! → pair {code}                      ← {token, device: {id, name, role, accounts?}, protocol, instance}  (then closed)
 //! → hello {token, protocol, client_version}
-//!                                    ← {protocol, server_version, instance, device: {id, name, role}}
+//!                                    ← {protocol, server_version, instance, device: {id, name, role, accounts?}}
 //! → submit {origin, command, request_id, seed}  ← {"ok": receipt} | {"rejected": CoreError}
 //! → preview {origin, command}        ← {"ok": Preview} | {"rejected": CoreError}
 //! → flush                            ← null
@@ -39,7 +39,8 @@ use std::time::Duration;
 
 use app_core::diff::StateDiff;
 use app_core::{
-    AppState, Command, DeviceId, DeviceRole, Effect, Event, IdGen, Origin, RequestId, Secret,
+    AccountScope, AppState, Command, DeviceId, DeviceRole, Effect, Event, IdGen, Origin, RequestId,
+    Secret,
 };
 use app_io::{ConfigStore, ServeDevice};
 use base64ct::{Base64, Base64UrlUnpadded, Encoding as _};
@@ -251,6 +252,14 @@ struct OpenCode {
     role: DeviceRole,
     name: String,
     expires_at_ms: i64,
+    accounts: AccountScope,
+}
+
+/// What a redeemed pairing code gives the new device.
+struct Redeemed {
+    role: DeviceRole,
+    name: String,
+    accounts: AccountScope,
 }
 
 /// The answers to a device's last submissions. The durable ones (not queries, not
@@ -396,8 +405,16 @@ impl ServeHub {
         self.state.lock().connections.len()
     }
 
-    /// Opens `code` once, until `expires_at_ms`, for a device with `role` and `name`.
-    pub fn open_pairing(&self, code: Secret, role: DeviceRole, name: String, expires_at_ms: i64) {
+    /// Opens `code` once, until `expires_at_ms`, for a device with `role`, `name` and the
+    /// account scope `accounts`.
+    pub fn open_pairing(
+        &self,
+        code: Secret,
+        role: DeviceRole,
+        name: String,
+        expires_at_ms: i64,
+        accounts: AccountScope,
+    ) {
         let code = Secret::new(code.expose().trim().to_ascii_uppercase());
         let mut state = self.state.lock();
         state
@@ -408,6 +425,7 @@ impl ServeHub {
             role,
             name,
             expires_at_ms,
+            accounts,
         });
     }
 
@@ -443,7 +461,34 @@ impl ServeHub {
         .map_err(|err| SyncError::Serve(format!("cannot remove the device: {err}")))
     }
 
-    /// Runs the server's effects (`OpenPairing`, `RevokeDevice`); `None` for any other.
+    /// Stores the account scope of device `id`, in memory and in `config.toml`. An unknown
+    /// device (revoked meanwhile) is left alone.
+    pub async fn set_accounts(
+        &self,
+        id: DeviceId,
+        accounts: AccountScope,
+    ) -> Result<(), SyncError> {
+        {
+            let mut state = self.state.lock();
+            if let Some(device) = state.devices.iter_mut().find(|device| device.id == id) {
+                device.set_scope(&accounts);
+            }
+        }
+        let config = Arc::clone(&self.config);
+        tokio::task::spawn_blocking(move || {
+            config.update_serve(|serve| {
+                if let Some(device) = serve.devices.iter_mut().find(|device| device.id == id) {
+                    device.set_scope(&accounts);
+                }
+            })
+        })
+        .await
+        .map_err(|err| SyncError::Serve(format!("config task failed: {err}")))?
+        .map_err(|err| SyncError::Serve(format!("cannot save the device's accounts: {err}")))
+    }
+
+    /// Runs the server's effects (`OpenPairing`, `RevokeDevice`, `SetDeviceAccounts`); `None`
+    /// for any other.
     pub async fn execute(&self, effect: &Effect) -> Option<Result<Vec<Event>, SyncError>> {
         match effect {
             Effect::OpenPairing {
@@ -451,18 +496,30 @@ impl ServeHub {
                 role,
                 name,
                 expires_at_ms,
+                accounts,
             } => {
-                self.open_pairing(code.clone(), *role, name.clone(), *expires_at_ms);
+                self.open_pairing(
+                    code.clone(),
+                    *role,
+                    name.clone(),
+                    *expires_at_ms,
+                    accounts.clone(),
+                );
                 Some(Ok(Vec::new()))
             }
             Effect::RevokeDevice { id } => Some(self.revoke(*id).await.map(|()| Vec::new())),
+            Effect::SetDeviceAccounts { id, accounts } => Some(
+                self.set_accounts(*id, accounts.clone())
+                    .await
+                    .map(|()| Vec::new()),
+            ),
             _ => None,
         }
     }
 
     /// Takes `code` if it is open and unexpired. A wrong one counts against `peer`; the
     /// [`MAX_WRONG_CODES`]th within [`WRONG_CODE_WINDOW_MS`] burns every open code.
-    fn redeem(&self, code: &str, peer: IpAddr) -> Option<(DeviceRole, String)> {
+    fn redeem(&self, code: &str, peer: IpAddr) -> Option<Redeemed> {
         let now = self.clock.now_ms();
         let mut state = self.state.lock();
         state.codes.retain(|open| open.expires_at_ms > now);
@@ -472,7 +529,11 @@ impl ServeHub {
             .position(|open| same_bytes(open.code.expose().as_bytes(), code.as_bytes()));
         if let Some(index) = found {
             let open = state.codes.remove(index);
-            return Some((open.role, open.name));
+            return Some(Redeemed {
+                role: open.role,
+                name: open.name,
+                accounts: open.accounts,
+            });
         }
         state
             .wrong
@@ -890,7 +951,12 @@ async fn pair(shared: &Shared, request: Request, peer: IpAddr) -> Value {
         return rpc::error(id, INVALID_PARAMS, "bad pair params");
     };
     let code = params.code.trim().to_ascii_uppercase();
-    let Some((role, name)) = shared.hub.redeem(&code, peer) else {
+    let Some(Redeemed {
+        role,
+        name,
+        accounts,
+    }) = shared.hub.redeem(&code, peer)
+    else {
         return rpc::error(
             id,
             NOT_AUTHORIZED,
@@ -908,6 +974,7 @@ async fn pair(shared: &Shared, request: Request, peer: IpAddr) -> Value {
         role,
         token_sha256: token_hash(&token),
         paired_at_ms: shared.hub.clock.now_ms(),
+        accounts: accounts.only(),
     };
     let device = row.to_device();
     if let Err(err) = shared.hub.register(row).await {
@@ -928,11 +995,21 @@ async fn pair(shared: &Shared, request: Request, peer: IpAddr) -> Value {
         id,
         json!({
             "token": text,
-            "device": { "id": device.id, "name": device.name, "role": device.role },
+            "device": device_info(&device),
             "protocol": PROTOCOL,
             "instance": shared.instance,
         }),
     )
+}
+
+/// A device as `pair` and `hello` answer it: its ID, name, role and account scope (`accounts`,
+/// left out when it is every account).
+fn device_info(device: &app_core::Device) -> Value {
+    let mut info = json!({ "id": device.id, "name": device.name, "role": device.role });
+    if !device.accounts.is_all() {
+        info["accounts"] = json!(device.accounts);
+    }
+    info
 }
 
 #[derive(Deserialize)]
@@ -985,7 +1062,7 @@ fn hello<'a>(shared: &'a Shared, request: &Request) -> Result<(Attached<'a>, Val
             "protocol": PROTOCOL,
             "server_version": env!("CARGO_PKG_VERSION"),
             "instance": shared.instance,
-            "device": { "id": device.id, "name": device.name, "role": device.role },
+            "device": device_info(&device.to_device()),
         }),
     );
     let attached = Attached {
@@ -1150,7 +1227,7 @@ async fn submit(shared: &Shared, device: &ServeDevice, params: Value) -> Outcome
             let durable = durable_answer(&cmd);
             let reply = match shared
                 .session
-                .submit_seeded(cmd, params.origin, seed)
+                .submit_from_device(cmd, params.origin, seed, device.id)
                 .await
                 .map_err(internal)?
             {
@@ -1426,6 +1503,7 @@ mod tests {
             role: DeviceRole::User,
             token_sha256: token_hash(&token),
             paired_at_ms: 0,
+            accounts: None,
         });
         (id, Base64UrlUnpadded::encode_string(&token))
     }

@@ -23,9 +23,11 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use std::collections::BTreeSet;
+
 use crate::command::Command;
 use crate::ctx::Origin;
-use crate::ids::{DeviceId, RequestId};
+use crate::ids::{AccountId, DeviceId, RequestId};
 
 /// Where a command runs when the profile is linked to a dail server (ADR 0017). Without a link
 /// every command runs here.
@@ -148,6 +150,11 @@ pub struct LinkState {
     /// server answers again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// This device's ID on the server, from the server's answer to `hello`
+    /// (`Event::LinkIdentified`): its entry in the mirrored `devices` holds its account scope.
+    /// `None` until the first connection of this run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<DeviceId>,
 }
 
 impl LinkState {
@@ -229,6 +236,52 @@ pub struct Device {
     /// When it last connected, in Unix milliseconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_seen_ms: Option<i64>,
+    /// The accounts it carries (`set_device_accounts`, ADR 0017 Amendment 1): `all` (the
+    /// default, left out when serialized) or `{"only": [account IDs]}`.
+    #[serde(default, skip_serializing_if = "AccountScope::is_all")]
+    pub accounts: AccountScope,
+}
+
+/// Which of the server's accounts a paired device carries (ADR 0017, Amendment 1). In JSON
+/// `"all"` or `{"only": [account IDs]}`; the IDs are kept sorted, so the same scope always
+/// serializes the same way. In `config.toml` a `[[serve.devices]]` row without `accounts` is
+/// `All`, and `accounts = [..]` is `Only`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AccountScope {
+    /// Every account of the server, the ones added later included.
+    #[default]
+    All,
+    /// Only these accounts (possibly none).
+    Only(BTreeSet<AccountId>),
+}
+
+impl AccountScope {
+    /// Whether the scope is every account.
+    pub const fn is_all(&self) -> bool {
+        matches!(self, Self::All)
+    }
+
+    /// Whether the scope includes `account`.
+    pub fn includes(&self, account: AccountId) -> bool {
+        match self {
+            Self::All => true,
+            Self::Only(accounts) => accounts.contains(&account),
+        }
+    }
+
+    /// The account IDs of an `Only` scope, in order; `None` for `All`.
+    pub fn only(&self) -> Option<Vec<AccountId>> {
+        match self {
+            Self::All => None,
+            Self::Only(accounts) => Some(accounts.iter().copied().collect()),
+        }
+    }
+
+    /// The scope from `config.toml`'s optional `accounts` list: missing is `All`.
+    pub fn from_list(accounts: Option<Vec<AccountId>>) -> Self {
+        accounts.map_or(Self::All, |list| Self::Only(list.into_iter().collect()))
+    }
 }
 
 /// Where a running `dail serve` listens (ADR 0017, SRV-QR1): what a front end attached to it

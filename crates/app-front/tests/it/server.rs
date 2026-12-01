@@ -238,6 +238,7 @@ fn a_refused_command_is_a_problem_that_can_be_retried_or_dismissed() {
         now_ms: NOW,
         id_seed: 5 << 64,
         origin: Origin::Gui,
+        device: None,
     };
     engine
         .dispatch(Command::DismissOfflineRejection { id: second }, &ctx)
@@ -264,6 +265,7 @@ fn devices_list_their_role_pairing_and_last_connection_and_revoke_after_a_confir
             role: DeviceRole::User,
             paired_at_ms: NOW - 86_400_000,
             last_seen_ms: Some(NOW - 300_000),
+            accounts: app_core::AccountScope::All,
         },
         Device {
             id: agent,
@@ -271,6 +273,7 @@ fn devices_list_their_role_pairing_and_last_connection_and_revoke_after_a_confir
             role: DeviceRole::Agent,
             paired_at_ms: NOW - 1_800_000,
             last_seen_ms: None,
+            accounts: app_core::AccountScope::All,
         },
     ] {
         state.devices.insert(device.id, device);

@@ -1386,10 +1386,13 @@ server's 5, the desktop all of them. Design in ADR 0017, *Amendment 1*. All new 
   `<redacted>`), and device-path tests of every account command through `RemoteSession` that check what the server
   stores. One way only: nothing a server sends to a device (receipts, `state`, `watch`, approvals, errors) ever carries
   a secret, by design and pinned by a test; only the server's own connections to mail servers use them
-- [ ] SRV-15 (M) [core][io]: `AccountScope` on `Device` and `[[serve.devices]]` (`accounts`, missing = all),
+- [x] SRV-15 (M) [core][io]: `AccountScope` on `Device` and `[[serve.devices]]` (`accounts`, missing = all),
   `set_device_accounts` (UserOnly, Server, refused offline), `start_pairing {accounts?}`, `state.link.device` from
   `hello`, an account added from a scoped device joins its scope; agent access, placement, offline policy, reach;
-  a replay fixture `device_scope.jsonl`
+  a replay fixture `device_scope.jsonl` *(the adding device is `Ctx.device`, set by the server per submission;
+  not in the undo history; a removed account leaves every scope; `hello` and `pair` answer the scope. Reach:
+  palette only on every front end (device, then *Every account* or one account to toggle) until SRV-17.
+  ARCHITECTURE §4.7, §5.6, catalogue)*
 - [ ] SRV-16 (M) [sync][tk]: the server enforces the scope: per-scope `state`, `watch` diffs, `blob` and search
   answers, `resync` on a change of scope, out-of-scope commands refused (a new error code); the device drops the
   mirror and cached bodies of an account that leaves its scope

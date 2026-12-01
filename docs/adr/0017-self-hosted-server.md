@@ -167,3 +167,8 @@ undo the rule that only the server talks to mail servers, and with it mirror mod
 - The wire protocol gains the scope in `hello`'s answer and in `state`/`watch`. Protocol version 1 is not yet
   released, so it stays 1. After the first release, a change like this needs version 2.
 - Rules, polling and scheduled sends still run for every account on the server, whatever the devices carry.
+- SRV-15 settled the core side: `AccountScope` is `"all"` or `{"only": [ids]}` in JSON (sorted), and
+  `accounts = [..]` in `config.toml` (missing is all, an empty list is none). The engine learns which device added an
+  account from `Ctx.device`, set by the server for an authenticated submission (and kept in the audit log), not from
+  the command. `set_device_accounts` is a Mutation outside the undo history, because `undo` is open to agents. A removed
+  account leaves every scope. `ServeHub` stores a scope through `Effect::SetDeviceAccounts`, like a revocation.

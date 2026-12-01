@@ -16,6 +16,7 @@ fn dispatch(engine: &mut Engine, seed: u128, cmd: Command) -> app_core::CommandR
         now_ms: support::NOW,
         id_seed: seed << 64,
         origin: Origin::Cli,
+        device: None,
     };
     engine.dispatch(cmd, &ctx).unwrap().receipt
 }
@@ -73,6 +74,7 @@ pub(crate) fn rich_state() -> AppState {
         now_ms: support::NOW,
         id_seed: 511 << 64,
         origin: Origin::Mcp,
+        device: None,
     };
     engine
         .dispatch(Command::SendDraft { id: asked }, &agent)
@@ -108,6 +110,7 @@ pub(crate) fn rich_state() -> AppState {
             now_ms: support::NOW,
             id_seed: seed << 64,
             origin: Origin::Runtime,
+            device: None,
         };
         engine.ingest(event, &ctx).unwrap();
     }
@@ -213,6 +216,7 @@ fn with_server(mut state: AppState) -> AppState {
         role: app_core::DeviceRole::User,
         paired_at_ms: support::NOW,
         last_seen_ms: None,
+        accounts: app_core::AccountScope::All,
     };
     state.devices.insert(device.id, device);
     state.link = Some(app_core::LinkState {

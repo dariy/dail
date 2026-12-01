@@ -10,8 +10,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use app_core::{
-    AccountId, AppState, Command, CommandReceipt, CoreError, Ctx, Effect, Engine, Event, Origin,
-    ReplayInput, ReplayRecord,
+    AccountId, AppState, Command, CommandReceipt, CoreError, Ctx, DeviceId, Effect, Engine, Event,
+    Origin, ReplayInput, ReplayRecord,
 };
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::{JoinHandle, JoinSet};
@@ -37,6 +37,8 @@ enum Input {
         origin: Origin,
         /// The `Ctx::id_seed` to dispatch with; `None`: a fresh one.
         seed: Option<u128>,
+        /// The paired device that submitted it (`Ctx::device`), on a dail server.
+        device: Option<DeviceId>,
         reply: oneshot::Sender<SubmitResult>,
     },
     Event(Event),
@@ -245,7 +247,7 @@ impl SessionClient {
     /// engine's rejection. Message bodies requested with `include_body` are read from the store
     /// and added to the receipt ([`crate::bodies`]).
     pub async fn submit(&self, cmd: Command, origin: Origin) -> Result<SubmitResult, SyncError> {
-        self.submit_with(cmd, origin, None).await
+        self.submit_with(cmd, origin, None, None).await
     }
 
     /// Like [`SessionClient::submit`], dispatched with `seed` as `Ctx::id_seed`: a device of a
@@ -257,7 +259,21 @@ impl SessionClient {
         origin: Origin,
         seed: u128,
     ) -> Result<SubmitResult, SyncError> {
-        self.submit_with(cmd, origin, Some(seed)).await
+        self.submit_with(cmd, origin, Some(seed), None).await
+    }
+
+    /// Like [`SessionClient::submit_seeded`], for a dail server: `device` is the paired device
+    /// that submitted the command (`Ctx::device`), so that an account it adds joins its scope
+    /// (ADR 0017, Amendment 1).
+    pub async fn submit_from_device(
+        &self,
+        cmd: Command,
+        origin: Origin,
+        seed: u128,
+        device: DeviceId,
+    ) -> Result<SubmitResult, SyncError> {
+        self.submit_with(cmd, origin, Some(seed), Some(device))
+            .await
     }
 
     async fn submit_with(
@@ -265,6 +281,7 @@ impl SessionClient {
         cmd: Command,
         origin: Origin,
         seed: Option<u128>,
+        device: Option<DeviceId>,
     ) -> Result<SubmitResult, SyncError> {
         let bodies = match cmd {
             Command::GetThread {
@@ -283,6 +300,7 @@ impl SessionClient {
                 cmd,
                 origin,
                 seed,
+                device,
                 reply,
             })
             .await
@@ -424,8 +442,8 @@ impl EngineLoop {
             }
             let effects = tokio::select! {
                 next = input.recv(), if input_open => match next {
-                    Some(Input::Command { cmd, origin, seed, reply }) => {
-                        let (result, effects) = self.dispatch(cmd, origin, seed);
+                    Some(Input::Command { cmd, origin, seed, device, reply }) => {
+                        let (result, effects) = self.dispatch(cmd, origin, seed, device);
                         let _ = reply.send(result);
                         effects
                     }
@@ -499,6 +517,7 @@ impl EngineLoop {
             now_ms: self.clock.now_ms(),
             id_seed: self.seeds.next_seed(),
             origin,
+            device: None,
         }
     }
 
@@ -507,11 +526,13 @@ impl EngineLoop {
         cmd: Command,
         origin: Origin,
         seed: Option<u128>,
+        device: Option<DeviceId>,
     ) -> (SubmitResult, Vec<Effect>) {
         let mut ctx = self.ctx(origin);
         if let Some(seed) = seed {
             ctx.id_seed = seed;
         }
+        ctx.device = device;
         if let Some(audit) = &self.audit {
             audit.record(&ReplayRecord::new(&ctx, ReplayInput::Command(cmd.clone())));
         }
@@ -595,7 +616,8 @@ fn lane(effect: &Effect) -> Lane {
         | Effect::PairWithServer { .. }
         | Effect::DisconnectServer { .. }
         | Effect::OpenPairing { .. }
-        | Effect::RevokeDevice { .. } => Lane::Lookup,
+        | Effect::RevokeDevice { .. }
+        | Effect::SetDeviceAccounts { .. } => Lane::Lookup,
         // Downloads take minutes; they must not hold up the store or the lookups.
         Effect::CheckForUpdates { .. }
         | Effect::DownloadUpdate { .. }

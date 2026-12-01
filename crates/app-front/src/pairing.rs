@@ -593,6 +593,7 @@ impl PairDialog {
         Some(Command::StartPairing {
             role: self.role,
             name: self.name.trim().to_owned(),
+            accounts: app_core::AccountScope::All,
         })
     }
 

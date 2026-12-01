@@ -10,6 +10,7 @@ fn ctx() -> Ctx {
         now_ms: 1_700_000_000_000,
         id_seed: 7,
         origin: Origin::Cli,
+        device: None,
     }
 }
 

@@ -15,6 +15,7 @@ fn ctx(id_seed: u128) -> Ctx {
         now_ms: 1_700_000_000_000,
         id_seed,
         origin: Origin::Runtime,
+        device: None,
     }
 }
 
@@ -39,6 +40,7 @@ fn engine_with_gmail() -> (Engine, AccountId) {
     };
     let user = Ctx {
         origin: Origin::Cli,
+        device: None,
         ..ctx(SEED)
     };
     engine.dispatch(cmd, &user).unwrap();

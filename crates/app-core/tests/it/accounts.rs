@@ -16,6 +16,7 @@ fn ctx() -> Ctx {
         now_ms: 1_700_000_000_000,
         id_seed: SEED,
         origin: Origin::Cli,
+        device: None,
     }
 }
 
@@ -444,6 +445,7 @@ fn set_password_refuses_empty_passwords_unknown_accounts_and_agents() {
     assert!(matches!(err, CoreError::NotFound { .. }), "{err:?}");
     let agent = Ctx {
         origin: Origin::Mcp,
+        device: None,
         ..ctx()
     };
     let err = engine

@@ -1,0 +1,23 @@
+# A device's account scope (ADR 0017 Amendment 1, SRV-15). Accounts ..a1, ..a2 (lines 6, 7); the phone ..d1
+# carries only a1 (8), the laptop ..d2 everything (9). 10 widens the phone to a1+a2 (sorted); 11: an agent may not;
+# 12, 13: unknown device, unknown account (..a4 does not exist yet); 14 narrows it back. 15: ..a3, added from the
+# phone, joins its scope; 16: ..a4, from the laptop, changes no scope. 17: a1 leaves every scope. 18: a scoped
+# pairing code. 19: undo undoes the last add_account, never a scope. 21, 22: offline the scope is refused; 23: hello.
+{"t": 1700000001000, "seed": 161, "origin": "cli", "input": {"command": {"cmd": "add_account", "args": {"preset": "hostinger", "email": "a@example.org"}}}}
+{"t": 1700000002000, "seed": 162, "origin": "cli", "input": {"command": {"cmd": "add_account", "args": {"preset": "hostinger", "email": "b@example.org"}}}}
+{"t": 1700000003000, "origin": "runtime", "input": {"event": {"event": "device_paired", "args": {"device": {"id": "00000000-0000-0000-0000-0000000000d1", "name": "Phone", "role": "user", "paired_at_ms": 1700000002000, "accounts": {"only": ["00000000-0000-0000-0000-0000000000a1"]}}}}}}
+{"t": 1700000004000, "origin": "runtime", "input": {"event": {"event": "device_paired", "args": {"device": {"id": "00000000-0000-0000-0000-0000000000d2", "name": "Laptop", "role": "user", "paired_at_ms": 1700000003000}}}}}
+{"t": 1700000005000, "origin": "cli", "input": {"command": {"cmd": "set_device_accounts", "args": {"device": "00000000-0000-0000-0000-0000000000d1", "accounts": {"only": ["00000000-0000-0000-0000-0000000000a2", "00000000-0000-0000-0000-0000000000a1"]}}}}}
+{"t": 1700000006000, "origin": "mcp", "input": {"command": {"cmd": "set_device_accounts", "args": {"device": "00000000-0000-0000-0000-0000000000d1", "accounts": "all"}}}}
+{"t": 1700000007000, "origin": "cli", "input": {"command": {"cmd": "set_device_accounts", "args": {"device": "00000000-0000-0000-0000-0000000000d9", "accounts": "all"}}}}
+{"t": 1700000008000, "origin": "cli", "input": {"command": {"cmd": "set_device_accounts", "args": {"device": "00000000-0000-0000-0000-0000000000d1", "accounts": {"only": ["00000000-0000-0000-0000-0000000000a1", "00000000-0000-0000-0000-0000000000a4"]}}}}}
+{"t": 1700000009000, "origin": "gui", "input": {"command": {"cmd": "set_device_accounts", "args": {"device": "00000000-0000-0000-0000-0000000000d1", "accounts": {"only": ["00000000-0000-0000-0000-0000000000a1"]}}}}}
+{"t": 1700000010000, "seed": 163, "origin": "gui", "device": "00000000-0000-0000-0000-0000000000d1", "input": {"command": {"cmd": "add_account", "args": {"preset": "hostinger", "email": "c@example.org"}}}}
+{"t": 1700000011000, "seed": 164, "origin": "gui", "device": "00000000-0000-0000-0000-0000000000d2", "input": {"command": {"cmd": "add_account", "args": {"preset": "hostinger", "email": "d@example.org"}}}}
+{"t": 1700000012000, "origin": "cli", "input": {"command": {"cmd": "remove_account", "args": {"id": "00000000-0000-0000-0000-0000000000a1", "confirm": true}}}}
+{"t": 1700000013000, "origin": "cli", "input": {"command": {"cmd": "start_pairing", "args": {"role": "agent", "name": "Claude", "accounts": {"only": ["00000000-0000-0000-0000-0000000000a3"]}}}}}
+{"t": 1700000014000, "origin": "cli", "input": {"command": {"cmd": "undo", "args": {}}}}
+{"t": 1700000015000, "origin": "cli", "input": {"command": {"cmd": "list_devices", "args": {}}}}
+{"t": 1700000016000, "origin": "runtime", "input": {"event": {"event": "link_changed", "args": {"status": "offline"}}}}
+{"t": 1700000017000, "origin": "gui", "input": {"command": {"cmd": "set_device_accounts", "args": {"device": "00000000-0000-0000-0000-0000000000d2", "accounts": "all"}}}}
+{"t": 1700000018000, "origin": "runtime", "input": {"event": {"event": "link_identified", "args": {"device": "00000000-0000-0000-0000-0000000000d2"}}}}

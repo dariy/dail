@@ -135,6 +135,7 @@ impl Fixture {
                 Command::StartPairing {
                     role,
                     name: "Phone".to_owned(),
+                    accounts: app_core::AccountScope::All,
                 },
                 Origin::Cli,
             )
@@ -639,6 +640,83 @@ async fn revoking_a_device_closes_its_connections_at_once() {
     assert!(config.serve.devices.is_empty());
 }
 
+/// A device's account scope (SRV-15): chosen with the code, kept with the device, named in
+/// `hello`, grown by the accounts the device adds, and stored in `config.toml`.
+#[tokio::test]
+async fn a_device_scope_follows_its_code_and_the_accounts_it_adds() {
+    use app_core::AccountScope;
+    let fx = serve("scope", false).await;
+    let first = fx
+        .session
+        .submit(add_account(), Origin::Cli)
+        .await
+        .unwrap()
+        .unwrap();
+    let a: AccountId = serde_json::from_value(first.data["id"].clone()).unwrap();
+    let receipt = fx
+        .session
+        .submit(
+            Command::StartPairing {
+                role: DeviceRole::User,
+                name: "Phone".to_owned(),
+                accounts: AccountScope::Only([a].into_iter().collect()),
+            },
+            Origin::Cli,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    fx.session.flush().await.unwrap();
+    let code = Secret::new(receipt.data["code"].as_str().unwrap());
+    let paired = fx.pair(&code).await.unwrap();
+    fx.session.flush().await.unwrap();
+    let only_a = AccountScope::Only([a].into_iter().collect());
+    assert_eq!(fx.session.state().devices[&paired.device].accounts, only_a);
+    assert_eq!(fx.hub.devices()[0].accounts, Some(vec![a]));
+    let client = RemoteClient::connect(fx.target(&paired.token))
+        .await
+        .unwrap();
+    assert_eq!(client.hello().device.accounts, only_a);
+
+    // An account the phone adds joins its scope, in the state and in config.toml.
+    let seed: u128 = 0xb0 << 64;
+    let mut other = add_account();
+    if let Command::AddAccount { email, .. } = &mut other {
+        *email = "other@example.org".to_owned();
+    }
+    client
+        .submit(&other, Origin::Gui, request_id(1), seed)
+        .await
+        .unwrap()
+        .unwrap();
+    fx.session.flush().await.unwrap();
+    let b = AccountId::from_uuid(uuid::Uuid::from_u128(seed));
+    let both = AccountScope::Only([a, b].into_iter().collect());
+    assert_eq!(fx.session.state().devices[&paired.device].accounts, both);
+    let config = app_io::Config::load(&fx.dir.join("config.toml"))
+        .unwrap()
+        .unwrap();
+    assert_eq!(config.serve.devices[0].scope(), both);
+
+    // Every account again: the key leaves config.toml.
+    fx.session
+        .submit(
+            Command::SetDeviceAccounts {
+                device: paired.device,
+                accounts: AccountScope::All,
+            },
+            Origin::Cli,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    fx.session.flush().await.unwrap();
+    assert_eq!(fx.hub.devices()[0].accounts, None);
+    let text = std::fs::read_to_string(fx.dir.join("config.toml")).unwrap();
+    assert!(!text.contains("accounts ="), "{text}");
+    assert!(fx.session.state().devices[&paired.device].accounts.is_all());
+}
+
 #[tokio::test]
 async fn a_restarted_hub_knows_its_devices() {
     let fx = serve("restart", false).await;
@@ -765,6 +843,7 @@ async fn only_a_serving_live_backend_opens_codes() {
         role: DeviceRole::User,
         name: "Laptop".to_owned(),
         expires_at_ms: i64::MAX,
+        accounts: app_core::AccountScope::All,
     };
     let plain = live(&fx.dir, Arc::default());
     let err = plain.execute(open.clone()).await.unwrap_err();

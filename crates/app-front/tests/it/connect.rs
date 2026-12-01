@@ -35,6 +35,7 @@ impl Rig {
             now_ms: NOW,
             id_seed: self.seed << 64,
             origin,
+            device: None,
         }
     }
 
