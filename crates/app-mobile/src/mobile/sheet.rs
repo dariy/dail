@@ -77,6 +77,13 @@ impl Mobile {
         if let Some(account) = chosen.password {
             self.open_reenter(state, account);
         }
+        if let Some(files) = chosen.files {
+            // No path is typed on a phone: the system's pickers instead (PAR-4).
+            self.palette.back();
+            self.palette_version += 1;
+            self.files(files, state);
+            return vec![Request::user(Command::ClosePalette {})];
+        }
         chosen.commands.into_iter().map(Request::user).collect()
     }
 
@@ -90,6 +97,11 @@ impl Mobile {
         match flow {
             Flow::Run(cmd) => vec![Request::user(cmd)],
             Flow::Ask(step) => {
+                if let Some(files) = step.files {
+                    // No path is typed on a phone: the system's pickers instead (PAR-4).
+                    self.files(files, state);
+                    return Vec::new();
+                }
                 self.palette.open_at(step);
                 self.palette_version += 1;
                 vec![Request::user(Command::OpenPalette {})]

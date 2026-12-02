@@ -1206,8 +1206,12 @@ stays green as above. All new text ships in English and French.
   `set_theme` lists `app_theme::builtin::all()`: `app-front ← app-theme`, ADR 0004 amendment. Reach unchanged: the
   palette's steps, drawn by every front end. Tests: `app-front/tests/it/palette.rs`
   (`text_is_asked_only_for_open_answers` pins the open text steps). ARCHITECTURE §7.1)*
-- [ ] PAR-4 (S) [front][mobile]: on mobile, `save_attachments` and `attach_file` lead to `External::SaveFiles` and
+- [x] PAR-4 (S) [front][mobile]: on mobile, `save_attachments` and `attach_file` lead to `External::SaveFiles` and
   `External::PickFiles` instead of asking for an absolute path; the mobile parity walk fails on any path prompt
+  *(`palette::Ask::files` (`Files::Attach(draft)`, `Files::Save(message)`) marks the two path steps, and
+  `Chosen::files` reports it; the GUI and the TUI still type a path, touch closes the palette and asks the host. A
+  message not downloaded yet says so. No Kotlin or Swift change. Tests: `app-front/tests/it/palette.rs`
+  (`path_steps_name_their_files`), `app-mobile/tests/it/palette.rs`. ARCHITECTURE §7.5)*
 - [ ] PAR-5 (M) [front][gui][tui][mobile][kt]: edit an account's servers: the wizard's server step reused as an *Edit
   servers* form that sends `update_account`'s `imap` and `smtp`, then runs `test_account`. Today only the CLI can
 - [ ] PAR-6 (M) [front][gui][tui][mobile][kt]: a form for sending addresses: name, address and a multi-line signature. A

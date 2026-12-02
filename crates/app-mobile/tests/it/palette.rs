@@ -9,7 +9,7 @@ use app_core::{Command, CommandName};
 use app_front::palette::offered;
 use app_mobile::event::Field;
 use app_mobile::frame::PaletteSheet;
-use app_mobile::{Frame, UiEvent};
+use app_mobile::{External, Frame, UiEvent};
 
 use crate::support::{Phone, inbox_of, requests_of};
 
@@ -244,7 +244,12 @@ fn every_registry_command_is_reachable_by_taps() {
                 break;
             };
             if sheet.prompt.is_some() && sheet.hint != "Filter…" {
-                // A free-text step.
+                // A free-text step, never a path (PAR-4: the system's pickers instead).
+                assert!(
+                    !sheet.hint.contains("/home/"),
+                    "{name:?} asks for a path: {}",
+                    sheet.hint
+                );
                 let text = if matches!(name, CommandName::SetSetting | CommandName::SetSyncWindow) {
                     "300"
                 } else {
@@ -262,6 +267,24 @@ fn every_registry_command_is_reachable_by_taps() {
             }
         }
         match name {
+            // The system's pickers, not a command (PAR-4).
+            CommandName::AttachFile | CommandName::SaveAttachments => {
+                assert_eq!(got, [Command::ClosePalette {}], "{name:?}");
+                // The rich phone's message is not downloaded: saving says so instead.
+                let externals: Vec<External> = phone
+                    .externals()
+                    .into_iter()
+                    .filter(|e| !matches!(e, External::Sending { .. }))
+                    .collect();
+                assert!(
+                    matches!(
+                        (name, &externals[..]),
+                        (CommandName::AttachFile, [External::PickFiles { .. }])
+                            | (CommandName::SaveAttachments, [])
+                    ),
+                    "{name:?} asked {externals:?}"
+                );
+            }
             CommandName::AddAccount | CommandName::SetPassword => {
                 assert_eq!(got, [Command::ClosePalette {}], "{name:?}");
                 let setup = phone.frame().setup.expect("the account setup opens");
@@ -282,6 +305,24 @@ fn every_registry_command_is_reachable_by_taps() {
             }
         }
     }
+}
+
+/// PAR-4: *Save attachments* from the palette hands a downloaded message's files to the
+/// host's save pickers; no path is asked.
+#[test]
+fn save_attachments_opens_the_save_pickers() {
+    let mut phone = crate::support::with_files();
+    let frame = phone.frame();
+    phone.tap(search_button(&frame));
+    typed(&mut phone, CommandName::SaveAttachments.spec().title);
+    let frame = phone.frame();
+    let (_, action) = rows(&frame).first().cloned().unwrap();
+    assert_eq!(phone.tap(action), [Command::ClosePalette {}]);
+    let externals = phone.externals();
+    assert!(
+        matches!(&externals[..], [External::SaveFiles { blob, files }] if blob == "b0" && files.len() == 6),
+        "{externals:?}"
+    );
 }
 
 #[test]

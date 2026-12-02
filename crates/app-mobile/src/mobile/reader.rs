@@ -748,6 +748,35 @@ impl Mobile {
         })
     }
 
+    /// A path step of the palette as the system's pickers (PAR-4): the file picker for a
+    /// draft, the save pickers for a message's attachments.
+    pub(super) fn files(&mut self, files: palette::Files, state: &AppState) {
+        match files {
+            palette::Files::Attach(draft) => self.externals.push(External::PickFiles { draft }),
+            palette::Files::Save(message) => {
+                let blob = match state.messages.get(&message).map(|m| &m.body) {
+                    Some(BodyState::Fetched { blob }) => Some(blob.clone()),
+                    _ => None,
+                };
+                let files = self
+                    .bodies
+                    .get(message)
+                    .map(|b| {
+                        b.attachments
+                            .iter()
+                            .map(|file| SaveFile {
+                                part: file.part,
+                                name: file.name.clone(),
+                                mime: file.content_type.clone(),
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                self.save(blob, files);
+            }
+        }
+    }
+
     /// *Save* or *Save all*: the host's pickers, with the names made safe by the host.
     pub(super) fn save(&mut self, blob: Option<String>, files: Vec<SaveFile>) {
         match blob {

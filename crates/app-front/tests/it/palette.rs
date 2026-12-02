@@ -770,3 +770,26 @@ fn the_command_rows_are_in_the_language_of_the_session() {
         }
     }
 }
+
+/// PAR-4: the path steps of `attach_file` and `save_attachments` say which files they stand
+/// for, so that touch opens the system's pickers; the desktop still types a path.
+#[test]
+fn path_steps_name_their_files() {
+    let state = rich_state();
+    let draft = state.view.composer.unwrap();
+    let message = palette::newest_message(&state, state.view.thread.unwrap()).unwrap();
+    for (name, files) in [
+        (CommandName::AttachFile, palette::Files::Attach(draft)),
+        (CommandName::SaveAttachments, palette::Files::Save(message)),
+    ] {
+        let Flow::Ask(step) = palette::flow(name, &state) else {
+            panic!("{name:?} asks nothing");
+        };
+        assert!(matches!(step.kind, AskKind::Text(_)), "{name:?}");
+        assert_eq!(step.files, Some(files), "{name:?}");
+    }
+    let Flow::Ask(step) = palette::flow(CommandName::ListContacts, &state) else {
+        panic!("no step");
+    };
+    assert_eq!(step.files, None);
+}

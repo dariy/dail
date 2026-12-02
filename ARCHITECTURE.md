@@ -2214,6 +2214,8 @@ with `Origin::Gui` and hands its frames to Compose as JSON.
   `set_draft_from`. The quote of a reply or forward is read-only
   and folded (a tap shows its header); the draft's text is scrubbed like the TUI's (unsafe characters become
   U+FFFD, line breaks stay). *Attach files* asks the host for the system file picker (`External::PickFiles{draft}`);
+  so do the palette's `attach_file`, and its `save_attachments` the save pickers (`External::SaveFiles`): their path
+  steps carry `palette::Ask::files`, and touch never asks for a path (PAR-4; the parity walk fails on a path prompt);
   the draft's files are chips with `checking…`, their size or why they cannot be sent (a tap is
   `remove_attachment`). *Send* (`send_draft`) shows while `compose::sendable` (a recipient, every file checked); the
   snackbar counts the undo window down (*Sending in N s · Undo* = `cancel_send`). Once per draft that becomes

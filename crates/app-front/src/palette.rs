@@ -109,7 +109,19 @@ pub struct Ask {
     pub prompt: String,
     /// What to offer.
     pub kind: AskKind,
+    /// The files the path of a [`AskKind::Text`] step stands for: a front end with the
+    /// system's pickers (touch, PAR-4) opens them instead of asking for a path.
+    pub files: Option<Files>,
     next: Next,
+}
+
+/// What a path step is for, so that a front end can pick the files instead.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Files {
+    /// Files to attach to this draft (`attach_file`).
+    Attach(DraftId),
+    /// This message's attachments, to save (`save_attachments`).
+    Save(MessageId),
 }
 
 impl Ask {
@@ -152,8 +164,20 @@ fn ask(
     Flow::Ask(Ask {
         prompt: prompt.into(),
         kind,
+        files: None,
         next: Box::new(next),
     })
+}
+
+/// `flow` (a path step) marked as standing for `files`.
+fn for_files(flow: Flow, files: Files) -> Flow {
+    match flow {
+        Flow::Ask(step) => Flow::Ask(Ask {
+            files: Some(files),
+            ..step
+        }),
+        flow => flow,
+    }
 }
 
 /// The threads a triage command acts on: the checked ones, else the selection, else the open
@@ -1851,7 +1875,7 @@ pub fn flow(name: CommandName, state: &AppState) -> Flow {
         }
         CommandName::SaveAttachments => {
             let folder = |message| {
-                text(
+                let step = text(
                     crate::i18n::s(Key::SaveTheAttachmentsIntoWhichFolder),
                     crate::i18n::s(Key::AnAbsolutePathEGHomeMe),
                     move |dir| Command::SaveAttachments {
@@ -1859,7 +1883,8 @@ pub fn flow(name: CommandName, state: &AppState) -> Flow {
                         parts: Vec::new(),
                         dir,
                     },
-                )
+                );
+                for_files(step, Files::Save(message))
             };
             match state.view.thread.and_then(|t| newest_message(state, t)) {
                 Some(message) => folder(message),
@@ -1982,7 +2007,7 @@ pub fn flow(name: CommandName, state: &AppState) -> Flow {
         CommandName::RestoreDraft => Flow::Hidden,
         CommandName::AttachFile => {
             let then = |draft: DraftId| {
-                text(
+                let step = text(
                     crate::i18n::s(Key::AttachWhichFile),
                     crate::i18n::s(Key::AbsolutePathEGHomeMeReport),
                     move |path| Command::AttachFile {
@@ -1990,7 +2015,8 @@ pub fn flow(name: CommandName, state: &AppState) -> Flow {
                         path,
                         index: None,
                     },
-                )
+                );
+                for_files(step, Files::Attach(draft))
             };
             match state.view.composer {
                 Some(draft) => then(draft),
@@ -2665,6 +2691,8 @@ pub struct Chosen {
     pub wizard: bool,
     /// Open the password form for this account.
     pub password: Option<app_core::AccountId>,
+    /// The new step is a path for these files ([`Ask::files`]).
+    pub files: Option<Files>,
 }
 
 /// The state of an open palette: the query, the highlighted row and the current second step.
@@ -2979,10 +3007,14 @@ impl Palette {
                 }
             }
             Flow::Ask(next) => {
+                let files = next.files;
                 self.step = Some(next);
                 self.query.clear();
                 self.selected = 0;
-                Chosen::default()
+                Chosen {
+                    files,
+                    ..Chosen::default()
+                }
             }
             Flow::Wizard => Chosen {
                 commands: vec![close],
