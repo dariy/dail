@@ -76,6 +76,9 @@ impl Backend for ServingBackend {
 }
 
 const BLOB: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+/// The bodies of the two accounts of the scope test.
+const BLOB_ALPHA: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const BLOB_BRAVO: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
 struct Fixture {
     dir: PathBuf,
@@ -103,7 +106,17 @@ async fn serve(name: &str, allow_send: bool) -> Fixture {
     let stored = Arc::default();
     let backend = Arc::new(ServingBackend {
         hub: Arc::clone(&hub),
-        blobs: HashMap::from([(BLOB.to_owned(), b"From: a\r\n\r\nbody".to_vec())]),
+        blobs: HashMap::from([
+            (BLOB.to_owned(), b"From: a\r\n\r\nbody".to_vec()),
+            (
+                BLOB_ALPHA.to_owned(),
+                b"Subject: Alpha\r\n\r\nalpha".to_vec(),
+            ),
+            (
+                BLOB_BRAVO.to_owned(),
+                b"Subject: Bravo\r\n\r\nbravo".to_vec(),
+            ),
+        ]),
         stored: Arc::clone(&stored),
     });
     let seeds = Arc::new(CounterSeeds::starting_at(1));
@@ -1036,4 +1049,302 @@ async fn secrets_reach_the_server_and_nothing_it_sends_back_carries_them() {
         stored == [PASSWORD, NEW_PASSWORD],
         "the server stored other values than the device sent"
     );
+}
+
+/// An envelope with a subject of its own.
+fn envelope(uid: u32, subject: &str) -> app_core::RemoteEnvelope {
+    app_core::RemoteEnvelope {
+        uid,
+        message_id_hdr: Some(format!("<{uid}.{}@example.org>", subject.len())),
+        in_reply_to: None,
+        references: Vec::new(),
+        from: vec![app_core::Addr {
+            name: None,
+            email: "sender@example.net".to_owned(),
+        }],
+        to: Vec::new(),
+        cc: Vec::new(),
+        subject: subject.to_owned(),
+        date_ms: 1_700_000_000_000 - i64::from(uid),
+        flags: app_core::Flags::default(),
+        size: 100,
+        has_attachments: false,
+        list_id: None,
+    }
+}
+
+/// Mail for account `id` (named `name`): an INBOX with two messages, the first with `blob`.
+async fn mail_of(fx: &Fixture, id: AccountId, name: &str, blob: &str) {
+    fx.session
+        .ingest(Event::MailboxesListed {
+            account: id,
+            mailboxes: vec![app_core::RemoteMailbox {
+                path: "INBOX".to_owned(),
+                delimiter: Some("/".to_owned()),
+                special_use: None,
+                selectable: true,
+            }],
+        })
+        .await
+        .unwrap();
+    fx.session.flush().await.unwrap();
+    let inbox = fx
+        .session
+        .state()
+        .mailboxes
+        .values()
+        .find(|m| m.account == id)
+        .unwrap()
+        .id;
+    fx.session
+        .ingest(Event::EnvelopesFetched {
+            account: id,
+            mailbox: inbox,
+            uid_validity: 7,
+            uid_next: Some(3),
+            total: 2,
+            unread: 2,
+            envelopes: vec![
+                envelope(1, &format!("{name} unique subject")),
+                envelope(2, &format!("{name} other subject")),
+            ],
+        })
+        .await
+        .unwrap();
+    fx.session.flush().await.unwrap();
+    let first = fx
+        .session
+        .state()
+        .messages
+        .values()
+        .find(|m| m.account == id && m.uid == 1)
+        .unwrap()
+        .id;
+    fx.session
+        .ingest(Event::BodyFetched {
+            message: first,
+            blob: blob.to_owned(),
+            has_attachments: false,
+            snippet: None,
+        })
+        .await
+        .unwrap();
+    fx.session.flush().await.unwrap();
+}
+
+/// Every ID the server holds of account `id`: the account, its mailboxes, messages and
+/// threads.
+fn ids_of(state: &AppState, id: AccountId) -> Vec<String> {
+    let mut ids = vec![id.to_string()];
+    ids.extend(
+        state
+            .mailboxes
+            .values()
+            .filter(|m| m.account == id)
+            .map(|m| m.id.to_string()),
+    );
+    ids.extend(
+        state
+            .messages
+            .values()
+            .filter(|m| m.account == id)
+            .map(|m| m.id.to_string()),
+    );
+    ids.extend(
+        state
+            .threads
+            .values()
+            .filter(|t| t.account == id)
+            .map(|t| t.id.to_string()),
+    );
+    ids
+}
+
+/// The server enforces a device's account scope (SRV-16): every frame it sends a phone that
+/// carries `a` only (`state`, `watch` diffs, `blob`, search answers, refusals) holds nothing of
+/// `b`, by ID or by text; a command or preview on `b` is refused with ERR015; a change of the
+/// scope is a `resync` on the new scope at once.
+#[tokio::test]
+async fn a_scoped_device_is_sent_nothing_of_the_other_accounts() {
+    use app_core::AccountScope;
+    let fx = serve("scoped", false).await;
+    let mut ids = Vec::new();
+    for email in ["alpha@example.org", "bravo@example.org"] {
+        let mut cmd = add_account();
+        if let Command::AddAccount { email: e, .. } = &mut cmd {
+            *e = email.to_owned();
+        }
+        let receipt = fx.session.submit(cmd, Origin::Cli).await.unwrap().unwrap();
+        ids.push(serde_json::from_value::<AccountId>(receipt.data["id"].clone()).unwrap());
+    }
+    let (a, b) = (ids[0], ids[1]);
+    mail_of(&fx, a, "Alpha", BLOB_ALPHA).await;
+    mail_of(&fx, b, "Bravo", BLOB_BRAVO).await;
+    let receipt = fx
+        .session
+        .submit(
+            Command::StartPairing {
+                role: DeviceRole::User,
+                name: "Phone".to_owned(),
+                accounts: AccountScope::Only([a].into_iter().collect()),
+            },
+            Origin::Cli,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    fx.session.flush().await.unwrap();
+    let paired = fx
+        .pair(&Secret::new(receipt.data["code"].as_str().unwrap()))
+        .await
+        .unwrap();
+    fx.session.flush().await.unwrap();
+    let state = fx.session.state();
+    let bravo_ids = ids_of(&state, b);
+    let thread_b = state.threads.values().find(|t| t.account == b).unwrap().id;
+    let leaks = |frame: &str| {
+        frame.contains("Bravo")
+            || frame.contains("bravo@")
+            || frame.contains(BLOB_BRAVO)
+            || bravo_ids.iter().any(|id| frame.contains(id.as_str()))
+    };
+
+    let watcher = hello_raw(&fx, &paired.token).await;
+    let (_, mut changes) = watcher
+        .into_notifications("watch", json!({}))
+        .await
+        .unwrap();
+    let (method, first) = tokio::time::timeout(Duration::from_secs(5), changes.next())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(method, "resync");
+    let first = first.to_string();
+    assert!(
+        first.contains("Alpha unique subject") && !leaks(&first),
+        "{first}"
+    );
+
+    let rpc = hello_raw(&fx, &paired.token).await;
+    let state_frame = rpc.call("state", json!(null)).await.unwrap().to_string();
+    assert!(state_frame.contains("Alpha unique subject") && !leaks(&state_frame));
+    // Bodies: its own account's only; another's is as if it did not exist.
+    let own = rpc.call("blob", json!({ "id": BLOB_ALPHA })).await.unwrap();
+    assert!(own["bytes"].is_string(), "{own}");
+    let other = rpc.call("blob", json!({ "id": BLOB_BRAVO })).await.unwrap();
+    assert_eq!(other, json!(null));
+    let missing = rpc
+        .call("blob", json!({ "id": "c".repeat(64) }))
+        .await
+        .unwrap();
+    assert_eq!(missing, json!(null));
+    // A search over every account answers from `a` only.
+    let search = json!({ "cmd": "search", "args": { "query": "subject", "server": false } });
+    let found = rpc
+        .call(
+            "submit",
+            json!({ "origin": "gui", "command": search, "request_id": request_id(1), "seed": "11" }),
+        )
+        .await
+        .unwrap()
+        .to_string();
+    assert!(
+        found.contains("Alpha unique subject") && !leaks(&found),
+        "{found}"
+    );
+    // A command or a preview on `b` is refused, and the refusal names nothing of it.
+    let archive = json!({ "cmd": "archive_threads", "args": { "ids": [thread_b] } });
+    let refused = rpc
+        .call(
+            "submit",
+            json!({ "origin": "gui", "command": archive, "request_id": request_id(2), "seed": "12" }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        refused["rejected"]["error"],
+        "error_015_outside_device_scope"
+    );
+    let preview = rpc
+        .call("preview", json!({ "origin": "gui", "command": archive }))
+        .await
+        .unwrap();
+    assert_eq!(
+        preview["rejected"]["error"],
+        "error_015_outside_device_scope"
+    );
+    let mut frames = vec![found, refused.to_string(), preview.to_string()];
+
+    // New mail in both accounts: the watch carries `a`'s only.
+    for (id, name) in [(b, "Bravo"), (a, "Alpha")] {
+        let inbox = fx
+            .session
+            .state()
+            .mailboxes
+            .values()
+            .find(|m| m.account == id)
+            .unwrap()
+            .id;
+        fx.session
+            .ingest(Event::EnvelopesFetched {
+                account: id,
+                mailbox: inbox,
+                uid_validity: 7,
+                uid_next: Some(4),
+                total: 3,
+                unread: 3,
+                envelopes: vec![envelope(3, &format!("{name} later news"))],
+            })
+            .await
+            .unwrap();
+    }
+    fx.session.flush().await.unwrap();
+    let mut saw_alpha = false;
+    while let Ok(Some((method, params))) =
+        tokio::time::timeout(Duration::from_millis(500), changes.next()).await
+    {
+        let frame = format!("{method} {params}");
+        saw_alpha |= frame.contains("Alpha later news");
+        frames.push(frame);
+    }
+    assert!(saw_alpha, "the watch carried a's new mail");
+    let bravo_ids = ids_of(&fx.session.state(), b);
+    for frame in &frames {
+        assert!(!leaks(frame), "a frame to the phone: {frame}");
+        for id in &bravo_ids {
+            assert!(
+                !frame.contains(id.as_str()),
+                "a frame to the phone: {frame}"
+            );
+        }
+    }
+
+    // A wider scope: a resync with `b` at once; narrower again: a resync without it.
+    for (scope, has_bravo) in [
+        (AccountScope::All, true),
+        (AccountScope::Only([a].into()), false),
+    ] {
+        fx.session
+            .submit(
+                Command::SetDeviceAccounts {
+                    device: paired.device,
+                    accounts: scope,
+                },
+                Origin::Cli,
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        let resync = loop {
+            let (method, params) = tokio::time::timeout(Duration::from_secs(5), changes.next())
+                .await
+                .unwrap()
+                .unwrap();
+            if method == "resync" {
+                break params.to_string();
+            }
+        };
+        assert_eq!(resync.contains("Bravo later news"), has_bravo, "{resync}");
+        assert!(resync.contains("Alpha later news"));
+    }
 }

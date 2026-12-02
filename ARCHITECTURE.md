@@ -541,7 +541,39 @@ A device with a remote profile runs its own engine over a *mirror* of a dail ser
   `Effect::SetDeviceAccounts{id, accounts}`, which `ServeHub` writes to the device's `[[serve.devices]]` row (server
   only, never device-local; a failure is `ServeFailed`). On a device, `Event::LinkIdentified{device}` (the `hello`
   answer's device ID, ingested by the link task before it replays its queue) sets `link.device`; ignored without a
-  link. The server does not enforce the scope yet (SRV-16). On a device,
+  link.
+- **The server enforces the scope** (ADR 0017 Amendment 1, SRV-16; `scoping.rs`, tests `tests/it/scoped.rs`). `device_scope(state, id)` is a
+  device's `accounts` (a device the state does not know carries nothing). `scope_state(state, scope)` is the
+  projection a device sees, decided field by field by exhaustive destructuring: `accounts`, `mailboxes`, `messages`,
+  `threads`, `drafts`, `outbox`, `approvals` keep the entries of the carried accounts; `devices` keeps every device
+  (a user device revokes from its list) with each `only` scope cut to the carried accounts, so no other account's ID
+  shows; `settings` is the server's but `settings_account`, `pinned_mailboxes` and `hidden_mailboxes` lose what
+  names another account; `status` keeps the carried part of `sync`, `searches`, `cert_offers`, `bodies_in_flight`,
+  `drafts_saving`, `backfilling`, `fetching`, `saves` and the hits of `index_searches`, and the server-wide
+  `keyring_error`, `next_poll_ms`, `discovery`, `serve_error`, `serve` (the device-local fields are never sent
+  anyway); `synced` keeps the document (theme, shared preferences, rules: server-wide) but `source`, `copy` and
+  `pulling_from` only when that account is carried, and an `error`'s mailbox only when carried; `view` starts empty.
+  `All` is the state itself. `Command::account_reach(state)` (an exhaustive match next to `placement()`) gives the
+  accounts a command names directly or through a mailbox, thread, message, draft, pending op, approval or folder
+  key, whether it names an ID the state lacks (`unknown`), and whether it acts on every account (`every`: `save_rule`,
+  `delete_rule`, `enable_rule`; a rule runs on all of them). Not tied to an account: settings, the device's view and
+  appearance, queries without an account, `add_account` (it joins the scope), `discover_servers`, `push_settings`,
+  `pull_settings {}`, `sync_now {}` and `retry_pending_ops {}` (narrowed to the carried accounts by the engine), and the
+  device, pairing, link and update commands; `start_pairing` and `set_device_accounts` name accounts but are user only
+  (a user device may widen a scope; for it the scope is a choice). `undo`/`redo` reach what the history step they
+  would apply reaches. In `Engine::dispatch`, an input whose `ctx.device` has an `only` scope is refused with
+  `error_015_outside_device_scope` (ERR015, nothing changes) unless `AccountReach::within(scope)`: every named account
+  carried, no unknown ID (an ID of another account and one that does not exist get the same refusal, so the answer
+  says nothing about other accounts), and for `every` all of the server's accounts carried. Its queries, and the
+  commands that do not run on a server (`client` placement: its view, appearance, `save_attachments`), then run on a
+  throwaway engine over `scope_state`: receipts hold only the carried accounts, changes are dropped, and only a
+  query's effects run (a search reaches the carried accounts' servers only). `Engine::preview` goes through the same
+  path. The tests pin the projection, the reach of every command, the refusals, undo/redo, rules, an agent scoped to
+  one account, a user device widening its own scope, a preview and an unknown device.
+- **On a device**, an account that leaves the mirror (`remote_synced` removes it, in a snapshot or a diff: the scope
+  changed or the server removed it) emits `persist_state` of `PersistDelta::BlobsDropped(ids)`: the cached bodies of
+  its messages that no remaining message names, which the store deletes from `blobs/` (a snapshot store ignores it).
+  On a device,
   `link.server: Option<ServerEndpoint{host, port, offered?, pairing?, fingerprint?, token?: SecretRef}>` and `link.error`:
   `connect_server` sets the server (and turns mirror mode on) and emits `ProbeServer`; `ServerOffered` records the
   fingerprint the server presented (`offered`; an offer from another host or port is ignored); `trust_server` records
@@ -1009,15 +1041,26 @@ serve` (§5.6) runs the server; remote profiles (§5.6 *Remote profiles*, `app_s
   permissions, at most 1024, oldest first, rewritten after each such submission; read when the device first submits
   after a start; removed on `revoke_device`), so a device's replay after a restart of the server is not dispatched
   twice (SRV-5b);
-  `preview`, `flush` as on the socket; `state` → `{revision, state}` (`state` is `StateDiff::snapshot`, so no `view`,
-  `update` or `link`; `revision` is `AppState::revision`);
+  `preview` as on the socket, with the device as `Ctx::device` (`SessionClient::preview_from_device`), `flush` as on
+  the socket; `state` → `{revision, state}` (`state` is `StateDiff::snapshot` of the state on the device's account
+  scope, `scope_state` of §4.7, so no `view`, `update` or `link`; `revision` is `AppState::revision`);
   `watch {since?, instance?}` → `null`, then only `changed {revision, diff}` after each burst of changes, starting with
-  the change since `since` when that state is among the last 16 the server saw and `instance` is its own, else
-  `resync {revision, state}` (a snapshot);
-  `blob {id}` (64 hex) → `{bytes}` (base64) or `null`;
+  the change since `since` when that state is among the last 16 the server saw, `instance` is its own and the device's
+  scope was the same then, else `resync {revision, state}` (a snapshot). Everything is on the device's scope: the
+  server keeps one **feed per scope** being watched (the last state on the scope and a broadcast of its `changed`
+  notifications), advanced once per change of the session's state by the task that records the history, so a diff is
+  computed once per scope, not per watcher; a scope nobody watches is dropped. A watcher that falls more than 64
+  notifications behind gets a `resync`. A change of the device's own scope (`set_device_accounts`, an account it adds,
+  one removed) moves its watch to the new scope's feed with a `resync` at once; offline, the next connection's
+  `state` brings the new scope;
+  `blob {id}` (64 hex) → `{bytes}` (base64) or `null`: `null` also when no message of an account the device carries
+  has that body (`carries_blob`), the same answer as for a body the server lacks;
   `put_file {name, bytes}` → `{path}`: at most 25 MiB (`MAX_UPLOAD_BYTES`, `-32003` beyond), stored as
   `serve/uploads/<uuid>/<name>` with `app_io::mime::safe_file_name`, for `attach_file`. `serve::sweep_uploads`
   removes the folders no draft names once they are a day old (`UPLOAD_MAX_AGE`); `dail serve` runs it at start.
+  A `submit` from a device runs with its scope (§4.7): a command reaching an account it does not carry is
+  `{"rejected": {"error": "error_015_outside_device_scope", …}}`, its queries (search included) answer from the
+  carried accounts only.
   Each answered request reports `DeviceSeen` at most once a minute per device. Error codes: `-32001` not authorized,
   `-32002` protocol mismatch, `-32003` too large, `-32004` origin refused, plus the socket's.
 
@@ -1159,7 +1202,12 @@ set; `config.toml` keeps no accounts, ERR108 unchanged); the engine writes `[rem
   (200) messages with a body on the server (INBOX first, then the other mailboxes, each newest first; none above
   `PREFETCH_MAX_BYTES`; skipped on a metered network) that the local store lacks, over `preload_connections` (2)
   connections of its own (the commands' connection is never blocked), and keeps them (blob cache). It stops with the
-  connection. A failed dial or a lost connection is `link_failed{error}` (offline, the error in `link.error`; never
+  connection, and starts again after each `resync` (once the engine has it), so a widened scope's accounts are
+  pre-loaded and a narrowed one's are not (the server answers `null` for them anyway). **Scope** (SRV-16): the
+  mirror holds only the accounts the device carries; one that leaves (a `resync` on a narrower scope, online at once
+  or at the next connection) is removed with its mail from the mirror and the store, and its cached bodies with
+  `PersistDelta::BlobsDropped` (§4.7). A queued command for it is refused on replay with `ERR015` and lands in
+  `link.rejected`, a problem like any refusal. A failed dial or a lost connection is `link_failed{error}` (offline, the error in `link.error`; never
   the token), then a pause of `backoff_min` (1 s) doubling to `backoff_max` (60 s), reset after a connection; a server
   restart (new `instance`) is a lost connection followed by a fresh snapshot. A link that is removed or re-pinned ends
   the connection at once. The task is aborted (and the client dropped) when the session shuts down.
@@ -2729,7 +2777,8 @@ canonical form, which parses back to the same `Query`.
   `{"error":"error_012_not_linked"}` (a link command on a profile without a dail server) or
   `{"error":"error_013_profile_has_accounts","accounts":1}` (`connect_server` on a profile with mail accounts) or
   `{"error":"error_014_refused_offline","command":"empty_trash"}` (a command that is not queued, run on a mirror whose
-  link is down, §4.7).
+  link is down, §4.7) or `{"error":"error_015_outside_device_scope","command":"archive_threads"}` (a dail server's
+  device named an account it does not carry, or an ID it cannot see, §4.7).
 - Remote failures are state (`PendingOp.last_error`/`attempts`/`state`, `Account.status`, `SyncStatus.last_error`), not just logs.
   The GUI's status chip and `dail exec list_pending_ops` show them; `retry_pending_ops` and `discard_pending_op` act on them.
   So are the commands a dail server refused when a device replayed its offline queue (`link.rejected`, with the
@@ -2754,7 +2803,7 @@ dependencies again (a GUI one is ~0.2 GB), so a new test file is a module, never
 | live (opt-in) | `#[ignore]`, `DAIL_IT_{HOSTINGER,GMAIL}_{EMAIL,PASSWORD}`, `DAIL_IT_KEYRING=1`, `DAIL_IT_TLS=1` | `app-sync/tests/it/live_it.rs`: preset login (and wrong-password rejection) on Hostinger + Gmail, OS keyring round trip, app-tls handshakes with Gmail and Hostinger (IMAP 993, SMTP 465 and 587 STARTTLS; TLS 1.3, ChaCha20-Poly1305, X25519; no credentials); run with `cargo test -p app-sync --test it live_it -- --ignored`. Optional Stalwart/GreenMail via Docker later |
 | offline | `app-testkit/tests/it/offline.rs`, `proptest` | triage with the server unreachable (`set_offline`), reconnect, and the fake server matches what the user sees; random sessions (commands, undo, offline toggles, virtual time) converge, and undoing everything restores the server |
 | TUI | `app-tui/tests`, ratatui `TestBackend`, `insta` | `Tui` over a real `Engine` (requests dispatched with `Origin::Tui`, replies fed back, a thread-local clock): layout snapshots at 40×20, 80×24 and 120×40; list, reader, palette (every registry command reached by keys), status and help, approvals, composer, sending, mouse, account setup; the sanitizer across every widget (`untrusted.rs`); terminal keys (every bound command has a key a plain terminal delivers); the event loop over a real session (quit, hang-up, signal); attached over IPC end to end; the editor's private file (`editor.rs` unit tests) |
-| remote profiles | `app-testkit/tests/it/remote.rs` over `app_testkit::TestServer` (a real `DailServer` and `ServeHub` on loopback TLS over a `MemoryBackend` session; devices from `Session::open_remote` with `MemorySecrets`) | snapshot and diffs, forwarded commands with the device's seed (same IDs), a server refusal resets the mirror (and the store), a refused origin keeps the link up (`ERR213`), an agent's `send_draft` becomes an approval on the server and no device SMTP effect (before and after the first snapshot), `client` commands stay local, `attach_file` uploads, `save_attachments` fetches the body, resync after a server restart, offline commands queued and `ERR014` refusals, the token never in state, errors or `Debug`; `remote_offline.rs` (SRV-5b): an offline triage persisted across a device restart and replayed in order, a refusal on replay kept in `link.rejected` while the others are delivered and `retry_offline`, a command during the replay goes after the queue, a send whose connection is lost is resent once, a resend after a server restart answered from `serve/answers/` (never a pairing code), `attach_file` uploaded at replay, pre-loaded bodies read offline; `remote_accounts.rs` (SRV-14): every account command from a device runs on the server (`add_account` and `set_password` store the sent password in the server's keyring, the login then works; `remove_account` deletes the entry), and the device never holds a password (mirror, store, keyring, effects) |
+| remote profiles | `app-testkit/tests/it/remote.rs` over `app_testkit::TestServer` (a real `DailServer` and `ServeHub` on loopback TLS over a `MemoryBackend` session; devices from `Session::open_remote` with `MemorySecrets`) | snapshot and diffs, forwarded commands with the device's seed (same IDs), a server refusal resets the mirror (and the store), a refused origin keeps the link up (`ERR213`), an agent's `send_draft` becomes an approval on the server and no device SMTP effect (before and after the first snapshot), `client` commands stay local, `attach_file` uploads, `save_attachments` fetches the body, resync after a server restart, offline commands queued and `ERR014` refusals, the token never in state, errors or `Debug`; `remote_offline.rs` (SRV-5b): an offline triage persisted across a device restart and replayed in order, a refusal on replay kept in `link.rejected` while the others are delivered and `retry_offline`, a command during the replay goes after the queue, a send whose connection is lost is resent once, a resend after a server restart answered from `serve/answers/` (never a pairing code), `attach_file` uploaded at replay, pre-loaded bodies read offline; `remote_accounts.rs` (SRV-14): every account command from a device runs on the server (`add_account` and `set_password` store the sent password in the server's keyring, the login then works; `remove_account` deletes the entry), and the device never holds a password (mirror, store, keyring, effects); `remote_scope.rs` (SRV-16): a phone scoped to one of two accounts mirrors, stores and pre-loads only it, the server refuses a query on the other (`ERR015`), a scope change online resyncs and drops the mirror and bodies (and widening pre-loads them again), a change while offline applies at reconnect, a queued command for an account that left is refused on replay, an account added from a scoped device joins only its scope, an agent can't widen its scope or read the other account |
 | smoke | `dail batch --backend memory tests/smoke/basic.jsonl`, then `dail serve --backend memory` on loopback paired by `dail remote add` (`xtask/src/smoke.rs`) | end-to-end JSON round trip and the dail server (gate 6) |
 | agent e2e | `app-cli/tests/e2e_agent.rs` (CI via `cargo test`) | an MCP client drives `dail mcp --backend memory --fixture basic --profile-dir …` over stdio: discovers tools and resources, is refused `add_account`, waits for the user's `dail account add` (attached over IPC), syncs, reads the inbox through resources, marks a thread read, archives another, replies and edits the draft; `send_draft` stays an approval request that the agent can't approve |
 | IPC & audit | `app-sync/tests/it/{ipc,audit}.rs`, `app-cli/tests/it/cli.rs`, `app-gui/tests/it/bridge.rs`, `app-tui/tests/it/attached.rs` | attach over a real local socket (origins, password hand-over, disconnects, `watch`), the profile lock; the shared bridge (tagged replies in order, an owned session shut down, an attached one left running, the owner going away); audit logs that replay to the live state; `exec` attaching to a running `dail mcp`; an attached agent's archive reaching the GUI's state snapshot and waking it; `dail replay` |

@@ -125,6 +125,16 @@ impl TestServer {
             Arc::clone(&self.seeds) as Arc<dyn SeedSource>,
         )
         .await?;
+        // A memory session starts empty: list the devices `config.toml` keeps, as `dail serve`
+        // does (a live profile's store loads them), so their account scopes apply.
+        for device in self.hub.devices() {
+            session
+                .ingest(Event::DevicePaired {
+                    device: device.to_device(),
+                })
+                .await?;
+        }
+        session.flush().await?;
         self.session = Some(session);
         self.listen().await
     }
@@ -210,13 +220,23 @@ impl TestServer {
     /// Pairs a device with `role` (`start_pairing`, then the `pair` exchange over TLS) and
     /// returns its token.
     pub async fn pair(&self, role: DeviceRole) -> Result<Secret, SyncError> {
+        self.pair_scoped(role, app_core::AccountScope::All).await
+    }
+
+    /// Pairs a device with `role` carrying `accounts` (ADR 0017, Amendment 1) and returns its
+    /// token.
+    pub async fn pair_scoped(
+        &self,
+        role: DeviceRole,
+        accounts: app_core::AccountScope,
+    ) -> Result<Secret, SyncError> {
         let session = self.session()?;
         let receipt = session
             .submit(
                 Command::StartPairing {
                     role,
                     name: "Test device".to_owned(),
-                    accounts: app_core::AccountScope::All,
+                    accounts,
                 },
                 Origin::Cli,
             )
@@ -265,7 +285,19 @@ impl TestServer {
         seed_start: u64,
         options: RemoteOptions,
     ) -> Result<TestDevice, SyncError> {
-        let token = self.pair(role).await?;
+        self.device_scoped(role, app_core::AccountScope::All, seed_start, options)
+            .await
+    }
+
+    /// [`TestServer::device`] carrying `accounts` only.
+    pub async fn device_scoped(
+        &self,
+        role: DeviceRole,
+        accounts: app_core::AccountScope,
+        seed_start: u64,
+        options: RemoteOptions,
+    ) -> Result<TestDevice, SyncError> {
+        let token = self.pair_scoped(role, accounts).await?;
         let entry = SecretRef::for_server(uuid::Uuid::from_u128(u128::from(seed_start)));
         let secrets = Arc::new(MemorySecrets::new());
         app_sync::SecretStore::set(secrets.as_ref(), &entry, &token)?;

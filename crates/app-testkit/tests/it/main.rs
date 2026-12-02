@@ -13,6 +13,7 @@ mod pins;
 mod remote;
 mod remote_accounts;
 mod remote_offline;
+mod remote_scope;
 mod search;
 mod settings_sync;
 mod testkit;

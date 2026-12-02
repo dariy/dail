@@ -40,7 +40,7 @@ use std::time::Duration;
 use app_core::diff::StateDiff;
 use app_core::{
     AccountScope, AppState, Command, DeviceId, DeviceRole, Effect, Event, IdGen, Origin, RequestId,
-    Secret,
+    Secret, carries_blob, device_scope, scope_state,
 };
 use app_io::{ConfigStore, ServeDevice};
 use base64ct::{Base64, Base64UrlUnpadded, Encoding as _};
@@ -50,7 +50,7 @@ use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 use tokio::io::AsyncWriteExt as _;
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::watch;
+use tokio::sync::{broadcast, watch};
 use tokio::task::{JoinHandle, JoinSet};
 use tokio_rustls::TlsAcceptor;
 
@@ -106,6 +106,8 @@ const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 const SEEN_EVERY_MS: i64 = 60_000;
 /// States kept to answer `watch {since}` with a diff.
 const HISTORY: usize = 16;
+/// `changed` notifications a watcher of a scope may fall behind by before it gets a `resync`.
+const FEED_CAPACITY: usize = 64;
 
 /// Connections from one peer address that may be unauthenticated at once: in the TLS handshake
 /// or before their first request is decided. Further ones are closed as soon as they are
@@ -715,6 +717,9 @@ struct Shared {
     options: ServeOptions,
     /// Recent states, oldest first, for `watch {since}`.
     history: Mutex<VecDeque<Arc<AppState>>>,
+    /// One feed of `changed` notifications per account scope being watched (ADR 0017,
+    /// Amendment 1): the diff is computed once per scope, not once per watcher.
+    feeds: Mutex<HashMap<AccountScope, Feed>>,
     /// Unauthenticated connections per peer address.
     pre_auth: Arc<PreAuth>,
 }
@@ -732,6 +737,42 @@ impl Shared {
         history.push_back(Arc::clone(state));
         if history.len() > HISTORY {
             history.pop_front();
+        }
+    }
+
+    /// Follows the feed of `scope`, made from `current` if nobody watches that scope yet: its
+    /// notifications, and the state (on the scope) the next one starts from.
+    fn join(
+        &self,
+        scope: &AccountScope,
+        current: &Arc<AppState>,
+    ) -> (broadcast::Receiver<Arc<Value>>, Arc<AppState>) {
+        let mut feeds = self.feeds.lock();
+        let feed = feeds.entry(scope.clone()).or_insert_with(|| Feed {
+            last: project(current, scope),
+            sender: broadcast::channel(FEED_CAPACITY).0,
+        });
+        (feed.sender.subscribe(), Arc::clone(&feed.last))
+    }
+
+    /// Brings every watched scope to `state`: one diff per scope, sent to its watchers when it
+    /// is not empty. A scope nobody watches any more is forgotten.
+    fn advance(&self, state: &Arc<AppState>) {
+        let mut feeds = self.feeds.lock();
+        feeds.retain(|_, feed| feed.sender.receiver_count() > 0);
+        for (scope, feed) in feeds.iter_mut() {
+            if state.revision.get() <= feed.last.revision.get() {
+                continue;
+            }
+            let next = project(state, scope);
+            let diff = StateDiff::diff(&feed.last, &next);
+            if !diff.is_empty() {
+                let _ = feed.sender.send(Arc::new(rpc::notification(
+                    "changed",
+                    json!({ "revision": next.revision.get(), "diff": diff }),
+                )));
+            }
+            feed.last = next;
         }
     }
 
@@ -754,6 +795,22 @@ impl Shared {
         {
             tracing::debug!(error = %err, "device seen not recorded");
         }
+    }
+}
+
+/// The `changed` notifications of one account scope.
+struct Feed {
+    /// The last state on the scope, which the next diff starts from.
+    last: Arc<AppState>,
+    sender: broadcast::Sender<Arc<Value>>,
+}
+
+/// `state` as a device with `scope` sees it ([`scope_state`]); the state itself for `All`.
+fn project(state: &Arc<AppState>, scope: &AccountScope) -> Arc<AppState> {
+    if scope.is_all() {
+        Arc::clone(state)
+    } else {
+        Arc::new(scope_state(state, scope))
     }
 }
 
@@ -792,6 +849,7 @@ impl DailServer {
             instance: uuid::Uuid::new_v4().to_string(),
             options,
             history: Mutex::new(VecDeque::new()),
+            feeds: Mutex::new(HashMap::new()),
             pre_auth: Arc::default(),
         });
         let recorder = {
@@ -801,6 +859,7 @@ impl DailServer {
                 loop {
                     let state = Arc::clone(&changes.borrow_and_update());
                     shared.remember(&state);
+                    shared.advance(&state);
                     if changes.changed().await.is_err() {
                         break;
                     }
@@ -1121,7 +1180,7 @@ async fn authenticated(
         if request.method == "watch" {
             shared.seen(device.id).await;
             tokio::select! {
-                () = watch_changes(shared, request, &mut send, &mut lines) => {}
+                () = watch_changes(shared, device.id, request, &mut send, &mut lines) => {}
                 () = revoked(closing) => {}
             }
             break;
@@ -1160,12 +1219,13 @@ async fn respond(shared: &Shared, device: &ServeDevice, request: Request) -> Out
         "state" => {
             let state = shared.session.state();
             shared.remember(&state);
+            let state = project(&state, &device_scope(&state, device.id));
             Ok(json!({
                 "revision": state.revision.get(),
                 "state": StateDiff::snapshot(&state),
             }))
         }
-        "blob" => blob(shared, request.params).await,
+        "blob" => blob(shared, device, request.params).await,
         "put_file" => put_file(shared, request.params).await,
         "hello" | "pair" => Err((INVALID_REQUEST, "already connected".to_owned())),
         other => Err((METHOD_NOT_FOUND, format!("unknown method `{other}`"))),
@@ -1253,7 +1313,7 @@ async fn preview(shared: &Shared, device: &ServeDevice, params: Value) -> Outcom
     let reply = match Command::from_value(params.command) {
         Ok(cmd) => match shared
             .session
-            .preview(cmd, params.origin)
+            .preview_from_device(cmd, params.origin, device.id)
             .await
             .map_err(internal)?
         {
@@ -1270,7 +1330,9 @@ struct BlobParams {
     id: String,
 }
 
-async fn blob(shared: &Shared, params: Value) -> Outcome {
+/// A raw message body: `null` when the store has none, or when no message of an account the
+/// device carries names it (the same answer, so it tells nothing about other accounts).
+async fn blob(shared: &Shared, device: &ServeDevice, params: Value) -> Outcome {
     let params: BlobParams = serde_json::from_value(params)
         .map_err(|err| (INVALID_PARAMS, format!("bad blob params: {err}")))?;
     let valid = params.id.len() == 64
@@ -1280,6 +1342,10 @@ async fn blob(shared: &Shared, params: Value) -> Outcome {
             .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
     if !valid {
         return Err((INVALID_PARAMS, "bad blob id".to_owned()));
+    }
+    let state = shared.session.state();
+    if !carries_blob(&state, &device_scope(&state, device.id), &params.id) {
+        return Ok(Value::Null);
     }
     match shared.session.blob(&params.id).await.map_err(internal)? {
         Some(bytes) => Ok(json!({ "bytes": Base64::encode_string(&bytes) })),
@@ -1338,16 +1404,19 @@ struct WatchParams {
 
 /// After `watch`: `changed` with the diff after each burst of changes, starting with the change
 /// since `since` (or `resync` with a snapshot when that state is unknown, or the client saw
-/// another server instance).
+/// another server instance). Everything is the state on `device`'s account scope, from the feed
+/// of that scope ([`Shared::join`]); a change of the scope (`set_device_accounts`, an account
+/// added from the device or removed) sends a `resync` on the new scope at once.
 async fn watch_changes(
     shared: &Shared,
+    device: DeviceId,
     request: Request,
     send: &mut BoxWrite,
     lines: &mut LineReader<rpc::BoxRead>,
 ) {
     let params: WatchParams = serde_json::from_value(request.params).unwrap_or_default();
-    let mut changes = shared.session.subscribe();
-    let current = Arc::clone(&changes.borrow_and_update());
+    let mut states = shared.session.subscribe();
+    let current = Arc::clone(&states.borrow_and_update());
     shared.remember(&current);
     if rpc::write_line(send, &rpc::answer(request.id, Value::Null))
         .await
@@ -1355,53 +1424,65 @@ async fn watch_changes(
     {
         return;
     }
+    let mut scope = device_scope(&current, device);
+    let (mut feed, last) = shared.join(&scope, &current);
     let same_instance = params
         .instance
         .as_deref()
         .is_none_or(|instance| instance == shared.instance);
+    // A diff from `since` only when the device saw it on the same scope and the feed is not
+    // behind it.
     let base = params
         .since
         .filter(|_| same_instance)
-        .and_then(|since| shared.recall(since));
+        .and_then(|since| shared.recall(since))
+        .filter(|base| {
+            device_scope(base, device) == scope && base.revision.get() <= last.revision.get()
+        });
     let first = match base {
-        Some(base) if base.revision.get() == current.revision.get() => None,
-        Some(base) => Some(changed(&base, &current)),
-        None => Some(rpc::notification(
-            "resync",
-            json!({
-                "revision": current.revision.get(),
-                "state": StateDiff::snapshot(&current),
-            }),
-        )),
+        Some(base) if base.revision.get() == last.revision.get() => None,
+        Some(base) => Some(changed(&project(&base, &scope), &last)),
+        None => Some(resync(&last)),
     };
     if let Some(first) = first
         && rpc::write_line(send, &first).await.is_err()
     {
         return;
     }
-    let mut last = current;
     loop {
-        tokio::select! {
-            result = changes.changed() => {
+        let line = tokio::select! {
+            notice = feed.recv() => match notice {
+                Ok(notice) => notice,
+                Err(broadcast::error::RecvError::Lagged(_)) => {
+                    let current = Arc::clone(&states.borrow());
+                    let (next, last) = shared.join(&scope, &current);
+                    feed = next;
+                    Arc::new(resync(&last))
+                }
+                Err(broadcast::error::RecvError::Closed) => break,
+            },
+            result = states.changed() => {
                 if result.is_err() {
                     break;
                 }
-                let next = Arc::clone(&changes.borrow_and_update());
-                shared.remember(&next);
-                if StateDiff::diff(&last, &next).is_empty() {
-                    last = next;
+                let next = Arc::clone(&states.borrow_and_update());
+                let now = device_scope(&next, device);
+                if now == scope {
                     continue;
                 }
-                if rpc::write_line(send, &changed(&last, &next)).await.is_err() {
-                    break;
-                }
-                last = next;
+                scope = now;
+                let (next_feed, last) = shared.join(&scope, &next);
+                feed = next_feed;
+                Arc::new(resync(&last))
             }
             line = lines.next_line(MAX_FIRST_LINE) => match line {
                 // A watching client has nothing to say; anything it sends is ignored.
-                Ok(Some(_)) => {}
+                Ok(Some(_)) => continue,
                 Ok(None) | Err(_) => break,
             },
+        };
+        if rpc::write_line(send, line.as_ref()).await.is_err() {
+            break;
         }
     }
 }
@@ -1410,6 +1491,14 @@ fn changed(old: &AppState, new: &AppState) -> Value {
     rpc::notification(
         "changed",
         json!({ "revision": new.revision.get(), "diff": StateDiff::diff(old, new) }),
+    )
+}
+
+/// A `resync` notification: a snapshot of `state`.
+fn resync(state: &AppState) -> Value {
+    rpc::notification(
+        "resync",
+        json!({ "revision": state.revision.get(), "state": StateDiff::snapshot(state) }),
     )
 }
 

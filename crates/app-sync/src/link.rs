@@ -376,7 +376,7 @@ async fn online(
         revision,
         "connected to the dail server"
     );
-    let _preload = Preload(tokio::spawn(preload(
+    let mut _preload = Preload(tokio::spawn(preload(
         Arc::clone(&task.store),
         client.clone(),
         session.state(),
@@ -392,6 +392,15 @@ async fn online(
                     }
                     Some(RemoteChange::Resync { revision: next, state }) => {
                         revision = next;
+                        // A resync may bring another account scope (ADR 0017, Amendment 1):
+                        // pre-loading starts again over the accounts the device carries now,
+                        // once the engine has the snapshot.
+                        _preload = Preload(tokio::spawn(preload_after_flush(
+                            Arc::clone(&task.store),
+                            client.clone(),
+                            session.clone(),
+                            link.options,
+                        )));
                         Event::RemoteSynced { revision: next, diff: state, snapshot: true }
                     }
                     None => {
@@ -625,6 +634,18 @@ fn preload_candidates(state: &AppState, limit: usize) -> Vec<String> {
         .take(limit)
         .map(|(_, _, blob)| blob.to_owned())
         .collect()
+}
+
+/// [`preload`] over the state `session` has once the inputs submitted so far are applied.
+async fn preload_after_flush(
+    store: Arc<dyn Backend>,
+    client: RemoteClient,
+    session: SessionClient,
+    options: RemoteOptions,
+) {
+    if session.flush().await.is_ok() {
+        preload(store, client, session.state(), options).await;
+    }
 }
 
 /// Pre-loads the newest bodies of `state` into `store` over connections of their own (see

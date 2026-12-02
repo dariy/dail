@@ -46,6 +46,8 @@ enum Input {
     Preview {
         cmd: Command,
         origin: Origin,
+        /// The paired device that asked (`Ctx::device`), on a dail server.
+        device: Option<DeviceId>,
         reply: oneshot::Sender<PreviewResult>,
     },
 }
@@ -315,9 +317,35 @@ impl SessionClient {
     /// A dry run (`dry_run: true`): what `cmd` would do, from a copy of the engine
     /// ([`app_core::Engine::preview`]). Nothing changes, no effect runs, nothing is logged.
     pub async fn preview(&self, cmd: Command, origin: Origin) -> Result<PreviewResult, SyncError> {
+        self.preview_with(cmd, origin, None).await
+    }
+
+    /// Like [`SessionClient::preview`], for a dail server: `device` is the paired device that
+    /// asked (`Ctx::device`), so that its account scope applies to the dry run as to a
+    /// submission (ADR 0017, Amendment 1).
+    pub async fn preview_from_device(
+        &self,
+        cmd: Command,
+        origin: Origin,
+        device: DeviceId,
+    ) -> Result<PreviewResult, SyncError> {
+        self.preview_with(cmd, origin, Some(device)).await
+    }
+
+    async fn preview_with(
+        &self,
+        cmd: Command,
+        origin: Origin,
+        device: Option<DeviceId>,
+    ) -> Result<PreviewResult, SyncError> {
         let (reply, response) = oneshot::channel();
         self.input
-            .send(Input::Preview { cmd, origin, reply })
+            .send(Input::Preview {
+                cmd,
+                origin,
+                device,
+                reply,
+            })
             .await
             .map_err(|_| SyncError::SessionClosed)?;
         response.await.map_err(|_| SyncError::SessionClosed)
@@ -448,8 +476,8 @@ impl EngineLoop {
                         effects
                     }
                     Some(Input::Event(event)) => self.ingest(event),
-                    Some(Input::Preview { cmd, origin, reply }) => {
-                        let ctx = self.ctx(origin);
+                    Some(Input::Preview { cmd, origin, device, reply }) => {
+                        let ctx = Ctx { device, ..self.ctx(origin) };
                         let _ = reply.send(self.engine.preview(cmd, &ctx));
                         Vec::new()
                     }

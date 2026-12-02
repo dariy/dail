@@ -172,3 +172,20 @@ undo the rule that only the server talks to mail servers, and with it mirror mod
   account from `Ctx.device`, set by the server for an authenticated submission (and kept in the audit log), not from
   the command. `set_device_accounts` is a Mutation outside the undo history, because `undo` is open to agents. A removed
   account leaves every scope. `ServeHub` stores a scope through `Effect::SetDeviceAccounts`, like a revocation.
+- SRV-16 settled the enforcement. The projection a device sees (`app_core::scope_state`) is decided field by field:
+  the mail collections keep the carried accounts' entries; every device stays listed, each `only` scope cut to the
+  carried accounts (no other account's ID shows); the settings, the synced document and the rules are server-wide,
+  but the settings account, the pinned and hidden mailboxes and the settings sync's source account show only when
+  carried; the per-account status (sync, searches, certificate offers, and what names a carried mailbox, message or
+  draft) is cut to the carried accounts; the server-wide status (keyring error, next poll, discovery, the server's
+  own) stays. Which accounts a command reaches is an exhaustive match in app-core (`Command::account_reach`), next
+  to `placement()`; `undo` and `redo` reach what they would apply. A command from a scoped device that names an
+  account it does not carry, or an ID the server lacks, is refused with `ERR015` (`error_015_outside_device_scope`):
+  one refusal for both, so it does not tell an agent whether something exists in another account. Rule edits act on
+  every account, so they need a device that carries every account. `sync_now {}` and `retry_pending_ops {}` act on
+  the carried accounts only. A scoped device's queries and its `client` commands run on the projection, so their
+  answers hold only what it carries, and its preview runs as its submission would. `watch` keeps one feed per scope;
+  a change of a device's scope moves its watch to the new scope with a `resync`. `blob` answers `null` for a body
+  no carried message names. On the device, an account leaving the mirror drops its cached bodies
+  (`PersistDelta::BlobsDropped`), and a queued command for it is refused on replay with `ERR015` (a problem, like any
+  refusal).

@@ -40,6 +40,12 @@ impl Store for MemoryStore {
     }
 
     fn apply(&self, delta: &PersistDelta) -> Result<(), IoError> {
+        if let PersistDelta::BlobsDropped(ids) = delta {
+            let mut blobs = self.blobs.lock();
+            for id in ids {
+                blobs.remove(id);
+            }
+        }
         let mut snapshot = self.snapshot.lock();
         delta.apply_to(snapshot.get_or_insert_with(AppState::default));
         Ok(())

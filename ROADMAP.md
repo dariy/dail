@@ -1396,9 +1396,14 @@ server's 5, the desktop all of them. Design in ADR 0017, *Amendment 1*. All new 
   not in the undo history; a removed account leaves every scope; `hello` and `pair` answer the scope. Reach:
   palette only on every front end (device, then *Every account* or one account to toggle) until SRV-17.
   ARCHITECTURE §4.7, §5.6, catalogue)*
-- [ ] SRV-16 (M) [sync][tk]: the server enforces the scope: per-scope `state`, `watch` diffs, `blob` and search
+- [x] SRV-16 (M) [sync][tk]: the server enforces the scope: per-scope `state`, `watch` diffs, `blob` and search
   answers, `resync` on a change of scope, out-of-scope commands refused (a new error code); the device drops the
-  mirror and cached bodies of an account that leaves its scope
+  mirror and cached bodies of an account that leaves its scope *(`app_core::scoping`: `scope_state` decides every
+  field, `Command::account_reach` is an exhaustive match; `ERR015` `error_015_outside_device_scope` for an account
+  not carried and for an unknown ID alike; rule edits need every account; queries and `client` commands of a scoped
+  device run on its projection; one `watch` feed per scope; `PersistDelta::BlobsDropped`; a queued command for an
+  account that left is refused on replay. Tests: `app-core/tests/it/scoped.rs`, `serve.rs`,
+  `app-testkit/tests/it/remote_scope.rs`. ARCHITECTURE §4.7, §5.4, §5.6, §10)*
 - [ ] SRV-17 (M) [front][gui][tui][mobile][kt][ios]: the account checklist per device in *Devices*, *Accounts on this
   device* on a linked device, the choice in *Pair a device…*, account controls on a linked device labelled as acting
   on the server
