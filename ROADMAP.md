@@ -1212,8 +1212,15 @@ stays green as above. All new text ships in English and French.
   `Chosen::files` reports it; the GUI and the TUI still type a path, touch closes the palette and asks the host. A
   message not downloaded yet says so. No Kotlin or Swift change. Tests: `app-front/tests/it/palette.rs`
   (`path_steps_name_their_files`), `app-mobile/tests/it/palette.rs`. ARCHITECTURE §7.5)*
-- [ ] PAR-5 (M) [front][gui][tui][mobile][kt]: edit an account's servers: the wizard's server step reused as an *Edit
+- [x] PAR-5 (M) [front][gui][tui][mobile][kt]: edit an account's servers: the wizard's server step reused as an *Edit
   servers* form that sends `update_account`'s `imap` and `smtp`, then runs `test_account`. Today only the CLI can
+  *(`app_front::servers::Form`: the two servers, what is wrong with them, only the changed ones sent, the test's answer
+  as a change of status; `Flow::Servers` / `Run::Servers`. GUI: *Edit servers…* in the account's card, a step of the
+  account wizard; TUI: a row under each account in the Accounts settings opens a step of the setup (Tab, Enter saves
+  and tests, `e` edits again); touch: *Servers* beside *Test* and *Password*, drawn in the setup sheet (no Kotlin or
+  Swift change, the contract fixture refreshed). Reach: `update_account` is `Control` on every front end. Tests:
+  `app-front/tests/it/servers.rs`, `app-gui/tests/it/wizard.rs`, `app-tui/tests/it/setup.rs`,
+  `app-mobile/tests/it/settings.rs`. ARCHITECTURE §3 (`app-front`), §7.1)*
 - [ ] PAR-6 (M) [front][gui][tui][mobile][kt]: a form for sending addresses: name, address and a multi-line signature. A
   folder's sending address becomes a picker of the account's addresses
 - [ ] PAR-7 (L) [front][gui][tui][mobile][kt]: a rule editor as a form, with its model in `app-front` (a `RuleDraft`:

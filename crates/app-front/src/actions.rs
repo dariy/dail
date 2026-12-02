@@ -363,8 +363,8 @@ pub fn mailbox_actions(state: &AppState, id: MailboxId) -> Vec<Entry> {
 }
 
 /// The actions of account `id`, in display order; none if it is unknown: test, the password
-/// form, a sending address, *Trust certificate…* while a server offers one and *Forget
-/// certificate…* while it trusts one (ADR 0016), remove (confirms). No *Servers…* yet (PAR-5).
+/// form, *Edit servers…* (PAR-5), a sending address, *Trust certificate…* while a server offers
+/// one and *Forget certificate…* while it trusts one (ADR 0016), remove (confirms).
 pub fn account_actions(state: &AppState, id: AccountId) -> Vec<Entry> {
     let Some(account) = state.accounts.get(&id) else {
         return Vec::new();
@@ -399,6 +399,7 @@ pub fn account_actions(state: &AppState, id: AccountId) -> Vec<Entry> {
             Run::Password(id),
             true,
         ),
+        entry(Key::EditServersDots, Icon::Edit, Run::Servers(id), false),
         entry(
             Key::SendingAddresses,
             Icon::Person,

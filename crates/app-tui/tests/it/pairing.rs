@@ -36,10 +36,11 @@ fn the_accounts_settings_pair_a_device_with_a_qr_code() {
     });
     let screen = t.screen();
     assert!(screen.contains("Pair a device…"), "{screen}");
-    // The account, Add an account, then Devices (SRV-6): none paired yet, Pair a device….
+    // The account, its Edit servers…, Add an account, then Devices (SRV-6): none paired yet,
+    // Pair a device….
     let screen = t.screen();
     assert!(screen.contains("No device is paired yet."), "{screen}");
-    for _ in 0..4 {
+    for _ in 0..5 {
         t.key(KeyCode::Down);
     }
     t.key(KeyCode::Enter);
@@ -153,7 +154,7 @@ fn the_form_pairs_a_device_with_chosen_accounts() {
     t.apply(Command::OpenSettings {
         section: Some(SettingsSection::Accounts),
     });
-    for _ in 0..4 {
+    for _ in 0..5 {
         t.key(KeyCode::Down);
     }
     t.key(KeyCode::Enter);

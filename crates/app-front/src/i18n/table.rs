@@ -7805,4 +7805,12 @@ strings! {
         "e editar de novo · Esc fechar",
         "e editar de novo · Esc fechar",
         "e iterum muta · Esc claude";
+    Servers:
+        "Servers",
+        "Serveurs",
+        "Servidores",
+        "Servere",
+        "Servidores",
+        "Servidores",
+        "Servitores";
 }

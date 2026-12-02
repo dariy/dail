@@ -141,11 +141,11 @@ fn the_accounts_settings_show_the_server_its_refusals_and_the_devices() {
     ] {
         assert!(screen.contains(text), "{text}:\n{screen}");
     }
-    // The note that the accounts live on the server (SRV-17), the account, Add an account,
-    // dail server, Server, Connection, the certificate (2 lines), Revision, Waiting to be sent,
-    // Last error, the refusal, Retry all, Dismiss.
+    // The note that the accounts live on the server (SRV-17), the account, its Edit servers…,
+    // Add an account, dail server, Server, Connection, the certificate (2 lines), Revision,
+    // Waiting to be sent, Last error, the refusal, Retry all, Dismiss.
     assert!(screen.contains("These accounts live on home.example; changes apply there."));
-    for _ in 0..13 {
+    for _ in 0..14 {
         t.key(KeyCode::Down);
     }
     t.key(KeyCode::Enter);
@@ -321,8 +321,8 @@ fn on_the_server_a_devices_accounts_are_boxes_that_enter_ticks() {
     assert!(screen.contains("[ ] Every account"), "{screen}");
     assert!(screen.contains("[ ] alice@example.com"), "{screen}");
     assert!(!screen.contains("These accounts live on"), "{screen}");
-    // The account, Add an account, Devices, Phone, Every account, alice's.
-    for _ in 0..5 {
+    // The account, its Edit servers…, Add an account, Devices, Phone, Every account, alice's.
+    for _ in 0..6 {
         t.key(KeyCode::Down);
     }
     t.key(KeyCode::Enter);
@@ -367,8 +367,9 @@ fn a_linked_device_lists_accounts_on_this_device() {
     ] {
         assert!(screen.contains(text), "{text}:\n{screen}");
     }
-    // The note, the account, Add an account, Accounts on this device, Every account.
-    for _ in 0..4 {
+    // The note, the account, its Edit servers…, Add an account, Accounts on this device, Every
+    // account.
+    for _ in 0..5 {
         t.key(KeyCode::Down);
     }
     t.key(KeyCode::Enter);

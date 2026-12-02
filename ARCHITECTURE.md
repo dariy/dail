@@ -107,7 +107,11 @@ the palette offers, ADR 0004 amendment) only (no toolkit, no tokio), so the
 GUI and the TUI share these rules and neither re-derives the other's. `app-gui` and `app-tui` don't depend on each
 other. Modules: `format` (dates in local time: the front end passes a `Zone`, the UTC offset at each instant, MISC-46; addresses, sizes), `body` (the reader's body tracking: which
 `get_thread {include_body: true}` to submit — `Bodies::rich()` adds `rich_body` for the GUI —, the bodies taken from its
-receipt with their `document`, `links`), `status` (sync text, problems,
+receipt with their `document`, `links`), `servers` (PAR-5: the *Edit servers* form, `servers::Form` — an account's
+two servers as `host:port[:tls|starttls]` text, what is wrong with them, `update_account` with the ones that changed
+then `test_account`, and the test's answer as a change of the account's status; the GUI's wizard, the TUI's setup
+and the phone's setup sheet draw it, reached from `account_actions`' *Edit servers…*, the TUI's row under each
+account and the phone's *Servers* link), `status` (sync text, problems,
 pending ops), `approvals` (the cards of agents' send requests), `actions` (PAR-1: `thread_actions(state, ids)`,
 `mailbox_actions(state, id)`, `account_actions(state, id)`, each a list of `Entry {label, icon, run, primary}` — an
 `i18n::Key`, an `app_theme::Icon` name, a `Run` (a `Command`, or plain data naming a palette flow and its target,
@@ -115,7 +119,7 @@ resolved by `Run::flow`) and whether a short bar shows it as an icon (at most fo
 Junk/Not junk, one read, star and pin toggle by the threads' state, *Move…*, and for one thread *Make a rule…*;
 mailboxes: *New subfolder…*, *Rename…* (not the Inbox), favourites pin, show/hide, focus, *Mark all read*, *Empty
 Trash*/*Empty Junk* (only those folders), *Apply rules*, *Offline window…*, *Delete…* (not the Inbox); accounts:
-*Test*, *Re-enter password*, *Sending addresses…*, *Remove…*, no *Servers…* yet (PAR-5); the GUI's bulk bar, row
+*Test*, *Re-enter password*, *Edit servers…* (PAR-5), *Sending addresses…*, *Remove…*; the GUI's bulk bar, row
 hover icons and context menu, folder menu and account buttons and the phone's bulk bar and reader toolbar draw
 from them), `message_actions` (MISC-44: one message's
 actions and what each runs (an `actions::Run`: a command, or a palette flow) — Reply, Reply all, Forward,
@@ -1575,7 +1579,8 @@ and that every `Palette` entry is offered by the palette.
   Keyboard: the preset (`set_key_preset`), a filter, and every bound command by category with its first doc sentence
   and key caps; *Change…* opens the palette at `set_keybinding`. General: undo-send window, polling, notifications
   (a switch), undo history (`set_setting`). Accounts: a card per account with `app_front::actions::account_actions`
-  (PAR-1): *Test*, *Re-enter password*, *Sending addresses…* (the palette's `set_identity` step for that account) and
+  (PAR-1): *Test*, *Re-enter password*, *Edit servers…* (the wizard's *Edit servers* step, PAR-5), *Sending
+  addresses…* (the palette's `set_identity` step for that account) and
   *Remove…* (the palette's confirmation, then `remove_account {confirm: true}`), and *Add account*. Every control
   sends a command; the page holds only a filter.
 - **Rules** (SET-5, ADR 0015): `open_settings {section: "rules"}` on every front end, drawn from

@@ -116,21 +116,16 @@ fn rows(state: &AppState, section: SettingsSection, when: (i64, Zone)) -> Vec<Ro
             let mut out: Vec<Row> = state
                 .accounts
                 .values()
-                .map(|a| Row {
-                    key: clean(&a.email),
-                    value: match &a.status {
-                        AccountStatus::Unverified => s(Key::NotTested).to_owned(),
-                        AccountStatus::Verified { .. } => s(Key::Connected).to_owned(),
-                        AccountStatus::Failed { error, .. } => {
-                            f(Key::FailedError, &[("error", &clean(error))])
-                        }
-                    },
-                    change: None,
-                    rule: None,
-                    // Enter tests the account.
-                    action: Some(RowAction::Run(Run::Command(Command::TestAccount {
-                        id: a.id,
-                    }))),
+                .flat_map(|a| {
+                    // PAR-5: the account's *Edit servers…* under it.
+                    let servers = Row {
+                        key: format!("  {}", s(Key::EditServersDots)),
+                        value: String::new(),
+                        change: None,
+                        rule: None,
+                        action: Some(RowAction::Run(Run::Servers(a.id))),
+                    };
+                    [account_row(a), servers]
                 })
                 .collect();
             // SRV-17: on a device of a dail server the accounts and their commands are the
@@ -257,6 +252,24 @@ fn checklist_rows(list: &app_front::scope::Checklist, indent: &str, title: bool)
 }
 
 /// An information row (no action).
+/// An account's row: its address and status; Enter tests it.
+fn account_row(a: &app_core::Account) -> Row {
+    Row {
+        key: clean(&a.email),
+        value: match &a.status {
+            AccountStatus::Unverified => s(Key::NotTested).to_owned(),
+            AccountStatus::Verified { .. } => s(Key::Connected).to_owned(),
+            AccountStatus::Failed { error, .. } => f(Key::FailedError, &[("error", &clean(error))]),
+        },
+        change: None,
+        rule: None,
+        // Enter tests the account.
+        action: Some(RowAction::Run(Run::Command(Command::TestAccount {
+            id: a.id,
+        }))),
+    }
+}
+
 fn info(key: String, value: String) -> Row {
     Row::plain(key, value, None)
 }

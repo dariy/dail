@@ -124,7 +124,6 @@ const fn row(name: CommandName) -> Row {
         // Only through the palette everywhere: queries (the front ends show their data without
         // running them) and the forms PAR-5 and PAR-6 add.
         N::GetSettings
-        | N::UpdateAccount
         | N::RemoveIdentity
         | N::SetMailboxIdentity
         | N::ListRules
@@ -146,6 +145,10 @@ const fn row(name: CommandName) -> Row {
         // The GUI's password form (account settings, problems); the TUI's only through the
         // palette.
         N::SetPassword => Row(C, P, C),
+        // *Edit servers…* (PAR-5) opens a form whose *Save and test* runs it: the GUI's account
+        // actions, the TUI's row under each account, the phone's *Servers* link. The display
+        // name stays the palette's.
+        N::UpdateAccount => Row(C, C, C),
         N::SetIdentity => Row(F, P, P),
         // The GUI's folder menu and list buttons; on touch the drawer's folder sheet, after a
         // long press on the folder (TCH-4).

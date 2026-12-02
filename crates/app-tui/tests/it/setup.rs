@@ -244,3 +244,25 @@ fn edit_servers_sends_what_changed_and_tests() {
     );
     assert!(press(&mut setup, &state, KeyCode::Esc).close);
 }
+
+/// PAR-5: the row under the account in the Accounts settings opens *Edit servers*.
+#[test]
+fn the_accounts_settings_open_edit_servers() {
+    let mut t = Term::new(crate::support::synced_state(), 100, 40);
+    t.apply(Command::OpenSettings {
+        section: Some(app_core::SettingsSection::Accounts),
+    });
+    let screen = t.screen();
+    assert!(screen.contains("  Edit servers…"), "{screen}");
+    t.key(KeyCode::Down);
+    t.key(KeyCode::Enter);
+    assert!(t.tui.setup_open());
+    let screen = t.screen();
+    assert!(
+        screen.contains("Edit servers · alice@example.com"),
+        "{screen}"
+    );
+    assert!(screen.contains("IMAP host:port: "), "{screen}");
+    t.key(KeyCode::Esc);
+    assert!(!t.tui.setup_open());
+}

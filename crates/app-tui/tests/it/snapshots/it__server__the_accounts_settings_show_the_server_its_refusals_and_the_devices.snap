@@ -9,6 +9,7 @@ dail · Conversations
 │    │                                                                                        │    │
 │    │These accounts live on home.example; changes apply there.                               │    │
 │    │alice@example.com                 not tested                                            │    │
+│    │  Edit servers…                                                                         │    │
 │    │Add an account                                                                          │    │
 │    │dail server                                                                             │    │
 │    │  Server                          home.example:7443                                     │    │
@@ -30,7 +31,6 @@ dail · Conversations
 │    │    account: this device does not see them all.                                         │    │
 │    │    Revoke…                                                                             │    │
 │    │  Pair a device…                                                                        │    │
-│    │                                                                                        │    │
 │    │                                                                                        │    │
 │    │                                                                                        │    │
 │    │                                                                                        │    │

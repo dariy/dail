@@ -3,7 +3,7 @@
 // reason: helpers outside `#[test]` fns may panic; clippy.toml only exempts `#[test]` bodies.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use crate::support::{Gui, gui, ingest, synced_state};
+use crate::support::{Gui, apply, gui, ingest, synced_state};
 use app_core::{AccountId, AppState, Command, Endpoint, Event, ProviderPreset};
 use egui::accesskit::Role;
 use egui_kittest::Harness;
@@ -245,4 +245,65 @@ fn a_failed_login_offers_to_re_enter_the_password() {
     h.run();
     h.get_by_label("Change the password");
     assert!(h.state().engine.state().accounts.contains_key(&id));
+}
+
+/// PAR-5: *Edit servers…* in the account's settings opens the form with its servers; a server
+/// that does not parse blocks it; *Save and test* sends the changed one and the test, then
+/// shows the answer.
+#[test]
+fn edit_servers_changes_a_server_and_tests_the_login() {
+    let state = synced_state();
+    let id = *state.accounts.keys().next().unwrap();
+    let smtp = state.accounts[&id].smtp.to_string();
+    let mut h = gui(state);
+    h.run();
+    apply(
+        &mut h,
+        Command::OpenSettings {
+            section: Some(app_core::SettingsSection::Accounts),
+        },
+    );
+    button(&h, "Edit servers…");
+    h.run();
+    h.run();
+    h.get_by_label("Edit servers");
+    // The SMTP field holds the account's server; a new one replaces it.
+    h.get_by_label("SMTP server").click();
+    h.run();
+    h.event(egui::Event::Key {
+        key: egui::Key::A,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::COMMAND,
+    });
+    h.run();
+    h.event(egui::Event::Text("mail.example.org".to_owned()));
+    h.run();
+    h.get_by_label_contains("expected host:port");
+    type_into(&mut h, "SMTP server", ":587");
+    assert!(h.query_by_label_contains("expected host:port").is_none());
+    button(&h, "Save and test");
+    h.run();
+    let sent: Vec<Command> = h.state_mut().pump();
+    assert_eq!(
+        sent,
+        [
+            Command::UpdateAccount {
+                id,
+                display_name: None,
+                imap: None,
+                smtp: Some(Endpoint::parse("mail.example.org:587").unwrap()),
+            },
+            Command::TestAccount { id },
+        ],
+        "was {smtp}"
+    );
+    h.run();
+    h.get_by_label_contains("Signing in");
+    ingest(&mut h, Event::AccountVerified { account: id });
+    h.get_by_label_contains("Connected");
+    h.key_press(egui::Key::Escape);
+    h.run();
+    assert!(h.query_by_label("Edit servers").is_none(), "closed");
 }

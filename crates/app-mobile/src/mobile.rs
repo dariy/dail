@@ -98,6 +98,8 @@ enum Act {
     Connect(connect::ConnectAct, u8),
     /// Open the password form of an account.
     Reenter(AccountId),
+    /// Open *Edit servers* of an account (PAR-5).
+    Servers(AccountId),
     /// Ask to confirm removing an account (the palette's confirmation step).
     RemoveAccount(AccountId),
     /// Open a screen of the system's settings.
@@ -808,6 +810,10 @@ impl Mobile {
             Act::Connect(act, at) => self.connect_act(act, at, state),
             Act::Reenter(account) => {
                 self.open_reenter(state, account);
+                Vec::new()
+            }
+            Act::Servers(account) => {
+                self.open_servers(state, account);
                 Vec::new()
             }
             Act::RemoveAccount(account) => self.ask(palette::remove_account(state, account), state),

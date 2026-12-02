@@ -23,6 +23,10 @@
               },
               {
                 "action": 5,
+                "label": "Servers"
+              },
+              {
+                "action": 6,
                 "label": "Remove"
               }
             ],
@@ -34,7 +38,7 @@
           {
             "actions": [
               {
-                "action": 6,
+                "action": 7,
                 "label": "Add an account"
               }
             ],

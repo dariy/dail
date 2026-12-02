@@ -93,7 +93,6 @@ fn the_gui_gaps_are_pinned() {
         [
             "get_settings",
             "redo",
-            "update_account",
             "remove_identity",
             "set_mailbox_identity",
             "pull_settings",
@@ -124,7 +123,6 @@ fn the_tui_gaps_are_pinned() {
         with(FrontEnd::Tui, Reach::Palette),
         [
             "get_settings",
-            "update_account",
             "set_password",
             "set_identity",
             "remove_identity",
@@ -181,7 +179,6 @@ fn the_touch_gaps_are_pinned() {
         [
             "get_settings",
             "redo",
-            "update_account",
             "set_identity",
             "remove_identity",
             "set_mailbox_identity",
