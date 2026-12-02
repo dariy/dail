@@ -45,7 +45,8 @@ fn the_accounts_settings_pair_a_device_with_a_qr_code() {
     t.key(KeyCode::Enter);
     let screen = t.screen();
     assert!(screen.contains("Pair which kind of device?"), "{screen}");
-    t.key(KeyCode::Tab); // an agent
+    t.key(KeyCode::Tab); // the kind of device
+    t.key(KeyCode::Down); // an agent
     t.key(KeyCode::Enter); // no name yet: nothing
     assert!(t.take().is_empty());
     t.typed("Claude");
@@ -142,4 +143,46 @@ fn the_qr_code_is_drawn_whole_or_not_at_all() {
             "row {i}: {screen}"
         );
     }
+}
+
+#[test]
+fn the_form_pairs_a_device_with_chosen_accounts() {
+    let state = serving();
+    let alice = *state.accounts.keys().next().unwrap();
+    let mut t = Term::new(state, 100, 50);
+    t.apply(Command::OpenSettings {
+        section: Some(SettingsSection::Accounts),
+    });
+    for _ in 0..4 {
+        t.key(KeyCode::Down);
+    }
+    t.key(KeyCode::Enter);
+    let screen = t.screen();
+    // SRV-17: every account by default.
+    assert!(screen.contains("Which accounts does it carry?"), "{screen}");
+    assert!(screen.contains("[x] Every account"), "{screen}");
+    assert!(screen.contains("[x] alice@example.com"), "{screen}");
+    t.typed("Phone");
+    t.key(KeyCode::Tab); // the kind
+    t.key(KeyCode::Tab); // the accounts
+    t.key(KeyCode::Down); // alice's
+    t.key(KeyCode::Char(' '));
+    let screen = t.screen();
+    assert!(screen.contains("[ ] Every account"), "{screen}");
+    assert!(screen.contains("[ ] alice@example.com"), "{screen}");
+    t.key(KeyCode::Up);
+    t.key(KeyCode::Char(' ')); // every account again
+    t.key(KeyCode::Down);
+    t.key(KeyCode::Char(' ')); // alice's off: none
+    t.key(KeyCode::Char(' ')); // alice's on: only hers
+    t.key(KeyCode::Enter);
+    let sent: Vec<Command> = t.out.iter().map(|r| r.cmd.clone()).collect();
+    assert_eq!(
+        sent,
+        [Command::StartPairing {
+            role: DeviceRole::User,
+            name: "Phone".into(),
+            accounts: app_core::AccountScope::Only([alice].into_iter().collect()),
+        }]
+    );
 }

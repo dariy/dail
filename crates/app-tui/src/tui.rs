@@ -329,7 +329,12 @@ impl Tui {
         }
         if let Some(pair) = &self.pair {
             let now = self.now_ms();
-            pair.draw(frame, overlay_area(body, true, 90), (now, self.no_color));
+            pair.draw(
+                frame,
+                overlay_area(body, true, 90),
+                state,
+                (now, self.no_color),
+            );
         }
         if state.view.palette_open {
             self.palette

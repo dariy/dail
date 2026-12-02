@@ -125,11 +125,20 @@ fn rows(state: &AppState, section: SettingsSection, when: (i64, Zone)) -> Vec<Ro
                             f(Key::FailedError, &[("error", &clean(error))])
                         }
                     },
-                    change: Some(CommandName::TestAccount),
+                    change: None,
                     rule: None,
-                    action: None,
+                    // Enter tests the account.
+                    action: Some(RowAction::Run(Run::Command(Command::TestAccount {
+                        id: a.id,
+                    }))),
                 })
                 .collect();
+            // SRV-17: on a device of a dail server the accounts and their commands are the
+            // server's.
+            if let Some(note) = app_front::scope::accounts_note(state, app_front::i18n::current()) {
+                let lines = crate::text::wrap(&note, NOTE_WIDTH);
+                out.splice(0..0, lines.into_iter().map(|l| info(l, String::new())));
+            }
             out.push(Row {
                 key: s(Key::AddAnAccount).to_owned(),
                 value: String::new(),
@@ -145,6 +154,9 @@ fn rows(state: &AppState, section: SettingsSection, when: (i64, Zone)) -> Vec<Ro
                     rule: None,
                     action: Some(RowAction::Connect),
                 });
+            }
+            if let Some(list) = app_front::scope::own_checklist(state, app_front::i18n::current()) {
+                out.extend(checklist_rows(&list, "", true));
             }
             out.extend(server_rows(state, when));
             out
@@ -203,6 +215,47 @@ fn entry_row(entry: &app_front::actions::Entry, indent: &str) -> Row {
     }
 }
 
+/// The width notes wrap at in the settings rows (fits the settings over an 80-column terminal).
+const NOTE_WIDTH: usize = 64;
+
+/// An account checklist (`app_front::scope`, SRV-17), indented by `indent`: with `title` its
+/// title and summary, then a row per box (`[x] Every account`) whose Enter runs its
+/// `set_device_accounts`, the hint, and why it cannot be changed (the boxes are then shown
+/// without an action; read-only: none).
+fn checklist_rows(list: &app_front::scope::Checklist, indent: &str, title: bool) -> Vec<Row> {
+    let mut out = Vec::new();
+    if title {
+        out.push(info(
+            format!("{indent}{}", list.title),
+            list.summary.clone(),
+        ));
+    }
+    let inner = format!("{indent}  ");
+    for check in &list.checks {
+        out.push(Row {
+            key: format!(
+                "{inner}[{}] {}",
+                if check.checked { "x" } else { " " },
+                check.label
+            ),
+            value: check.detail.clone().unwrap_or_default(),
+            change: None,
+            rule: None,
+            action: check
+                .run
+                .clone()
+                .map(|cmd| RowAction::Run(Run::Command(cmd))),
+        });
+    }
+    // Long lines wrap: a row is one line.
+    for text in list.hint.iter().chain(&list.locked) {
+        for line in crate::text::wrap(text, NOTE_WIDTH) {
+            out.push(info(format!("{inner}{line}"), String::new()));
+        }
+    }
+    out
+}
+
 /// An information row (no action).
 fn info(key: String, value: String) -> Row {
     Row::plain(key, value, None)
@@ -249,6 +302,15 @@ fn server_rows(state: &AppState, (now_ms, zone): (i64, Zone)) -> Vec<Row> {
                 format!("  {}", device.name),
                 format!("{} · {} · {}", device.role, device.paired, device.seen),
             ));
+            // SRV-17: the accounts it carries, a box each; where they cannot be shown as boxes,
+            // in words.
+            let list = app_front::scope::device_checklist(state, device.id, lang);
+            if list.as_ref().is_none_or(|list| list.checks.is_empty()) {
+                out.push(info(format!("    {}", device.accounts), String::new()));
+            }
+            if let Some(list) = list {
+                out.extend(checklist_rows(&list, "  ", false));
+            }
             for entry in app_front::actions::device_actions(state, device.id) {
                 out.push(entry_row(&entry, "    "));
             }
@@ -265,6 +327,8 @@ fn server_rows(state: &AppState, (now_ms, zone): (i64, Zone)) -> Vec<Row> {
 /// this mailbox* and *Store on the server*. Names and summaries are cleaned (untrusted).
 fn rule_rows(state: &AppState) -> Vec<Row> {
     let panel = app_front::rules::panel(state);
+    // SRV-17: a device that does not carry every account shows the rules without their keys.
+    let locked = panel.locked.is_some();
     let mut out: Vec<Row> = panel
         .rows
         .iter()
@@ -276,7 +340,7 @@ fn rule_rows(state: &AppState) -> Vec<Row> {
                 rule.summary
             ),
             change: None,
-            rule: Some(RuleRow::Rule(rule.id, rule.enabled)),
+            rule: (!locked).then_some(RuleRow::Rule(rule.id, rule.enabled)),
             action: None,
         })
         .collect();
@@ -287,13 +351,19 @@ fn rule_rows(state: &AppState) -> Vec<Row> {
             None,
         ));
     }
-    out.push(Row {
-        key: s(Key::AddRule).to_owned(),
-        value: String::new(),
-        change: None,
-        rule: Some(RuleRow::Add),
-        action: None,
-    });
+    if let Some(reason) = &panel.locked {
+        let lines = crate::text::wrap(reason, NOTE_WIDTH);
+        out.splice(0..0, lines.into_iter().map(|l| info(l, String::new())));
+    }
+    if !locked {
+        out.push(Row {
+            key: s(Key::AddRule).to_owned(),
+            value: String::new(),
+            change: None,
+            rule: Some(RuleRow::Add),
+            action: None,
+        });
+    }
     out.push(Row {
         key: s(Key::RulesApplyHere).to_owned(),
         value: if panel.mailbox.is_some() {
@@ -334,7 +404,9 @@ fn rule_key(code: KeyCode, row: Option<RuleRow>, state: &AppState) -> Option<Out
             run(Command::DeleteRule { id });
         }
         (KeyCode::Enter, Some(RuleRow::Add)) | (KeyCode::Char('a'), _) => {
-            flow = Some(new_rule());
+            if app_front::rules::panel(state).locked.is_none() {
+                flow = Some(new_rule());
+            }
         }
         (KeyCode::Enter, Some(RuleRow::Apply)) | (KeyCode::Char('x'), _) => {
             if let Some(mailbox) = app_front::rules::panel(state).mailbox {
@@ -555,13 +627,6 @@ impl SettingsView {
                 };
                 match (name, step) {
                     (CommandName::StartPairing, _) => outcome.pair = true,
-                    (CommandName::TestAccount, _) => {
-                        if let Some(account) = state.accounts.values().nth(self.cursor) {
-                            outcome
-                                .requests
-                                .push(Request::user(Command::TestAccount { id: account.id }));
-                        }
-                    }
                     (_, Flow::Ask(step)) => outcome.ask = Some(step),
                     (_, Flow::Run(cmd)) => outcome.requests.push(Request::user(cmd)),
                     (_, Flow::Wizard) => outcome.wizard = true,
