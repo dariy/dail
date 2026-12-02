@@ -34,6 +34,8 @@ pub struct SettingsActions {
     pub connect: bool,
     /// Open the password form for this account.
     pub password: Option<AccountId>,
+    /// Open *Edit servers* for this account (PAR-5).
+    pub servers: Option<AccountId>,
     /// Open the palette at this step (*Change…* on a key binding, *Install…* of an update).
     pub ask: Option<Ask>,
     /// Open this release page in the browser (*Release notes* of an update).
@@ -200,7 +202,8 @@ impl SettingsState {
                                 Flow::Password(id) => actions.password = Some(id),
                                 Flow::Ask(step) => actions.ask = Some(step),
                                 Flow::Wizard => actions.wizard = true,
-                                Flow::Servers(_) | Flow::Hidden => {}
+                                Flow::Servers(id) => actions.servers = Some(id),
+                                Flow::Hidden => {}
                             }
                         }
                     }
@@ -284,7 +287,8 @@ fn run_entry(
             Flow::Ask(step) => actions.ask = Some(step),
             Flow::Password(id) => actions.password = Some(id),
             Flow::Wizard => actions.wizard = true,
-            Flow::Servers(_) | Flow::Hidden => {}
+            Flow::Servers(id) => actions.servers = Some(id),
+            Flow::Hidden => {}
         },
     }
 }

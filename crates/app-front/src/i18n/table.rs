@@ -7781,4 +7781,12 @@ strings! {
         "Editar servidores…",
         "Editar servidores…",
         "Servitores muta…";
+    EditAgain:
+        "Edit again",
+        "Modifier à nouveau",
+        "Editar de nuevo",
+        "Editați din nou",
+        "Editar de novo",
+        "Editar de novo",
+        "Iterum muta";
 }
