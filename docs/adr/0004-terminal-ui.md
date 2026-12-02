@@ -77,3 +77,12 @@ a file dialog would open on the host, not on the phone.
   theme. A terminal without truecolor approximates the colours or shows them wrongly; the setting is opt-in for that
   reason. The tests check that the default frame has no colour, that every cell is painted with the setting, and that
   `NO_COLOR` keeps the frame plain.
+
+## Amendment — themes in the palette (PAR-3, 2026-12-02)
+
+- **Context.** `set_theme` asked for typed text (`dark dail-dark-hc`) because `app-front` could not list the themes:
+  they live in `app-theme`. Wave 15 wants every closed set picked from a list.
+- **Decision.** `app-front` gets the edge `app-front ← app-theme` (no toolkit, `serde` only), so the palette's
+  `set_theme` offers the mode, then the built-in themes of that mode. `app-theme` still depends on nothing internal.
+- **Consequences.** Every front end already links `app-theme`; nothing new is built. A theme added to
+  `app_theme::builtin::all()` shows up in the palette without a change here.

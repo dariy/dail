@@ -255,11 +255,12 @@ fn the_inbox_cannot_be_renamed_or_deleted_or_emptied() {
         ends_in(&state, &runs[4], ""),
         Command::MarkMailboxRead { id: inbox }
     );
+    // The first of the offline windows is the default.
     assert_eq!(
-        ends_in(&state, &runs[6], "200"),
+        ends_in(&state, &runs[6], ""),
         Command::SetSyncWindow {
             mailbox: inbox,
-            window: Some(200)
+            window: None
         }
     );
     assert!(mailbox_actions(&state, app_core::IdGen::new(999).next_id()).is_empty());

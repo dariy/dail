@@ -3653,14 +3653,6 @@ strings! {
         "Qual tema?",
         "Qual tema?",
         "Quod thema?";
-    SystemLightOrDarkThenATheme:
-        "system, light or dark, then a theme for that mode: dark dail-dark-hc",
-        "system, light ou dark, puis un thème pour ce mode : dark dail-dark-hc",
-        "system, light o dark, y luego un tema para ese modo: dark dail-dark-hc",
-        "system, light sau dark, apoi o temă pentru acel mod: dark dail-dark-hc",
-        "system, light ou dark e depois um tema para esse modo: dark dail-dark-hc",
-        "system, light ou dark e depois um tema para esse modo: dark dail-dark-hc",
-        "system, light aut dark, deinde thema pro illo modo: dark dail-dark-hc";
     WhichCommand:
         "Which command?",
         "Quelle commande ?",
@@ -3669,14 +3661,6 @@ strings! {
         "Qual comando?",
         "Qual comando?",
         "Quod mandatum?";
-    ItsNameEGArchiveThreads:
-        "its name, e.g. archive_threads",
-        "son nom, p. ex. archive_threads",
-        "su nombre, p. ej. archive_threads",
-        "numele ei, de ex. archive_threads",
-        "o nome, p. ex. archive_threads",
-        "o nome, p. ex. archive_threads",
-        "nomen eius, e.g. archive_threads";
     WhichKeysCommaSeparatedEmptyThePreset:
         "Which keys? (comma-separated; empty: the preset's)",
         "Quelles touches ? (séparées par des virgules ; vide : celles du préréglage)",
@@ -3717,14 +3701,6 @@ strings! {
         "Manter offline quantas das mensagens mais recentes?",
         "Manter offline quantas das mensagens mais recentes?",
         "Quot recentissimas epistulas sine conexione servare?";
-    ANumber0KeepsAllOfIt:
-        "a number; 0 keeps all of it",
-        "un nombre ; 0 garde tout",
-        "un número; 0 lo conserva todo",
-        "un număr; 0 le păstrează pe toate",
-        "um número; 0 mantém tudo",
-        "um número; 0 mantém tudo",
-        "numerus; 0 omnia servat";
     GoToMailbox:
         "Go to mailbox",
         "Aller au dossier",
@@ -3853,14 +3829,6 @@ strings! {
         "SHA-256 {sha256}",
         "SHA-256 {sha256}",
         "SHA-256 {sha256}";
-    SendFromWhichAddressEmptyTheAccount:
-        "Send from which address? (empty: the account's own)",
-        "Envoyer depuis quelle adresse ? (vide : celle du compte)",
-        "¿Enviar desde qué dirección? (vacío: la de la cuenta)",
-        "Trimiteți de la ce adresă? (gol: cea a contului)",
-        "Enviar de qual endereço? (vazio: o da conta)",
-        "Enviar de qual endereço? (vazio: o da conta)",
-        "A qua inscriptione mittere? (vacuum: rationis ipsius)";
     SendFromWhichAddress:
         "Send from which address?",
         "Envoyer depuis quelle adresse ?",
@@ -4101,14 +4069,6 @@ strings! {
         "Mostrar só quais conversas?",
         "Mostrar só quais conversas?",
         "Quae colloquia sola monstrare?";
-    All:
-        "all",
-        "toutes",
-        "todas",
-        "toate",
-        "todas",
-        "todas",
-        "omnia";
     CheckForUpdates:
         "Check for updates?",
         "Rechercher des mises à jour ?",
@@ -4117,14 +4077,6 @@ strings! {
         "Procurar atualizações?",
         "Procurar atualizações?",
         "Renovationes quaerere?";
-    OnOrOffThenHoursBetweenChecks:
-        "on or off, then hours between checks: on 24",
-        "on ou off, puis les heures entre deux vérifications : on 24",
-        "on u off, y luego las horas entre búsquedas: on 24",
-        "on sau off, apoi orele dintre verificări: on 24",
-        "on ou off e depois as horas entre verificações: on 24",
-        "on ou off e depois as horas entre verificações: on 24",
-        "on aut off, deinde horae inter inspectiones: on 24";
     ApproveWhichSendRequest:
         "Approve which send request?",
         "Approuver quelle demande d’envoi ?",
@@ -5845,22 +5797,6 @@ strings! {
         "Quais atalhos?",
         "Quais atalhos?",
         "Quae compendia?";
-    GmailOrVim:
-        "gmail or vim",
-        "gmail ou vim",
-        "gmail o vim",
-        "gmail sau vim",
-        "gmail ou vim",
-        "gmail ou vim",
-        "gmail aut vim";
-    FilterHint:
-        "unread, starred, attachments (empty: all); now: {now}",
-        "non lu, suivi, pièces jointes (vide : tout) ; actuellement : {now}",
-        "no leído, destacado, adjuntos (vacío: todo); ahora: {now}",
-        "necitit, cu stea, atașamente (gol: tot); acum: {now}",
-        "não lida, com estrela, anexos (vazio: tudo); agora: {now}",
-        "não lida, com estrela, anexos (vazio: tudo); atualmente: {now}",
-        "non lectum, stellatum, adiuncta (vacuum: omnia); nunc: {now}";
     AttachmentsX:
         "attachments",
         "pièces jointes",
@@ -7765,4 +7701,68 @@ strings! {
         "Contas: {accounts}",
         "Contas: {accounts}",
         "Rationes: {accounts}";
+    Current:
+        "current",
+        "actuel",
+        "actual",
+        "actual",
+        "atual",
+        "atual",
+        "praesens";
+    DefaultN:
+        "Default ({n})",
+        "Par défaut ({n})",
+        "Predeterminado ({n})",
+        "Implicit ({n})",
+        "Padrão ({n})",
+        "Predefinição ({n})",
+        "Praefinitum ({n})";
+    AllMessages:
+        "All messages",
+        "Tous les messages",
+        "Todos los mensajes",
+        "Toate mesajele",
+        "Todas as mensagens",
+        "Todas as mensagens",
+        "Omnes epistulae";
+    TheAccountsOwnAddress:
+        "the account's own address",
+        "l’adresse du compte lui-même",
+        "la dirección de la propia cuenta",
+        "adresa contului însuși",
+        "o endereço da própria conta",
+        "o endereço da própria conta",
+        "inscriptio ipsius rationis";
+    TheTerminalsOwnColours:
+        "The terminal's own colours",
+        "Les couleurs du terminal",
+        "Los colores del terminal",
+        "Culorile terminalului",
+        "As cores do terminal",
+        "As cores do terminal",
+        "Colores terminalis ipsius";
+    TheThemesColours:
+        "The theme's colours",
+        "Les couleurs du thème",
+        "Los colores del tema",
+        "Culorile temei",
+        "As cores do tema",
+        "As cores do tema",
+        "Colores thematis";
+    BackToTheList:
+        "Back to the list",
+        "Retour à la liste",
+        "Volver a la lista",
+        "Înapoi la listă",
+        "Voltar à lista",
+        "Voltar à lista",
+        "Ad indicem redire";
+    AllConversations:
+        "All conversations",
+        "Toutes les conversations",
+        "Todas las conversaciones",
+        "Toate conversațiile",
+        "Todas as conversas",
+        "Todas as conversas",
+        "Omnia colloquia";
 }

@@ -375,8 +375,27 @@ pub fn set_setting(state: &AppState, key: SettingKey) -> Flow {
             },
         );
     }
-    let allowed = key.allowed();
     let current = key.get(&state.settings);
+    let choices = setting_choices(key);
+    if !choices.is_empty() {
+        let now = crate::i18n::s(Key::Current);
+        let picks = choices
+            .into_iter()
+            .map(|(value, title)| {
+                let detail = if value == current { now } else { "" };
+                (title.to_owned(), detail.to_owned(), value)
+            })
+            .collect();
+        return pick(
+            &crate::i18n::f(Key::NewValueFor, &[("key", key.as_str())]),
+            picks,
+            move |value| Command::SetSetting {
+                key,
+                value: value.into(),
+            },
+        );
+    }
+    let allowed = key.allowed();
     ask(
         crate::i18n::f(Key::NewValueFor, &[("key", key.as_str())]),
         AskKind::Text(crate::i18n::f(
@@ -393,6 +412,45 @@ pub fn set_setting(state: &AppState, key: SettingKey) -> Flow {
             _ => Flow::Hidden,
         },
     )
+}
+
+/// The values of a setting that is a closed set, each with its label; empty for a number.
+#[must_use]
+pub fn setting_choices(key: SettingKey) -> Vec<(u64, &'static str)> {
+    use crate::i18n::s;
+    match key {
+        SettingKey::Theme => vec![(0, s(Key::System)), (1, s(Key::Light)), (2, s(Key::Dark))],
+        SettingKey::ListDensity => vec![
+            (0, s(Key::CozyX)),
+            (1, s(Key::CompactX)),
+            (2, s(Key::Preview)),
+        ],
+        SettingKey::Notifications => vec![(0, s(Key::Off)), (1, s(Key::On))],
+        SettingKey::TuiColors => vec![
+            (0, s(Key::TheTerminalsOwnColours)),
+            (1, s(Key::TheThemesColours)),
+        ],
+        SettingKey::BackgroundSync => vec![
+            (0, s(Key::OnlyWhileOpen)),
+            (1, s(Key::Periodic)),
+            (2, s(Key::Push)),
+        ],
+        SettingKey::AfterTriage => vec![
+            (0, s(Key::NextConversationX)),
+            (1, s(Key::PreviousConversationX)),
+            (2, s(Key::BackToTheList)),
+        ],
+        SettingKey::UndoSendMs
+        | SettingKey::PollSecs
+        | SettingKey::InitialWindow
+        | SettingKey::HistoryCap
+        | SettingKey::TextScale
+        | SettingKey::BackgroundIntervalMins
+        | SettingKey::MarkReadAfterMs
+        | SettingKey::StaleSecs
+        | SettingKey::FullSyncSecs
+        | SettingKey::Language => Vec::new(),
+    }
 }
 
 /// The confirmation step of `remove_account` for `id` (the settings' *Remove* starts here).
@@ -689,18 +747,33 @@ pub fn install_update(state: &AppState) -> Flow {
     )
 }
 
-/// `set_update_policy` from `on|off [hours]`.
-fn update_policy_command(text: &str) -> Command {
-    let mut words = text.split_whitespace();
-    let checks = match words.next().map(str::to_ascii_lowercase).as_deref() {
-        Some("on" | "yes" | "oui") => Some(app_core::UpdateChecks::On),
-        Some("off" | "no" | "non") => Some(app_core::UpdateChecks::Off),
-        _ => None,
-    };
-    Command::SetUpdatePolicy {
-        checks,
-        interval_hours: words.next().and_then(|w| w.parse().ok()),
+/// `set_update_policy`: off, or on with one of the intervals of [`crate::updates::intervals`].
+fn update_policy(state: &AppState) -> Flow {
+    use app_core::UpdateChecks;
+    let policy = &state.settings.updates;
+    let current = crate::i18n::s(Key::Current);
+    let off = policy.checks == UpdateChecks::Off;
+    let mut picks = vec![(
+        crate::i18n::s(Key::Off).to_owned(),
+        if off { current } else { "" }.to_owned(),
+        (UpdateChecks::Off, None),
+    )];
+    for (hours, label) in crate::updates::intervals() {
+        let chosen = policy.checks == UpdateChecks::On && policy.interval_hours == hours;
+        picks.push((
+            label.to_owned(),
+            if chosen { current } else { "" }.to_owned(),
+            (UpdateChecks::On, Some(hours)),
+        ));
     }
+    pick(
+        crate::i18n::s(Key::CheckForUpdates),
+        picks,
+        |(checks, interval_hours)| Command::SetUpdatePolicy {
+            checks: Some(checks),
+            interval_hours,
+        },
+    )
 }
 
 /// "Move to…" for `ids`: asks for the target among their account's mailboxes.
@@ -910,45 +983,178 @@ pub fn mark_mailbox_read(state: &AppState, id: MailboxId) -> Flow {
     )
 }
 
-/// The `set_theme` that typed text asks for: a mode (`system`, `light`, `dark`), then optionally
-/// a theme name for that mode (`dark dail-dark-hc`); a name alone sets the mode its name says
-/// (`…-light…` light, else dark). Anything else gives a `set_theme` the engine rejects.
-pub fn theme_command(text: &str) -> Command {
-    let mut words = text.split_whitespace();
-    let first = words.next().unwrap_or_default().to_lowercase();
-    let mode = match first.as_str() {
-        "system" => Some(app_core::ThemeMode::System),
-        "light" => Some(app_core::ThemeMode::Light),
-        "dark" => Some(app_core::ThemeMode::Dark),
-        _ => None,
+/// `set_theme`: the mode, then for light or dark one of the built-in themes of that mode.
+fn set_theme(state: &AppState) -> Flow {
+    use app_core::ThemeMode;
+    use app_theme::Appearance;
+    let settings = &state.settings;
+    let current = crate::i18n::s(Key::Current);
+    let mode = ThemeMode::of(settings.theme);
+    let modes = [
+        (Key::System, ThemeMode::System, None),
+        (Key::Light, ThemeMode::Light, Some(Appearance::Light)),
+        (Key::Dark, ThemeMode::Dark, Some(Appearance::Dark)),
+    ];
+    let items = modes
+        .iter()
+        .map(|(key, m, _)| {
+            let detail = if *m == mode { current } else { "" };
+            (crate::i18n::s(*key).to_owned(), detail.to_owned())
+        })
+        .collect();
+    options(crate::i18n::s(Key::WhichTheme), items, move |state, i| {
+        let Some(&(_, mode, appearance)) = modes.get(i) else {
+            return Flow::Hidden;
+        };
+        let Some(appearance) = appearance else {
+            return Flow::Run(Command::SetTheme {
+                mode: Some(mode),
+                light: None,
+                dark: None,
+            });
+        };
+        let (prompt, chosen) = match appearance {
+            Appearance::Light => (Key::LightTheme, &state.settings.theme_light),
+            Appearance::Dark => (Key::DarkTheme, &state.settings.theme_dark),
+        };
+        let current = crate::i18n::s(Key::Current);
+        let themes = app_theme::builtin::all()
+            .into_iter()
+            .filter(|t| t.appearance == appearance)
+            .map(|t| {
+                let detail = if t.id == chosen.as_str() { current } else { "" };
+                (t.name.to_string(), detail.to_owned(), t.id.to_string())
+            })
+            .collect();
+        pick(crate::i18n::s(prompt), themes, move |id| {
+            let (light, dark) = match appearance {
+                Appearance::Light => (Some(id), None),
+                Appearance::Dark => (None, Some(id)),
+            };
+            Command::SetTheme {
+                mode: Some(mode),
+                light,
+                dark,
+            }
+        })
+    })
+}
+
+/// `set_key_preset`: Gmail's keys or Vim's.
+fn key_preset(state: &AppState) -> Flow {
+    use app_core::KeyPreset;
+    let current = crate::i18n::s(Key::Current);
+    let picks = [
+        (crate::i18n::s(Key::PresetGmail), KeyPreset::Gmail),
+        ("Vim", KeyPreset::Vim),
+    ]
+    .into_iter()
+    .map(|(title, preset)| {
+        let detail = if preset == state.settings.key_preset {
+            current
+        } else {
+            ""
+        };
+        (title.to_owned(), detail.to_owned(), preset)
+    })
+    .collect();
+    pick(crate::i18n::s(Key::WhichKeys), picks, |preset| {
+        Command::SetKeyPreset { preset }
+    })
+}
+
+/// The addresses `account` sends from: its own first, then its other identities, each with its
+/// name (or, for its own, a note that it is the account's).
+fn addresses(state: &AppState, account: AccountId) -> Vec<(String, String)> {
+    let Some(account) = state.accounts.get(&account) else {
+        return Vec::new();
     };
-    let name = if mode.is_some() {
-        words.next().map(str::to_lowercase)
-    } else {
-        (!first.is_empty()).then_some(first)
+    let own = crate::i18n::s(Key::TheAccountsOwnAddress).to_owned();
+    std::iter::once((account.email.clone(), own))
+        .chain(
+            account
+                .identities
+                .iter()
+                .filter(|i| !i.email.eq_ignore_ascii_case(&account.email))
+                .map(|i| {
+                    let name = i.name.as_deref().unwrap_or_default();
+                    (i.email.clone(), crate::text::clean(name))
+                }),
+        )
+        .collect()
+}
+
+/// `set_draft_from` of draft `id`: one of its account's addresses.
+fn draft_from(state: &AppState, id: DraftId) -> Flow {
+    let Some(account) = state.drafts.get(&id).map(|d| d.account) else {
+        return Flow::Hidden;
     };
-    let light_name = match (mode, &name) {
-        (Some(app_core::ThemeMode::Light), _) => true,
-        (None, Some(name)) => name.contains("light"),
-        _ => false,
+    let picks = addresses(state, account)
+        .into_iter()
+        .map(|(email, detail)| (email.clone(), detail, email))
+        .collect();
+    pick(
+        crate::i18n::s(Key::SendFromWhichAddress),
+        picks,
+        move |email| Command::SetDraftFrom { id, email },
+    )
+}
+
+/// `set_mailbox_identity` of `mailbox`: the account's own address (no identity of its own) or
+/// one of its other addresses.
+fn mailbox_identity(state: &AppState, mailbox: MailboxId) -> Flow {
+    let Some(account) = state.mailboxes.get(&mailbox).map(|m| m.account) else {
+        return Flow::Hidden;
     };
-    match name {
-        Some(name) if light_name => Command::SetTheme {
-            mode,
-            light: Some(name),
-            dark: None,
-        },
-        Some(name) if mode != Some(app_core::ThemeMode::System) => Command::SetTheme {
-            mode,
-            light: None,
-            dark: Some(name),
-        },
-        _ => Command::SetTheme {
-            mode,
-            light: None,
-            dark: None,
-        },
-    }
+    let picks = addresses(state, account)
+        .into_iter()
+        .enumerate()
+        .map(|(i, (email, detail))| (email.clone(), detail, (i > 0).then_some(email)))
+        .collect();
+    pick(
+        crate::i18n::s(Key::SendFromWhichAddress),
+        picks,
+        move |email| Command::SetMailboxIdentity { mailbox, email },
+    )
+}
+
+/// `remove_identity` of `account`: one of the addresses set for it.
+fn remove_identity(state: &AppState, account: AccountId) -> Flow {
+    let picks = state
+        .accounts
+        .get(&account)
+        .map(|a| {
+            a.identities
+                .iter()
+                .map(|i| {
+                    let name = crate::text::clean(i.name.as_deref().unwrap_or_default());
+                    (i.email.clone(), name, i.email.clone())
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    pick(
+        crate::i18n::s(Key::RemoveWhichAddress),
+        picks,
+        move |email| Command::RemoveIdentity { account, email },
+    )
+}
+
+/// A step that offers `(title, detail, value)` options and runs `make` on the chosen value.
+fn pick<T: Clone + Send + Sync + 'static>(
+    prompt: &str,
+    picks: Vec<(String, String, T)>,
+    make: impl Fn(T) -> Command + Send + Sync + 'static,
+) -> Flow {
+    let (items, values): (Vec<_>, Vec<_>) = picks
+        .into_iter()
+        .map(|(title, detail, value)| ((title, detail), value))
+        .unzip();
+    options(prompt, items, move |_, i| {
+        values
+            .get(i)
+            .map_or(Flow::Hidden, |v| Flow::Run(make(v.clone())))
+    })
 }
 
 fn text(
@@ -1350,20 +1556,35 @@ pub fn rule_from(state: &AppState, message: MessageId) -> Flow {
     )
 }
 
-/// `set_sync_window` of `mailbox`: asks how many of the newest messages to keep offline.
-pub fn sync_window(mailbox: MailboxId) -> Flow {
-    ask(
+/// The offline windows [`sync_window`] offers besides the default and *All messages*.
+pub const SYNC_WINDOWS: [u32; 4] = [200, 500, 1000, 5000];
+
+/// `set_sync_window` of `mailbox`: how many of the newest messages to keep offline, the
+/// default (the `initial_window` setting), one of [`SYNC_WINDOWS`], or all of them.
+pub fn sync_window(state: &AppState, mailbox: MailboxId) -> Flow {
+    let current = crate::i18n::s(Key::Current);
+    let now = state.mailboxes.get(&mailbox).and_then(|m| m.sync_window);
+    let default = crate::i18n::f(
+        Key::DefaultN,
+        &[("n", &state.settings.initial_window.to_string())],
+    );
+    let mut windows = vec![(default, None)];
+    windows.extend(SYNC_WINDOWS.iter().map(|&n| {
+        let title = crate::i18n::f(Key::NMessages, &[("n", &n.to_string())]);
+        (title, Some(n))
+    }));
+    windows.push((crate::i18n::s(Key::AllMessages).to_owned(), Some(0)));
+    let picks = windows
+        .into_iter()
+        .map(|(title, window)| {
+            let detail = if window == now { current } else { "" };
+            (title, detail.to_owned(), window)
+        })
+        .collect();
+    pick(
         crate::i18n::s(Key::KeepHowManyOfTheNewestMessages),
-        AskKind::Text(crate::i18n::s(Key::ANumber0KeepsAllOfIt).into()),
-        move |_, choice| match choice {
-            Choice::Text(text) => text.trim().parse::<u32>().map_or(Flow::Hidden, |n| {
-                Flow::Run(Command::SetSyncWindow {
-                    mailbox,
-                    window: Some(n),
-                })
-            }),
-            _ => Flow::Hidden,
-        },
+        picks,
+        move |window| Command::SetSyncWindow { mailbox, window },
     )
 }
 
@@ -1403,50 +1624,42 @@ pub fn flow(name: CommandName, state: &AppState) -> Flow {
             crate::i18n::s(Key::YouExampleOrgAsksTheProviderThen),
             |email| Command::DiscoverServers { email },
         ),
-        CommandName::SetKeyPreset => text(
-            crate::i18n::s(Key::WhichKeys),
-            crate::i18n::s(Key::GmailOrVim),
-            |text| Command::SetKeyPreset {
-                preset: if text.trim().eq_ignore_ascii_case("vim") {
-                    app_core::KeyPreset::Vim
-                } else {
-                    app_core::KeyPreset::Gmail
-                },
-            },
-        ),
-        CommandName::SetTheme => text(
-            crate::i18n::s(Key::WhichTheme),
-            crate::i18n::s(Key::SystemLightOrDarkThenATheme),
-            |text| theme_command(&text),
-        ),
-        CommandName::SetKeybinding => ask(
-            crate::i18n::s(Key::WhichCommand),
-            AskKind::Text(crate::i18n::s(Key::ItsNameEGArchiveThreads).into()),
-            |_, choice| match choice {
-                Choice::Text(command) if !command.trim().is_empty() => {
-                    let command = command.trim().to_owned();
-                    ask(
-                        crate::i18n::s(Key::WhichKeysCommaSeparatedEmptyThePreset),
-                        AskKind::Text("e, Shift+E, g a".into()),
-                        move |_, choice| match choice {
-                            Choice::Text(keys) => {
-                                let keys: Vec<String> = keys
-                                    .split(',')
-                                    .map(|k| k.trim().to_owned())
-                                    .filter(|k| !k.is_empty())
-                                    .collect();
-                                Flow::Run(Command::SetKeybinding {
-                                    command: command.clone(),
-                                    keys: (!keys.is_empty()).then_some(keys),
-                                })
-                            }
-                            _ => Flow::Hidden,
-                        },
-                    )
-                }
-                _ => Flow::Hidden,
-            },
-        ),
+        CommandName::SetKeyPreset => key_preset(state),
+        CommandName::SetTheme => set_theme(state),
+        CommandName::SetKeybinding => {
+            let names: Vec<CommandName> = CommandName::ALL
+                .iter()
+                .copied()
+                .filter(|&n| offered(n))
+                .collect();
+            let items = names
+                .iter()
+                .map(|&n| (crate::i18n::title(n).to_owned(), n.as_str().to_owned()))
+                .collect();
+            options(crate::i18n::s(Key::WhichCommand), items, move |_, i| {
+                let Some(command) = names.get(i).map(|n| n.as_str().to_owned()) else {
+                    return Flow::Hidden;
+                };
+                ask(
+                    crate::i18n::s(Key::WhichKeysCommaSeparatedEmptyThePreset),
+                    AskKind::Text("e, Shift+E, g a".into()),
+                    move |_, choice| match choice {
+                        Choice::Text(keys) => {
+                            let keys: Vec<String> = keys
+                                .split(',')
+                                .map(|k| k.trim().to_owned())
+                                .filter(|k| !k.is_empty())
+                                .collect();
+                            Flow::Run(Command::SetKeybinding {
+                                command: command.clone(),
+                                keys: (!keys.is_empty()).then_some(keys),
+                            })
+                        }
+                        _ => Flow::Hidden,
+                    },
+                )
+            })
+        }
         CommandName::SetSetting => ask(
             crate::i18n::s(Key::WhichSetting),
             AskKind::Settings,
@@ -1529,12 +1742,12 @@ pub fn flow(name: CommandName, state: &AppState) -> Flow {
             })
         }
         CommandName::SetSyncWindow => match state.view.mailbox {
-            Some(mailbox) => sync_window(mailbox),
+            Some(mailbox) => sync_window(state, mailbox),
             None => ask(
                 crate::i18n::s(Key::WhichMailbox),
                 AskKind::Mailboxes(None),
-                move |_, choice| match choice {
-                    Choice::Mailbox(id) => sync_window(id),
+                move |state, choice| match choice {
+                    Choice::Mailbox(id) => sync_window(state, id),
                     _ => Flow::Hidden,
                 },
             ),
@@ -1544,56 +1757,27 @@ pub fn flow(name: CommandName, state: &AppState) -> Flow {
             Command::OpenMailbox { id }
         }),
         CommandName::SetIdentity => pick_account(|_, account| set_identity(account)),
-        CommandName::RemoveIdentity => pick_account(|_, account| {
-            text(
-                crate::i18n::s(Key::RemoveWhichAddress),
-                "sales@example.org",
-                move |email| Command::RemoveIdentity { account, email },
-            )
-        }),
+        CommandName::RemoveIdentity => pick_account(remove_identity),
         CommandName::TrustCertificate => trust_certificate(state, None),
         CommandName::ForgetCertificate => forget_certificate(state, None),
-        CommandName::SetMailboxIdentity => {
-            let email = |mailbox| {
-                ask(
-                    crate::i18n::s(Key::SendFromWhichAddressEmptyTheAccount),
-                    AskKind::Text("sales@example.org".into()),
-                    move |_, choice| match choice {
-                        Choice::Text(text) => Flow::Run(Command::SetMailboxIdentity {
-                            mailbox,
-                            email: Some(text.trim().to_owned()).filter(|e| !e.is_empty()),
-                        }),
-                        _ => Flow::Hidden,
-                    },
-                )
-            };
-            match state.view.mailbox {
-                Some(mailbox) => email(mailbox),
-                None => ask(
-                    crate::i18n::s(Key::WhichMailbox),
-                    AskKind::Mailboxes(None),
-                    move |_, choice| match choice {
-                        Choice::Mailbox(id) => email(id),
-                        _ => Flow::Hidden,
-                    },
-                ),
-            }
-        }
-        CommandName::SetDraftFrom => match state.view.composer {
-            Some(id) => text(
-                crate::i18n::s(Key::SendFromWhichAddress),
-                "sales@example.org",
-                move |email| Command::SetDraftFrom { id, email },
+        CommandName::SetMailboxIdentity => match state.view.mailbox {
+            Some(mailbox) => mailbox_identity(state, mailbox),
+            None => ask(
+                crate::i18n::s(Key::WhichMailbox),
+                AskKind::Mailboxes(None),
+                |state, choice| match choice {
+                    Choice::Mailbox(id) => mailbox_identity(state, id),
+                    _ => Flow::Hidden,
+                },
             ),
+        },
+        CommandName::SetDraftFrom => match state.view.composer {
+            Some(id) => draft_from(state, id),
             None => ask(
                 crate::i18n::s(Key::WhichDraft),
                 AskKind::Drafts { scheduled: false },
-                |_, choice| match choice {
-                    Choice::Draft(id) => text(
-                        crate::i18n::s(Key::SendFromWhichAddress),
-                        "sales@example.org",
-                        move |email| Command::SetDraftFrom { id, email },
-                    ),
+                |state, choice| match choice {
+                    Choice::Draft(id) => draft_from(state, id),
                     _ => Flow::Hidden,
                 },
             ),
@@ -1959,38 +2143,27 @@ pub fn flow(name: CommandName, state: &AppState) -> Flow {
         },
         CommandName::SetListFilter => {
             let filter = state.view.filter;
-            let now: Vec<&str> = [
-                (filter.unread, crate::i18n::s(Key::UnreadX)),
-                (filter.starred, crate::i18n::s(Key::StarredX)),
-                (filter.attachments, crate::i18n::s(Key::AttachmentsX)),
+            let now = (filter.unread, filter.starred, filter.attachments);
+            let current = crate::i18n::s(Key::Current);
+            let picks = [
+                (crate::i18n::s(Key::AllConversations), (false, false, false)),
+                (crate::i18n::s(Key::Unread), (true, false, false)),
+                (crate::i18n::s(Key::Starred), (false, true, false)),
+                (crate::i18n::s(Key::Attachments), (false, false, true)),
             ]
             .into_iter()
-            .filter_map(|(on, name)| on.then_some(name))
+            .map(|(title, value)| {
+                let detail = if value == now { current } else { "" };
+                (title.to_owned(), detail.to_owned(), value)
+            })
             .collect();
-            ask(
+            pick(
                 crate::i18n::s(Key::ShowOnlyWhichThreads),
-                AskKind::Text(crate::i18n::f(
-                    Key::FilterHint,
-                    &[(
-                        "now",
-                        &if now.is_empty() {
-                            crate::i18n::s(Key::All).to_owned()
-                        } else {
-                            now.join(", ")
-                        },
-                    )],
-                )),
-                |_, choice| match choice {
-                    Choice::Text(text) => {
-                        let text = text.to_lowercase();
-                        let has = |words: [&str; 2]| Some(words.iter().any(|w| text.contains(w)));
-                        Flow::Run(Command::SetListFilter {
-                            unread: has(["unread", "non lu"]),
-                            starred: has(["star", "suivi"]),
-                            attachments: has(["attach", "pièce"]),
-                        })
-                    }
-                    _ => Flow::Hidden,
+                picks,
+                |(unread, starred, attachments)| Command::SetListFilter {
+                    unread: Some(unread),
+                    starred: Some(starred),
+                    attachments: Some(attachments),
                 },
             )
         }
@@ -2009,11 +2182,7 @@ pub fn flow(name: CommandName, state: &AppState) -> Flow {
             }
             _ => Flow::Run(Command::SkipUpdateVersion { version: None }),
         },
-        CommandName::SetUpdatePolicy => text(
-            crate::i18n::s(Key::CheckForUpdates),
-            crate::i18n::s(Key::OnOrOffThenHoursBetweenChecks),
-            |text| update_policy_command(&text),
-        ),
+        CommandName::SetUpdatePolicy => update_policy(state),
         CommandName::ListApprovals => Flow::Run(Command::ListApprovals {}),
         CommandName::ApproveRequest => ask(
             crate::i18n::s(Key::ApproveWhichSendRequest),

@@ -76,7 +76,7 @@ impl Run {
             Self::Delete(id) => palette::delete_folder(state, *id),
             Self::MarkAllRead(id) => palette::mark_mailbox_read(state, *id),
             Self::Empty(account, role) => palette::empty_folder(state, *account, *role),
-            Self::SyncWindow(id) => palette::sync_window(*id),
+            Self::SyncWindow(id) => palette::sync_window(state, *id),
             Self::Password(id) => Flow::Password(*id),
             Self::Addresses(id) => palette::set_identity(*id),
             Self::RemoveAccount(id) => palette::remove_account(state, *id),

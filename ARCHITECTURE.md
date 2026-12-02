@@ -62,6 +62,7 @@ graph LR
   tui --> front
   tui --> theme
   front --> core
+  front --> theme
   cli --> mcp
   cli --> gui
   cli --> tui
@@ -101,7 +102,8 @@ dail account password --email me@gmail.com           # alias for exec set_passwo
 ```
 
 `app-front` (ADR 0004) is the toolkit-free half of the front-ends: palette flows and ranking, the keymap, formatting,
-the status and approval projections and the body tracking. It depends on `app-core` only (no toolkit, no tokio), so the
+the status and approval projections and the body tracking. It depends on `app-core` and `app-theme` (the built-in themes
+the palette offers, ADR 0004 amendment) only (no toolkit, no tokio), so the
 GUI and the TUI share these rules and neither re-derives the other's. `app-gui` and `app-tui` don't depend on each
 other. Modules: `format` (dates in local time: the front end passes a `Zone`, the UTC offset at each instant, MISC-46; addresses, sizes), `body` (the reader's body tracking: which
 `get_thread {include_body: true}` to submit — `Bodies::rich()` adds `rich_body` for the GUI —, the bodies taken from its
@@ -1501,7 +1503,12 @@ and that every `Palette` entry is offered by the palette.
   exhaustive match over `CommandName` that says how each command gets its arguments: from the view first (the selection or open thread, its
   newest message, the composer's draft, the open mailbox's account), otherwise from second-step pickers (mailboxes —
   *Move to…* offers the thread's account only —, threads, drafts, accounts, pending ops, settings, panes,
-  attachments, free text, and a confirmation for `remove_account`). `add_account` opens the account wizard,
+  attachments, fixed options, free text, and a confirmation for `remove_account`). A closed set is a list, never typed
+  (PAR-3): the key preset, the theme mode then a built-in theme of that mode, an account's addresses, the update
+  interval, the offline window (the default, 200, 500, 1000, 5000 or all), the list filter, the command to bind, and
+  the values of the settings that are not numbers (`palette::setting_choices`, which the phone's settings reuse); the
+  current value says *current*. Free text is left for open answers (names, addresses, queries, paths, numbers, codes),
+  and `text_is_asked_only_for_open_answers` pins that list. `add_account` opens the account wizard,
   `update_draft` opens the draft in the composer; `open_palette` and `restore_draft` are not offered. Query results
   (`get_settings`, `search`, …) open in a read-only window as `app_front::result`'s document (MISC-22: sections of
   labelled fields and rows; a row that shows a thread or a mailbox opens it), with a *Raw data* toggle for the JSON.

@@ -62,7 +62,7 @@ app-tls    ← (nothing internal)                (ADR 0003, 0014; external deps:
 app-io     ← app-core                         (ADR 0012: hayro from git, PDF pages)
 app-sync   ← app-core, app-io, app-tls
 app-mcp    ← app-core, app-sync
-app-front  ← app-core                         (ADR 0004; no toolkit, no tokio)
+app-front  ← app-core, app-theme              (ADR 0004 and its PAR-3 amendment; no toolkit, no tokio)
 app-gui    ← app-core, app-sync, app-front, app-theme
 app-tui    ← app-core, app-sync, app-front, app-theme (ADR 0004, UI-16; app-gui and app-tui never depend on each other)
 app-cli    ← app-core, app-io, app-sync, app-mcp, app-front, app-gui, app-tui, app-testkit (ADR 0001: `--backend memory`; ADR 0017: app-front's pairing link and QR code)

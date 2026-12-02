@@ -77,17 +77,9 @@ fn presets(key: SettingKey) -> Vec<(u64, &'static str)> {
             vec![(200, "200"), (500, "500"), (1_000, "1000"), (5_000, "5000")]
         }
         SettingKey::Language => i18n::languages(i18n::current()).to_vec(),
-        SettingKey::ListDensity => vec![
-            (0, i18n::s(Key::CozyX)),
-            (1, i18n::s(Key::CompactX)),
-            (2, i18n::s(Key::Preview)),
-        ],
-        SettingKey::Notifications => vec![(0, i18n::s(Key::Off)), (1, i18n::s(Key::On))],
-        SettingKey::BackgroundSync => vec![
-            (0, i18n::s(Key::OnlyWhileOpen)),
-            (1, i18n::s(Key::Periodic)),
-            (2, i18n::s(Key::Push)),
-        ],
+        SettingKey::ListDensity | SettingKey::Notifications | SettingKey::BackgroundSync => {
+            app_front::palette::setting_choices(key)
+        }
         SettingKey::BackgroundIntervalMins => vec![
             (15, "15 min"),
             (30, "30 min"),

@@ -1198,10 +1198,14 @@ stays green as above. All new text ships in English and French.
   the desktop, in the TUI and on Android.
 - Frame times on a mid-range phone are measured and recorded, not assumed.
 
-- [ ] PAR-3 (M) [front]: closed sets become `AskKind::Options` or a list of the existing values: `set_key_preset`,
+- [x] PAR-3 (M) [front]: closed sets become `AskKind::Options` or a list of the existing values: `set_key_preset`,
   `set_theme`, `remove_identity`, `set_draft_from`, `set_mailbox_identity`, `set_update_policy`, and `set_sync_window`
   as presets (200, 500, 1000, 5000, all). The test fails on an `AskKind::Text` whose command takes an enum or an existing
-  entity
+  entity *(also `set_list_filter`, the command of `set_keybinding`, and `set_setting` for the settings that are not
+  numbers (`palette::setting_choices`, shared with the phone's settings); the current value is marked *current*.
+  `set_theme` lists `app_theme::builtin::all()`: `app-front ← app-theme`, ADR 0004 amendment. Reach unchanged: the
+  palette's steps, drawn by every front end. Tests: `app-front/tests/it/palette.rs`
+  (`text_is_asked_only_for_open_answers` pins the open text steps). ARCHITECTURE §7.1)*
 - [ ] PAR-4 (S) [front][mobile]: on mobile, `save_attachments` and `attach_file` lead to `External::SaveFiles` and
   `External::PickFiles` instead of asking for an absolute path; the mobile parity walk fails on any path prompt
 - [ ] PAR-5 (M) [front][gui][tui][mobile][kt]: edit an account's servers: the wizard's server step reused as an *Edit
