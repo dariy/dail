@@ -193,7 +193,8 @@ const fn row(name: CommandName) -> Row {
         // Touch has no visible control for it (the back arrow shows only over other panes).
         N::ClearSearch => Row(C, C, P),
         // The dail server (ADR 0017). *Pair a device…* in the Devices settings of the GUI and
-        // the TUI (`actions::server_actions`): its dialog's *Pair* runs it (SRV-QR1). Phones
+        // the TUI (`actions::server_actions`): its dialog's *Pair* runs it (SRV-QR1), with the
+        // accounts ticked in the dialog (SRV-17; *Every account* by default). Phones
         // pair as devices (SRV-7) and draw no QR code, so touch keeps the palette.
         N::StartPairing => Row(C, C, P),
         // *Connect to a dail server instead* in the account wizards (SRV-6), *Connect to a dail
@@ -211,8 +212,11 @@ const fn row(name: CommandName) -> Row {
         N::DisconnectServer | N::RevokeDevice => Row(F, F, F),
         // The Devices settings draw `state.devices` without running the query.
         N::ListDevices => Row(P, P, P),
-        // A device's account scope (SRV-15): the palette's device and account steps until
-        // SRV-17 draws the checklist in *Devices*.
-        N::SetDeviceAccounts => Row(P, P, P),
+        // A device's account scope (SRV-17, `scope::device_checklist` and `own_checklist`): a
+        // checkbox per account and *Every account* under each device in the Devices settings
+        // (on the server and on a device that carries every account) and in *Accounts on this
+        // device* of a linked device's Accounts settings; the TUI's Enter on those rows, the
+        // phone's On/Off segments in the same places.
+        N::SetDeviceAccounts => Row(C, C, C),
     }
 }

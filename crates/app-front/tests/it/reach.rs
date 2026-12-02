@@ -111,8 +111,7 @@ fn the_gui_gaps_are_pinned() {
             "get_view",
             "compact_store",
             "list_approvals",
-            "list_devices",
-            "set_device_accounts"
+            "list_devices"
         ]
     );
     assert!(with(FrontEnd::Gui, Reach::Never).is_empty());
@@ -168,8 +167,7 @@ fn the_tui_gaps_are_pinned() {
             "get_view",
             "compact_store",
             "list_approvals",
-            "list_devices",
-            "set_device_accounts"
+            "list_devices"
         ]
     );
     assert!(with(FrontEnd::Tui, Reach::Never).is_empty());
@@ -212,8 +210,7 @@ fn the_touch_gaps_are_pinned() {
             "approve_request",
             "reject_request",
             "list_devices",
-            "start_pairing",
-            "set_device_accounts"
+            "start_pairing"
         ]
     );
     assert!(with(FrontEnd::Touch, Reach::Never).is_empty());

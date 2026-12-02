@@ -28,6 +28,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use app_core::{AppState, Command, CommandReceipt, DeviceRole, ServeInfo};
 
 use crate::qr::QrMatrix;
+use crate::scope::Check;
 
 /// The longest URI [`parse_uri`] reads. The longest valid one (a 253-byte host and a name of 64
 /// four-byte characters, each byte percent-encoded) is about 1130 bytes.
@@ -535,7 +536,8 @@ pub enum Stage {
     Failed(String),
 }
 
-/// The *Pair a device…* dialog (GUI and TUI): role and name, then `start_pairing`, then the
+/// The *Pair a device…* dialog (GUI and TUI): role, name and the accounts the device carries
+/// (SRV-17: *Every account* by default, or a chosen subset), then `start_pairing`, then the
 /// code, its expiry, the fingerprint and the QR code. The front ends draw it and feed it the
 /// reply; the rules are here.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -544,6 +546,8 @@ pub struct PairDialog {
     pub role: DeviceRole,
     /// The name typed.
     pub name: String,
+    /// The accounts the device will carry; change it with [`Self::toggle`].
+    accounts: app_core::AccountScope,
     stage: Stage,
     /// `status.serve_error` when the command was submitted: a new one is this pairing's failure.
     serve_error: Option<String>,
@@ -554,6 +558,7 @@ impl Default for PairDialog {
         Self {
             role: DeviceRole::User,
             name: String::new(),
+            accounts: app_core::AccountScope::All,
             stage: Stage::Form,
             serve_error: None,
         }
@@ -567,6 +572,7 @@ impl PairDialog {
         Self {
             role,
             name: name.to_owned(),
+            accounts: app_core::AccountScope::All,
             stage: Stage::Waiting,
             serve_error: state.status.serve_error.clone(),
         }
@@ -575,6 +581,27 @@ impl PairDialog {
     /// Where the dialog is.
     pub const fn stage(&self) -> &Stage {
         &self.stage
+    }
+
+    /// The accounts the device will carry.
+    pub const fn accounts(&self) -> &app_core::AccountScope {
+        &self.accounts
+    }
+
+    /// The form's account checklist: *Every account* (ticked by default), then each account;
+    /// empty on a profile without accounts (there is nothing to choose).
+    pub fn account_checks(&self, state: &AppState, lang: crate::i18n::Lang) -> Vec<Check> {
+        if state.accounts.is_empty() {
+            return Vec::new();
+        }
+        crate::scope::checks(state, &self.accounts, lang)
+    }
+
+    /// Ticks or unticks a row of the account checklist (on the form only).
+    pub fn toggle(&mut self, state: &AppState, target: crate::scope::Target) {
+        if self.stage == Stage::Form {
+            self.accounts = crate::scope::toggled(state, &self.accounts, target);
+        }
     }
 
     /// Whether *Pair* may be pressed: on the form, with a name of 1–64 characters.
@@ -593,7 +620,15 @@ impl PairDialog {
         Some(Command::StartPairing {
             role: self.role,
             name: self.name.trim().to_owned(),
-            accounts: app_core::AccountScope::All,
+            accounts: match &self.accounts {
+                app_core::AccountScope::All => app_core::AccountScope::All,
+                app_core::AccountScope::Only(ids) => app_core::AccountScope::Only(
+                    ids.iter()
+                        .copied()
+                        .filter(|id| state.accounts.contains_key(id))
+                        .collect(),
+                ),
+            },
         })
     }
 
@@ -622,7 +657,8 @@ impl PairDialog {
         }
     }
 
-    /// Back to the form, for another device (the name is cleared, the role kept).
+    /// Back to the form, for another device (the name is cleared, the role and the accounts
+    /// kept).
     pub fn again(&mut self) {
         self.name.clear();
         self.stage = Stage::Form;

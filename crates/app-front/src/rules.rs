@@ -37,6 +37,10 @@ pub struct Panel {
     pub mailbox: Option<MailboxId>,
     /// Whether *Store on the server* can run: an account exists and no push is under way.
     pub can_push: bool,
+    /// Why the rules cannot be added, edited, turned on or off or deleted here (a device that
+    /// does not carry every account, SRV-17: the server refuses rule edits from it); `None`
+    /// where they can. The front ends then leave those controls out and show this instead.
+    pub locked: Option<String>,
 }
 
 /// The Rules screen of `state`.
@@ -46,6 +50,7 @@ pub fn panel(state: &AppState) -> Panel {
         dirty: state.synced.dirty,
         mailbox: state.view.mailbox.filter(|_| !state.view.unified),
         can_push: !state.accounts.is_empty() && !state.synced.pushing,
+        locked: crate::scope::rules_locked(state, crate::i18n::current()),
     }
 }
 

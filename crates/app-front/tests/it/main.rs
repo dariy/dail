@@ -18,6 +18,7 @@ mod qr;
 mod reach;
 mod result;
 mod rules;
+mod scope;
 mod server;
 mod status;
 mod synced;

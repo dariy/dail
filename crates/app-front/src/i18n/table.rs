@@ -7134,13 +7134,13 @@ strings! {
         "Código copiado.",
         "Nota exscripta.";
     PairFormFooter:
-        "Tab: kind of device · Enter: pair · Esc: close",
-        "Tab : type d’appareil · Entrée : associer · Échap : fermer",
-        "Tab: tipo de dispositivo · Intro: vincular · Esc: cerrar",
-        "Tab: tip de dispozitiv · Enter: asociați · Esc: închideți",
-        "Tab: tipo de dispositivo · Enter: parear · Esc: fechar",
-        "Tab: tipo de dispositivo · Enter: emparelhar · Esc: fechar",
-        "Tab: genus instrumenti · Enter: copula · Esc: claude";
+        "Tab: next field · ↑↓ Space: choose · Enter: pair · Esc: close",
+        "Tab : champ suivant · ↑↓ Espace : choisir · Entrée : associer · Échap : fermer",
+        "Tab: campo siguiente · ↑↓ Espacio: elegir · Intro: vincular · Esc: cerrar",
+        "Tab: câmpul următor · ↑↓ Spațiu: alegeți · Enter: asociați · Esc: închideți",
+        "Tab: próximo campo · ↑↓ Espaço: escolher · Enter: parear · Esc: fechar",
+        "Tab: campo seguinte · ↑↓ Espaço: escolher · Enter: emparelhar · Esc: fechar",
+        "Tab: campus sequens · ↑↓ Spatium: elige · Enter: copula · Esc: claude";
     PairOpenedFooter:
         "n: pair another device · Esc: close",
         "n : associer un autre appareil · Échap : fermer",
@@ -7669,4 +7669,100 @@ strings! {
         "Ligado a {server}. Os e-mails dele aparecem aqui quando este dispositivo se conectar.",
         "Ligado a {server}. O correio dele aparece aqui quando este dispositivo se ligar.",
         "Cum {server} coniunctum. Epistulae eius hic apparent cum hoc instrumentum conexum erit.";
+    AccountsOnThisDevice:
+        "Accounts on this device",
+        "Comptes sur cet appareil",
+        "Cuentas en este dispositivo",
+        "Conturi pe acest dispozitiv",
+        "Contas neste dispositivo",
+        "Contas neste dispositivo",
+        "Rationes in hoc instrumento";
+    ThisDeviceSuffix:
+        "this device",
+        "cet appareil",
+        "este dispositivo",
+        "acest dispozitiv",
+        "este dispositivo",
+        "este dispositivo",
+        "hoc instrumentum";
+    ScopeCount:
+        "{n} of {total} accounts",
+        "{n} comptes sur {total}",
+        "{n} de {total} cuentas",
+        "{n} din {total} conturi",
+        "{n} de {total} contas",
+        "{n} de {total} contas",
+        "{n} ex {total} rationibus";
+    ScopeChosen:
+        "Chosen accounts",
+        "Comptes choisis",
+        "Cuentas elegidas",
+        "Conturi alese",
+        "Contas escolhidas",
+        "Contas escolhidas",
+        "Rationes electae";
+    ScopeOffline:
+        "Offline: the accounts of a device can be changed once this device is connected to its server.",
+        "Hors ligne : les comptes d’un appareil peuvent être changés une fois cet appareil connecté à son serveur.",
+        "Sin conexión: las cuentas de un dispositivo se pueden cambiar cuando este dispositivo esté conectado a su servidor.",
+        "Offline: conturile unui dispozitiv pot fi schimbate după ce acest dispozitiv se conectează la serverul său.",
+        "Offline: as contas de um dispositivo podem ser alteradas quando este dispositivo estiver conectado ao servidor.",
+        "Offline: as contas de um dispositivo podem ser alteradas quando este dispositivo estiver ligado ao servidor.",
+        "Sine conexione: rationes instrumenti mutari possunt cum hoc instrumentum servitori suo conexum erit.";
+    ScopeReadOnly:
+        "Change this on the dail server or on a device that carries every account: this device does not see them all.",
+        "Modifiez-les sur le serveur dail ou sur un appareil qui contient tous les comptes : cet appareil ne les voit pas tous.",
+        "Cámbialas en el servidor dail o en un dispositivo que lleve todas las cuentas: este dispositivo no las ve todas.",
+        "Schimbați-le pe serverul dail sau pe un dispozitiv care are toate conturile: acest dispozitiv nu le vede pe toate.",
+        "Altere isso no servidor dail ou num dispositivo que tenha todas as contas: este dispositivo não vê todas.",
+        "Altere isto no servidor dail ou num dispositivo que tenha todas as contas: este dispositivo não as vê todas.",
+        "Hoc in servitore dail muta, aut in instrumento quod omnes rationes habet: hoc instrumentum non omnes videt.";
+    ScopeOwnHint:
+        "The mail of an unticked account leaves this device; it stays on the server.",
+        "Le courrier d’un compte décoché quitte cet appareil ; il reste sur le serveur.",
+        "El correo de una cuenta desmarcada sale de este dispositivo; se queda en el servidor.",
+        "E-mailurile unui cont debifat pleacă de pe acest dispozitiv; rămân pe server.",
+        "Os e-mails de uma conta desmarcada saem deste dispositivo; ficam no servidor.",
+        "O correio de uma conta desmarcada sai deste dispositivo; fica no servidor.",
+        "Epistulae rationis non notatae ab hoc instrumento abeunt; in servitore manent.";
+    ScopeOwnScopedHint:
+        "The server's other accounts do not show here. Every account brings them all to this device.",
+        "Les autres comptes du serveur n’apparaissent pas ici. Tous les comptes les amène tous sur cet appareil.",
+        "Las demás cuentas del servidor no aparecen aquí. Todas las cuentas las trae todas a este dispositivo.",
+        "Celelalte conturi ale serverului nu apar aici. Toate conturile le aduce pe toate pe acest dispozitiv.",
+        "As outras contas do servidor não aparecem aqui. Todas as contas traz todas para este dispositivo.",
+        "As outras contas do servidor não aparecem aqui. Todas as contas traz todas para este dispositivo.",
+        "Ceterae servitoris rationes hic non apparent. Omnes rationes eas omnes in hoc instrumentum affert.";
+    AccountsOnServer:
+        "These accounts live on {server}; changes apply there.",
+        "Ces comptes sont sur {server} ; les modifications s’y appliquent.",
+        "Estas cuentas están en {server}; los cambios se aplican allí.",
+        "Aceste conturi sunt pe {server}; modificările se aplică acolo.",
+        "Estas contas ficam em {server}; as alterações valem lá.",
+        "Estas contas estão em {server}; as alterações aplicam-se lá.",
+        "Hae rationes in {server} sunt; mutationes ibi valent.";
+    RulesNeedEveryAccount:
+        "Rules act on every account: change them on the dail server or on a device that carries every account.",
+        "Les règles agissent sur tous les comptes : modifiez-les sur le serveur dail ou sur un appareil qui contient tous les comptes.",
+        "Las reglas actúan sobre todas las cuentas: cámbialas en el servidor dail o en un dispositivo que lleve todas las cuentas.",
+        "Regulile acționează asupra tuturor conturilor: schimbați-le pe serverul dail sau pe un dispozitiv care are toate conturile.",
+        "As regras agem sobre todas as contas: altere-as no servidor dail ou num dispositivo que tenha todas as contas.",
+        "As regras agem sobre todas as contas: altere-as no servidor dail ou num dispositivo que tenha todas as contas.",
+        "Regulae in omnes rationes agunt: eas in servitore dail muta, aut in instrumento quod omnes rationes habet.";
+    PairWhichAccounts:
+        "Which accounts does it carry?",
+        "Quels comptes contient-il ?",
+        "¿Qué cuentas lleva?",
+        "Ce conturi are?",
+        "Quais contas ele tem?",
+        "Que contas tem?",
+        "Quas rationes habet?";
+    DeviceAccounts:
+        "Accounts: {accounts}",
+        "Comptes : {accounts}",
+        "Cuentas: {accounts}",
+        "Conturi: {accounts}",
+        "Contas: {accounts}",
+        "Contas: {accounts}",
+        "Rationes: {accounts}";
 }

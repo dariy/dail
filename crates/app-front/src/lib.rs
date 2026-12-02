@@ -32,6 +32,7 @@ pub mod reach;
 pub mod result;
 pub mod rules;
 pub mod sample;
+pub mod scope;
 pub mod server;
 pub mod status;
 pub mod synced;
