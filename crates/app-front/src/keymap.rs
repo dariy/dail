@@ -422,7 +422,8 @@ pub fn resolve(binding: &Binding, state: &AppState) -> Option<Action> {
             palette::Flow::Ask(ask) => Some(Action::Ask(ask)),
             palette::Flow::Wizard => Some(Action::Wizard),
             palette::Flow::Password(account) => Some(Action::Password(account)),
-            palette::Flow::Hidden => None,
+            // Only the account's action opens the servers form.
+            palette::Flow::Servers(_) | palette::Flow::Hidden => None,
         },
     }
 }

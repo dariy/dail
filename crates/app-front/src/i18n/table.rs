@@ -7765,4 +7765,20 @@ strings! {
         "Todas as conversas",
         "Todas as conversas",
         "Omnia colloquia";
+    EditServers:
+        "Edit servers",
+        "Modifier les serveurs",
+        "Editar servidores",
+        "Editați serverele",
+        "Editar servidores",
+        "Editar servidores",
+        "Servitores muta";
+    EditServersDots:
+        "Edit servers…",
+        "Modifier les serveurs…",
+        "Editar servidores…",
+        "Editați serverele…",
+        "Editar servidores…",
+        "Editar servidores…",
+        "Servitores muta…";
 }

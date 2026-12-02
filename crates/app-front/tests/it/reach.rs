@@ -286,6 +286,7 @@ fn run_name(run: &Run) -> CommandName {
         Run::Empty(..) => CommandName::EmptyTrash,
         Run::SyncWindow(_) => CommandName::SetSyncWindow,
         Run::Password(_) => CommandName::SetPassword,
+        Run::Servers(_) => CommandName::UpdateAccount,
         Run::Addresses(_) => CommandName::SetIdentity,
         Run::RemoveAccount(_) => CommandName::RemoveAccount,
         Run::TrustCertificate(_) => CommandName::TrustCertificate,

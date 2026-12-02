@@ -20,6 +20,7 @@ mod result;
 mod rules;
 mod scope;
 mod server;
+mod servers;
 mod status;
 mod synced;
 mod tree;

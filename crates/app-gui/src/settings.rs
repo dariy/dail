@@ -200,7 +200,7 @@ impl SettingsState {
                                 Flow::Password(id) => actions.password = Some(id),
                                 Flow::Ask(step) => actions.ask = Some(step),
                                 Flow::Wizard => actions.wizard = true,
-                                Flow::Hidden => {}
+                                Flow::Servers(_) | Flow::Hidden => {}
                             }
                         }
                     }
@@ -284,7 +284,7 @@ fn run_entry(
             Flow::Ask(step) => actions.ask = Some(step),
             Flow::Password(id) => actions.password = Some(id),
             Flow::Wizard => actions.wizard = true,
-            Flow::Hidden => {}
+            Flow::Servers(_) | Flow::Hidden => {}
         },
     }
 }

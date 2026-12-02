@@ -34,6 +34,7 @@ pub mod rules;
 pub mod sample;
 pub mod scope;
 pub mod server;
+pub mod servers;
 pub mod status;
 pub mod synced;
 pub mod text;

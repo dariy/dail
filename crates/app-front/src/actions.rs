@@ -42,10 +42,12 @@ pub enum Run {
     MarkAllRead(MailboxId),
     /// Empty the Trash or the Junk folder of this account (confirms).
     Empty(AccountId, MailboxRole),
-    /// *Offline window…* of this mailbox: asks for the number of messages.
+    /// *Offline window…* of this mailbox: offers the windows to keep offline.
     SyncWindow(MailboxId),
     /// The password form of this account.
     Password(AccountId),
+    /// The *Edit servers* form of this account (PAR-5).
+    Servers(AccountId),
     /// Add a sending address to this account: asks for it and its signature.
     Addresses(AccountId),
     /// Remove this account (confirms).
@@ -78,6 +80,7 @@ impl Run {
             Self::Empty(account, role) => palette::empty_folder(state, *account, *role),
             Self::SyncWindow(id) => palette::sync_window(state, *id),
             Self::Password(id) => Flow::Password(*id),
+            Self::Servers(id) => Flow::Servers(*id),
             Self::Addresses(id) => palette::set_identity(*id),
             Self::RemoveAccount(id) => palette::remove_account(state, *id),
             Self::TrustCertificate(id) => palette::trust_certificate(state, Some(*id)),

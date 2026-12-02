@@ -152,6 +152,9 @@ pub enum Flow {
     /// Open the password form for this account (`set_password`; a password is never typed
     /// into the palette).
     Password(app_core::AccountId),
+    /// Open the *Edit servers* form of this account (`crate::servers`, PAR-5): the account's
+    /// *Edit servers…* action leads here, the palette's `update_account` does not.
+    Servers(app_core::AccountId),
     /// Not offered in the palette.
     Hidden,
 }
@@ -3026,8 +3029,9 @@ impl Palette {
                 password: Some(account),
                 ..Chosen::default()
             },
-            // A cancelled or empty answer ends the flow.
-            Flow::Hidden => Chosen {
+            // A cancelled or empty answer ends the flow. No palette flow leads to the servers
+            // form (only the account's action does).
+            Flow::Servers(_) | Flow::Hidden => Chosen {
                 commands: vec![close],
                 ..Chosen::default()
             },

@@ -612,7 +612,7 @@ impl SettingsView {
                         Flow::Ask(step) => outcome.ask = Some(step),
                         Flow::Run(cmd) => outcome.requests.push(Request::user(cmd)),
                         Flow::Wizard => outcome.wizard = true,
-                        Flow::Password(_) | Flow::Hidden => {}
+                        Flow::Password(_) | Flow::Servers(_) | Flow::Hidden => {}
                     },
                     None => {}
                 }
@@ -630,7 +630,7 @@ impl SettingsView {
                     (_, Flow::Ask(step)) => outcome.ask = Some(step),
                     (_, Flow::Run(cmd)) => outcome.requests.push(Request::user(cmd)),
                     (_, Flow::Wizard) => outcome.wizard = true,
-                    (_, Flow::Password(_) | Flow::Hidden) => {}
+                    (_, Flow::Password(_) | Flow::Servers(_) | Flow::Hidden) => {}
                 }
             }
             KeyCode::Esc | KeyCode::Char('q') | KeyCode::Backspace => {

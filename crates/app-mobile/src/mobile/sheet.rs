@@ -114,7 +114,7 @@ impl Mobile {
                 self.open_reenter(state, account);
                 Vec::new()
             }
-            Flow::Hidden => Vec::new(),
+            Flow::Servers(_) | Flow::Hidden => Vec::new(),
         }
     }
 
