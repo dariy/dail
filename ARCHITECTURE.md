@@ -1261,6 +1261,20 @@ with `actions::rejection_actions` (*Retry all*: `retry_offline` re-queues every 
 settings (`server::devices`, `server::shows_devices`: devices paired, or this front end can pair) list each device
 with its role, pairing date and last connection, `actions::device_actions` (*Revoke…*, confirms) and *Pair a
 device…* (`actions::server_actions`).
+Account scopes in the front ends (SRV-17, `app_front::scope`, ADR 0017 Amendment 1): each device row says what it
+carries (`DeviceRow.accounts`: *Accounts: Every account*, *2 of 5 accounts*, or *Chosen accounts* where this front
+end does not see every account) and this device's own row adds *this device*. `scope::device_checklist` gives
+another device's checklist: *Every account* (*Also the ones added later*) then a box per account, each box with the
+`set_device_accounts` a tap runs (`scope::toggled`: *Every account* ticks to `all` and unticks to the accounts there
+are now; unticking one account under `all` keeps the others). `scope::access` decides: on the server always; on a
+linked device only while online (else `Offline`, boxes disabled with the reason), and for another device only if
+this one carries every account (`scope::sees_every_account`; else `ReadOnly`, no boxes, the reason: a scoped
+device sees other scopes cut, so a change would drop the accounts it does not see). `scope::own_checklist` is
+*Accounts on this device* (`link.device`, a device of the user), which narrows or widens its own scope.
+`scope::accounts_note` heads a linked device's Accounts settings (*These accounts live on <server>; changes apply
+there.*), and `rules::Panel.locked` (`scope::rules_locked`) makes a scoped device show the rules without their
+edit controls. `PairDialog` holds the scope a new device gets (`account_checks`, `toggle`; *Every account* by
+default) and sends it in `start_pairing`.
 
 **On phones** (SRV-7; `app-host`, `app-mobile`, §7.5, §7.6). The setup's first step on a profile without accounts
 offers *Connect to a dail server* beside the providers; *Next* opens `ConnectFlow` drawn into the setup sheet
@@ -1691,13 +1705,19 @@ and that every `Palette` entry is offered by the palette.
   arrived yet.
 - **dail server and Devices** (Accounts settings, SRV-6): on a device, a *dail server* card with the link's details
   and `actions::link_actions`; on a server or a device (`server::shows_devices`), *Devices*: a row per device (name;
-  role · paired · last seen) with *Revoke…* (`actions::device_actions`, the palette confirms), *No device is paired
-  yet.* when empty, and *Pair a device…*.
+  role · paired · last seen, then *Accounts: …*) with *Revoke…* (`actions::device_actions`, the palette confirms),
+  under it the device's account checkboxes (`scope::device_checklist`, wrapped; a click submits its
+  `set_device_accounts`; disabled offline, only the reason where read-only), *No device is paired yet.* when empty,
+  and *Pair a device…*. On a linked device the Accounts tab starts with `scope::accounts_note` and has an *Accounts
+  on this device* card after the account cards (`scope::own_checklist`, SRV-17). A scoped device's Rules tab shows
+  the reason (`rules::Panel.locked`) and the rules without their switch, *Edit…* and *Delete*; *Add a rule…* is
+  disabled.
 - ***Pair a device…*** (`app_gui::pairing`, ADR 0017, SRV-QR1): a modal over `app_front::pairing::PairDialog`. Opened
   by the Devices settings' *Pair a device…* (`app_front::actions::server_actions`, shown while
   `pairing::can_pair`), or by a `start_pairing` from the palette (its role and name questions; the shell re-tags the
   command `Background::Pairing` and opens the dialog waiting for it). Form: role (radio), name, *Pair* →
-  `start_pairing`. Then the code (monospace, *Copy code* → clipboard, toast), role and name, the time left (repaints
+  `start_pairing`. SRV-17: under the name, *Which accounts does it carry?* with a checkbox for *Every account* (ticked by
+  default) and each account (`PairDialog::account_checks`, `toggle`). Then the code (monospace, *Copy code* → clipboard, toast), role and name, the time left (repaints
   each second; *expired* after), the address, the fingerprint in groups of four, and the QR code of the `dail://pair`
   link: whole-pixel square modules, at least 4 px and about 264 pt with the 4-module quiet zone, black on white even in
   dark themes. No known address: a hint to start `dail serve --advertise`. A refusal, or a new `status.serve_error`,
@@ -1939,8 +1959,13 @@ registry, keymap and palette flows as the GUI (`app-front`, ADR 0004); it never 
   (`server::details`; the fingerprint on two rows), each refused command (title; error · time) with its *Retry all*
   and *Dismiss* rows (`actions::rejection_actions`), then *Retry refused changes* and *Disconnect…*
   (`actions::link_actions`); then *Devices* (`server::shows_devices`): a row per device (name; role · paired · last
-  seen) with *Revoke…*, and *Pair a device…*. Enter on an action row runs its entry (a confirmation opens the
+  seen · *Accounts: …*) with its account rows (`[x] Every account`, `[ ] address`; Enter submits the row's
+  `set_device_accounts`; offline the rows stay without an action and a row says why; read-only only the reason) and
+  *Revoke…*, and *Pair a device…*. Enter on an action row runs its entry (a confirmation opens the
   palette). On a profile without accounts the section has *Connect to a dail server*, which opens the setup there.
+  On a linked device (SRV-17) the section's first row is `scope::accounts_note`, and *Accounts on this device* (its
+  summary, then its rows) follows *Add an account*. A scoped device's Rules section starts with the reason the rules
+  cannot be edited, drops *Add a rule…*, and ignores Enter, Space, `d` and `a` on them.
 - **Send** (Ctrl+S, or *Send* in the palette) writes typed text back first, then `send_draft`: the status line counts
   *Sending in N s · z cancels* down while the draft is read-only (`z` undoes the send, `cancel_send`). *Attach file*
   in the palette takes a typed path (`~/` is the home directory; there is no file dialog: over SSH it would open on the
@@ -2014,7 +2039,9 @@ registry, keymap and palette flows as the GUI (`app-front`, ADR 0004); it never 
   the Wave 1.5 known limitations in `ROADMAP.md`): the keyring error shows in the status line.
 - ***Pair a device…*** (`app_tui::pairing`, SRV-QR1): the GUI's dialog (§7.1) over the same `PairDialog`, from the
   Accounts section's *Pair a device…* row under *Devices* (Enter) or a `start_pairing` from the palette (`Purpose::Pairing`). Form:
-  Tab/↑/↓ toggles the role, typed text and a paste go into the name, Enter submits. Then the code, the time left
+  Tab/Shift+Tab move the focus between the name (where it starts), the kind (↑/↓/←/→/Space switch it) and the
+  accounts (SRV-17: ↑/↓ move, Space ticks; *Every account* by default); typed text and a paste always go into the
+  name; Enter submits. Then the code, the time left
   (ticks each second), the address, the fingerprint, the scan hint and the QR code in half-blocks
   (`app_front::qr::half_blocks`), black on white (explicit colours, which `colors::paint` keeps) so that it scans
   whatever the terminal's theme; with `NO_COLOR` plain glyphs drawing the light modules (`Ink::Light`, scannable
@@ -2127,7 +2154,13 @@ with `Origin::Gui` and hands its frames to Compose as JSON.
   `scan_cancelled`, `scan_failed`, §5.6 *On phones*); the scanner's own texts (title, hint, *Cancel*) come in
   `Frame.labels`. A linked phone's
   top bar subtitle starts with the link (`server::summary`) and its Accounts settings add *dail server* and
-  *Devices* groups.
+  *Devices* groups. SRV-17: the *Accounts* group's hint is `scope::accounts_note`; *Accounts on this device*
+  (`scope::own_checklist`) and, after *Devices*, an *Accounts on <device>* group per device this phone may change
+  (`scope::device_checklist`) are rows with *On* / *Off* choices (the unchosen one submits the row's
+  `set_device_accounts`, the chosen one nothing), without choices and with the reason in the group's hint while
+  offline; read-only devices get no group and *Devices* gets the reason as its hint. A scoped phone's Rules group
+  has the reason as its hint and no choices or edit buttons. Existing frame types only: the Kotlin and Swift views
+  draw them unchanged.
 - **Theme** (`app_mobile::theme`, ADR 0008). `theme` comes in the first frame and again whenever it changes: the
   theme the settings choose for the system's dark mode (`configure`'s `dark`), as the GUI chooses it (`theme` 0
   follows the system, 1 light, 2 dark, the legacy 3 and 4 the high-contrast pair; an unknown name falls back). It

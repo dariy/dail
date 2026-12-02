@@ -1404,9 +1404,18 @@ server's 5, the desktop all of them. Design in ADR 0017, *Amendment 1*. All new 
   device run on its projection; one `watch` feed per scope; `PersistDelta::BlobsDropped`; a queued command for an
   account that left is refused on replay. Tests: `app-core/tests/it/scoped.rs`, `serve.rs`,
   `app-testkit/tests/it/remote_scope.rs`. ARCHITECTURE §4.7, §5.4, §5.6, §10)*
-- [ ] SRV-17 (M) [front][gui][tui][mobile][kt][ios]: the account checklist per device in *Devices*, *Accounts on this
+- [x] SRV-17 (M) [front][gui][tui][mobile][kt][ios]: the account checklist per device in *Devices*, *Accounts on this
   device* on a linked device, the choice in *Pair a device…*, account controls on a linked device labelled as acting
-  on the server
+  on the server *(`app_front::scope`: the checklist rows, the scope a tap gives, who may change it and why not.
+  GUI: checkboxes under each device in the Accounts settings' *Devices*, an *Accounts on this device* card under the
+  accounts, *Which accounts does it carry?* in the *Pair a device…* dialog, the note above the account cards; TUI:
+  `[x]` rows under each device and under *Accounts on this device* (Enter ticks), the same choice in the pairing
+  form (Tab to it, Space ticks), the note as the Accounts section's first row; touch: an *Accounts on this device*
+  group and an *Accounts on <device>* group per device with *On* / *Off*, the note as the Accounts group's hint,
+  drawn by the existing settings frames (no Kotlin or Swift change); phones pair no devices, so their `start_pairing`
+  stays the palette's, with every account. Other devices' boxes only on the server and on a device that carries every
+  account (read-only with the reason elsewhere); disabled offline. A scoped device shows the rules without their edit
+  controls. ARCHITECTURE §5.6, §7.1, §7.4, §7.5; ADR 0017 Amendment 1)*
 - [ ] SRV-18 [user]: live check with the `ai@darii.net` server: a phone scoped to a subset, an account added and its
   password changed from the phone, a scope change while the phone is offline
 

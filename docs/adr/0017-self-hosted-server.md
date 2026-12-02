@@ -189,3 +189,16 @@ undo the rule that only the server talks to mail servers, and with it mirror mod
   no carried message names. On the device, an account leaving the mirror drops its cached bodies
   (`PersistDelta::BlobsDropped`), and a queued command for it is refused on replay with `ERR015` (a problem, like any
   refusal).
+- SRV-17 settled the front ends (`app_front::scope`). A device's checklist is *Every account* (ticked is `all`, which
+  also takes accounts added later; unticked is exactly the accounts there are now), then a box per account (unticking
+  one under `all` keeps the others). Another device's checklist can be changed only on the server itself or on a device
+  that carries every account: a scoped device sees the other scopes cut to its own accounts, so a change from there
+  would silently drop the accounts it does not see. There the checklist is read-only: the device's row says
+  *Accounts: Every account* or *Chosen accounts*, with the reason. A device the server has not named yet counts as
+  not carrying every account. *Accounts on this device* (a device of the user only) edits its own entry, which is
+  never cut; on a scoped device it lists the accounts it carries, and *Every account* is how it widens. While the
+  link is not online the boxes are drawn disabled with the reason (`set_device_accounts` is refused offline). The
+  *Pair a device…* dialog of the GUI and the TUI has the same checklist, *Every account* by default; the palette's
+  `start_pairing` and phones (which pair no devices) keep `all`. A scoped device shows the rules without their edit
+  controls and says why. On a linked device the Accounts settings start with *These accounts live on <server>;
+  changes apply there.*
