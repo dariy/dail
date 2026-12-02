@@ -804,7 +804,7 @@ impl Mobile {
                 self.save(blob, files);
                 Vec::new()
             }
-            Act::Setup(act) => self.setup_act(act),
+            Act::Setup(act) => self.setup_act(act, state),
             Act::Connect(act, at) => self.connect_act(act, at, state),
             Act::Reenter(account) => {
                 self.open_reenter(state, account);

@@ -9,6 +9,10 @@
 //! setup created it a moment ago). [`Setup::reenter`] opens the password step for an existing
 //! account (a problem's *re-enter password* fix); another try keeps the account.
 //!
+//! [`Setup::servers`] is *Edit servers* (PAR-5): `app_front::servers::Form`'s two servers in the
+//! same sheet, *Save and test* (`update_account` with the servers that changed, `test_account`),
+//! then the answer, *Edit again* after a failure. Kotlin and Swift draw it as any setup sheet.
+//!
 //! On a profile without accounts the first step also offers *Connect to a dail server* (ADR 0017,
 //! SRV-7): *Next* then opens that flow (`super::connect`) over the setup.
 
@@ -53,6 +57,8 @@ pub(super) enum Step {
     Password,
     /// `add_account` (or `set_password`) sent; waiting for the account's status.
     Test,
+    /// *Edit servers* of an account that exists (PAR-5), its test included.
+    Servers,
 }
 
 /// What a setup button does.
@@ -78,6 +84,8 @@ pub(super) enum SetupAct {
     Sync,
     /// Open Google's App Password page in the browser (STORE-12).
     AppPasswords,
+    /// *Edit again* after a failed test of *Edit servers*.
+    EditAgain,
 }
 
 /// The setup's state.
@@ -102,6 +110,8 @@ pub(super) struct Setup {
     looking: Option<String>,
     /// Why the last `discover_servers` was refused.
     lookup_error: Option<String>,
+    /// *Edit servers*: the form.
+    servers: Option<app_front::servers::Form>,
 }
 
 impl std::fmt::Debug for Setup {
@@ -132,7 +142,20 @@ impl Setup {
             error: None,
             looking: None,
             lookup_error: None,
+            servers: None,
         }
+    }
+
+    /// *Edit servers* of `account`; `None` if there is no such account.
+    pub(super) fn servers(state: &AppState, account: AccountId) -> Option<Self> {
+        let form = app_front::servers::Form::of(state, account)?;
+        Some(Self {
+            step: Step::Servers,
+            email: form.email.clone(),
+            account: Some(account),
+            servers: Some(form),
+            ..Self::new()
+        })
     }
 
     /// The password step for `account`; `None` if there is no such account.
@@ -153,8 +176,14 @@ impl Setup {
         match field {
             Field::Email => self.email = text,
             Field::Name => self.name = text,
-            Field::Imap => self.imap = text,
-            Field::Smtp => self.smtp = text,
+            Field::Imap => match self.servers.as_mut() {
+                Some(form) => form.imap = text,
+                None => self.imap = text,
+            },
+            Field::Smtp => match self.servers.as_mut() {
+                Some(form) => form.smtp = text,
+                None => self.smtp = text,
+            },
             Field::Password => self.password = text,
             Field::To
             | Field::Cc
@@ -302,7 +331,7 @@ impl Setup {
     }
 
     /// Carries out a button; `false` closes the setup.
-    fn act(&mut self, act: SetupAct, out: &mut Vec<Request>) -> bool {
+    fn act(&mut self, act: SetupAct, state: &AppState, out: &mut Vec<Request>) -> bool {
         match act {
             SetupAct::Open => {}
             SetupAct::Preset(preset) => {
@@ -313,7 +342,7 @@ impl Setup {
             SetupAct::Next => match self.step {
                 Step::Preset => self.step = Step::Address,
                 Step::Address if self.address_problem().is_none() => self.step = Step::Password,
-                Step::Address | Step::Password | Step::Test => {}
+                Step::Address | Step::Password | Step::Test | Step::Servers => {}
             },
             SetupAct::Back => return self.back(),
             SetupAct::Find => {
@@ -327,6 +356,16 @@ impl Setup {
                     });
                     self.looking = Some(email);
                     self.lookup_error = None;
+                }
+            }
+            SetupAct::Submit if self.step == Step::Servers => {
+                if let Some(Ok(commands)) = self.servers.as_mut().map(|f| f.submit(state)) {
+                    out.extend(commands.into_iter().map(Request::user));
+                }
+            }
+            SetupAct::EditAgain => {
+                if let Some(form) = self.servers.as_mut() {
+                    form.edit();
                 }
             }
             SetupAct::Submit => {
@@ -367,7 +406,7 @@ impl Setup {
         match self.step {
             Step::Address => self.step = Step::Preset,
             Step::Password if !self.existing => self.step = Step::Address,
-            Step::Preset | Step::Password | Step::Test => return false,
+            Step::Preset | Step::Password | Step::Test | Step::Servers => return false,
         }
         true
     }
@@ -379,6 +418,13 @@ impl Mobile {
         self.setup = Some(Setup::new());
     }
 
+    /// Opens *Edit servers* of `account` (its *Edit servers…* action, PAR-5).
+    pub(super) fn open_servers(&mut self, state: &AppState, account: AccountId) {
+        if let Some(setup) = Setup::servers(state, account) {
+            self.setup = Some(setup);
+        }
+    }
+
     /// Opens the password form of `account`.
     pub(super) fn open_reenter(&mut self, state: &AppState, account: AccountId) {
         if let Some(setup) = Setup::reenter(state, account) {
@@ -387,7 +433,7 @@ impl Mobile {
     }
 
     /// A setup button.
-    pub(super) fn setup_act(&mut self, act: SetupAct) -> Vec<Request> {
+    pub(super) fn setup_act(&mut self, act: SetupAct, state: &AppState) -> Vec<Request> {
         let mut out = Vec::new();
         if act == SetupAct::Open {
             self.open_setup();
@@ -410,7 +456,7 @@ impl Mobile {
             return out;
         }
         if let Some(setup) = self.setup.as_mut()
-            && !setup.act(act, &mut out)
+            && !setup.act(act, state, &mut out)
         {
             self.setup = None;
         }
@@ -435,13 +481,15 @@ impl Mobile {
     }
 
     fn draw_setup(&mut self, setup: &mut Setup, state: &AppState) -> SetupSheet {
-        let title = if setup.existing {
+        let title = if setup.step == Step::Servers {
+            app_front::servers::Form::title()
+        } else if setup.existing {
             i18n::s(Key::ChangePassword)
         } else {
             i18n::s(Key::AddAnAccount)
         };
         let step = match (setup.existing, setup.step) {
-            (true, _) => clean(&setup.email),
+            (true, _) | (_, Step::Servers) => clean(&setup.email),
             (false, Step::Preset) => i18n::s(Key::Provider1).to_owned(),
             (false, Step::Address) => i18n::s(Key::Address2).to_owned(),
             (false, Step::Password) => i18n::s(Key::Password3).to_owned(),
@@ -467,6 +515,10 @@ impl Mobile {
             Step::Preset => i18n::s(Key::Cancel),
             Step::Password if setup.existing => i18n::s(Key::Cancel),
             Step::Test => i18n::s(Key::Close),
+            Step::Servers if setup.servers.as_ref().is_some_and(|f| f.submitted()) => {
+                i18n::s(Key::Close)
+            }
+            Step::Servers => i18n::s(Key::Cancel),
             Step::Address | Step::Password => i18n::s(Key::Back),
         };
         match setup.step {
@@ -571,6 +623,51 @@ impl Mobile {
                         i18n::s(Key::AddAndTest)
                     };
                     actions.push(self.setup_button(label, SetupAct::Submit));
+                }
+            }
+            Step::Servers => {
+                use app_front::servers::Test;
+                match setup.servers.as_ref() {
+                    Some(form) if form.submitted() => match form.test(state) {
+                        Test::Waiting => {
+                            busy = true;
+                            note = Some(clean(&i18n::f(Key::SigningIn, &[("email", &form.email)])));
+                        }
+                        Test::Verified => note = Some(i18n::s(Key::ConnectedLogin).to_owned()),
+                        Test::Failed(failure) => {
+                            error = Some(clean(&i18n::f(
+                                Key::LoginFailedColon,
+                                &[("error", &failure)],
+                            )));
+                            actions.push(
+                                self.setup_button(i18n::s(Key::EditAgain), SetupAct::EditAgain),
+                            );
+                        }
+                    },
+                    Some(form) => {
+                        fields.push(field(
+                            Field::Imap,
+                            i18n::s(Key::ImapServer),
+                            "imap.example.com:993",
+                            InputKind::Server,
+                            &form.imap,
+                        ));
+                        fields.push(field(
+                            Field::Smtp,
+                            i18n::s(Key::SmtpServer),
+                            "smtp.example.com:465",
+                            InputKind::Server,
+                            &form.smtp,
+                        ));
+                        note = Some(i18n::s(Key::HostPortHint).to_owned());
+                        match form.problem() {
+                            Some(problem) => error = Some(clean(&problem)),
+                            None => actions.push(
+                                self.setup_button(i18n::s(Key::SaveAndTest), SetupAct::Submit),
+                            ),
+                        }
+                    }
+                    None => {}
                 }
             }
             Step::Test => match setup.status(state) {
