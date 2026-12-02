@@ -280,8 +280,11 @@ impl Config {
                 self.remote = server.as_ref().and_then(RemoteConfig::from_endpoint);
             }
             // The mail cache, the synced settings and a mirror's offline queue live in
-            // `state.redb`, not in the config file.
-            PersistDelta::Mail(_) | PersistDelta::Synced(_) | PersistDelta::OfflineQueue(_) => {}
+            // `state.redb`, not in the config file; bodies live in `blobs/`.
+            PersistDelta::Mail(_)
+            | PersistDelta::Synced(_)
+            | PersistDelta::OfflineQueue(_)
+            | PersistDelta::BlobsDropped(_) => {}
         }
     }
 
@@ -462,7 +465,10 @@ impl Store for ConfigStore {
     fn apply(&self, delta: &PersistDelta) -> Result<(), IoError> {
         if matches!(
             delta,
-            PersistDelta::Mail(_) | PersistDelta::Synced(_) | PersistDelta::OfflineQueue(_)
+            PersistDelta::Mail(_)
+                | PersistDelta::Synced(_)
+                | PersistDelta::OfflineQueue(_)
+                | PersistDelta::BlobsDropped(_)
         ) {
             return Ok(());
         }

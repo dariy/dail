@@ -167,8 +167,25 @@ impl Engine {
     /// is queued in `link.queued` or refused (`error_014_refused_offline`) as its
     /// [`Command::offline_policy`] says, and a change of the queue is persisted (see
     /// [`crate::link`]).
+    ///
+    /// A command from a paired device with an `only` account scope (`ctx.device`, ADR 0017
+    /// Amendment 1) must reach only accounts it carries ([`Command::account_reach`]), else it
+    /// is refused (`error_015_outside_device_scope`). Its queries, and the commands that do not
+    /// run on a server (its view, its appearance), run on the projection of the state on its
+    /// scope ([`crate::scope_state`]): their receipts hold only what it carries, their changes
+    /// are dropped, and only a query's effects run.
     pub fn dispatch(&mut self, cmd: Command, ctx: &Ctx) -> Result<Outcome, CoreError> {
         self.state.revision.bump();
+        if let Some(scope) = self.only_scope(ctx) {
+            if !self.reach(&cmd).within(&scope, &self.state) {
+                return Err(CoreError::OutsideDeviceScope {
+                    command: cmd.name().to_owned(),
+                });
+            }
+            if cmd.kind() == crate::CommandKind::Query || !cmd.placement().on_server() {
+                return self.dispatch_projected(cmd, ctx, &scope);
+            }
+        }
         self.refuse_offline(&cmd)?;
         let prefs = self.state.view.prefs();
         let queue = self.queue_mark();
@@ -178,6 +195,65 @@ impl Engine {
         self.persist_view_prefs(&prefs, &mut outcome);
         self.mirror(&mut outcome, queued, ctx);
         self.persist_queue(queue, &mut outcome);
+        Ok(outcome)
+    }
+
+    /// The account scope of the device that submitted an input (`ctx.device`), if it carries
+    /// only some accounts; `None` for every local input and for a device with every account.
+    fn only_scope(&self, ctx: &Ctx) -> Option<crate::link::AccountScope> {
+        let scope = crate::scoping::device_scope(&self.state, ctx.device?);
+        (!scope.is_all()).then_some(scope)
+    }
+
+    /// The accounts the input's device carries: every account for a local input.
+    fn carried(&self, ctx: &Ctx) -> crate::link::AccountScope {
+        ctx.device.map_or(crate::link::AccountScope::All, |device| {
+            crate::scoping::device_scope(&self.state, device)
+        })
+    }
+
+    /// What `cmd` reaches; `undo` and `redo` reach what the step they would apply reaches.
+    fn reach(&self, cmd: &Command) -> crate::scoping::AccountReach {
+        let step = match cmd {
+            Command::Undo {} => self
+                .history
+                .peek_undo()
+                .map(|entry| entry.inverse.as_slice()),
+            Command::Redo {} => self
+                .history
+                .peek_redo()
+                .map(|entry| std::slice::from_ref(&entry.forward)),
+            _ => None,
+        };
+        step.unwrap_or_default()
+            .iter()
+            .fold(cmd.account_reach(&self.state), |reach, cmd| {
+                reach.union(cmd.account_reach(&self.state))
+            })
+    }
+
+    /// Runs `cmd` of a scoped device on the projection of the state on `scope`: a query's
+    /// receipt and effects come from what the device carries; a command that does not run on
+    /// a server (the device's view or appearance) changes nothing here and runs nothing.
+    fn dispatch_projected(
+        &self,
+        cmd: Command,
+        ctx: &Ctx,
+        scope: &crate::link::AccountScope,
+    ) -> Result<Outcome, CoreError> {
+        let query = cmd.kind() == crate::CommandKind::Query;
+        let mut projected = Self {
+            state: crate::scoping::scope_state(&self.state, scope),
+            ..Self::default()
+        };
+        let ctx = Ctx {
+            device: None,
+            ..*ctx
+        };
+        let mut outcome = projected.dispatch(cmd, &ctx)?;
+        if !query {
+            outcome.effects.clear();
+        }
         Ok(outcome)
     }
 
@@ -789,7 +865,9 @@ impl Engine {
                 interval_hours,
             } => self.set_update_policy(checks, interval_hours, ctx.now_ms, receipt),
             Command::SyncNow { account } => {
-                self.sync_now(account, ctx, receipt).map(Applied::plain)
+                let carried = self.carried(ctx);
+                self.sync_now(account, &carried, ctx, receipt)
+                    .map(Applied::plain)
             }
             Command::PullSettings { account } => {
                 self.pull_settings(account, receipt).map(Applied::plain)
@@ -934,7 +1012,9 @@ impl Engine {
                 self.list_pending_ops(account, receipt).map(Applied::plain)
             }
             Command::RetryPendingOps { id } => {
-                self.retry_pending_ops(id, ctx, receipt).map(Applied::plain)
+                let carried = self.carried(ctx);
+                self.retry_pending_ops(id, &carried, ctx, receipt)
+                    .map(Applied::plain)
             }
             Command::DiscardPendingOp { id } => self
                 .discard_pending_op(id, ctx, receipt)

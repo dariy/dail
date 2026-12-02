@@ -246,7 +246,7 @@ pub struct Device {
 /// `"all"` or `{"only": [account IDs]}`; the IDs are kept sorted, so the same scope always
 /// serializes the same way. In `config.toml` a `[[serve.devices]]` row without `accounts` is
 /// `All`, and `accounts = [..]` is `Only`.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AccountScope {
     /// Every account of the server, the ones added later included.

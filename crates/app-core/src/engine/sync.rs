@@ -261,6 +261,7 @@ impl Engine {
     pub(super) fn sync_now(
         &mut self,
         account: Option<AccountId>,
+        carried: &crate::link::AccountScope,
         ctx: &Ctx,
         receipt: CommandReceipt,
     ) -> Result<Outcome, CoreError> {
@@ -269,7 +270,14 @@ impl Engine {
             Some(id) => {
                 return Err(not_found("account", id));
             }
-            None => self.state.accounts.keys().copied().collect(),
+            // Every account the submitting device carries (all of them for a local input).
+            None => self
+                .state
+                .accounts
+                .keys()
+                .copied()
+                .filter(|id| carried.includes(*id))
+                .collect(),
         };
         let mut receipt = receipt.affecting(EntityRef::Status);
         let mut effects = Vec::new();

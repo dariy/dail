@@ -2365,6 +2365,17 @@ fn translated_error(col: usize, err: &CoreError) -> String {
             ],
             &[command],
         ),
+        CoreError::OutsideDeviceScope { command } => t(
+            [
+                "{} touche un compte que cet appareil ne contient pas ; rien n’a été modifié",
+                "{} afecta a una cuenta que este dispositivo no lleva; no se ha cambiado nada",
+                "{} privește un cont pe care acest dispozitiv nu îl are; nu s-a schimbat nimic",
+                "{} envolve uma conta que este dispositivo não tem; nada foi alterado",
+                "{} abrange uma conta que este dispositivo não tem; nada foi alterado",
+                "{} rationem attingit quam hoc instrumentum non habet; nihil mutatum est",
+            ],
+            &[command],
+        ),
     }
 }
 

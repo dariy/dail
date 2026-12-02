@@ -1386,6 +1386,10 @@ pub enum PersistDelta {
     /// replay (`link.queued`, `link.rejected`; the `link` table of `state.redb`, SRV-5b),
     /// written whenever either changes.
     OfflineQueue(crate::link::OfflineQueue),
+    /// Raw message bodies (blob IDs) a mirror no longer carries: an account left it (its scope
+    /// on the dail server changed, or the server removed the account; ADR 0017, Amendment 1).
+    /// The store deletes them from its blobs; a snapshot store has nothing to do.
+    BlobsDropped(Vec<String>),
 }
 
 /// Upserts and removals in the local mail cache. Removals are applied before upserts.
@@ -1506,6 +1510,7 @@ impl PersistDelta {
             }
             Self::Remote(None) => state.link = None,
             Self::OfflineQueue(queue) => queue.apply_to(state),
+            Self::BlobsDropped(_) => {}
         }
     }
 }

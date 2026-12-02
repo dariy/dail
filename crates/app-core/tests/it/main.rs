@@ -44,6 +44,7 @@ mod replay;
 mod rules;
 mod saves;
 mod scale;
+mod scoped;
 mod search;
 mod searching;
 mod sends;
