@@ -81,3 +81,40 @@ fn without_a_server_the_settings_have_no_pair_button() {
     );
     assert!(h.query_by_label("Pair a device…").is_none());
 }
+
+#[test]
+fn the_dialog_pairs_a_device_with_chosen_accounts() {
+    let state = linked();
+    let alice = *state.accounts.keys().next().unwrap();
+    let mut h = gui(state);
+    h.run();
+    apply(
+        &mut h,
+        Command::OpenSettings {
+            section: Some(SettingsSection::Accounts),
+        },
+    );
+    button(&h, "Pair a device…");
+    h.run();
+    // SRV-17: every account by default; unticking *Every account* keeps exactly alice's.
+    h.get_by_label("Which accounts does it carry?");
+    h.get(By::new().role(Role::CheckBox).label("Every account"))
+        .click();
+    h.run();
+    h.get_by_label("Its name?").click();
+    h.run();
+    h.event(egui::Event::Text("Phone".to_owned()));
+    h.run();
+    button(&h, "Pair");
+    h.step();
+    let sent: Vec<Command> = h.state().out.iter().map(|r| r.cmd.clone()).collect();
+    assert!(
+        sent.iter().any(|cmd| matches!(
+            cmd,
+            Command::StartPairing { name, accounts, .. }
+                if name == "Phone"
+                    && *accounts == app_core::AccountScope::Only([alice].into_iter().collect())
+        )),
+        "{sent:?}"
+    );
+}

@@ -151,6 +151,11 @@ impl SettingsState {
         actions: &mut SettingsActions,
         queue: &mut Vec<Request>,
     ) {
+        // SRV-17: on a device of a dail server the account controls act on the server.
+        if let Some(note) = app_front::scope::accounts_note(state, t.lang) {
+            ui.label(ui::text(&t.type_scale.body_sm, note, t.text_muted));
+            ui.add_space(t.m.space.sm);
+        }
         for account in state.accounts.values() {
             ui::card(t).show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -214,6 +219,54 @@ impl SettingsState {
                 actions.connect = true;
             }
         });
+        // SRV-17: *Accounts on this device*, the scope of this device's own entry.
+        if let Some(list) = app_front::scope::own_checklist(state, t.lang) {
+            ui.add_space(t.m.space.lg);
+            ui::caption(ui, t, &list.title);
+            ui::card(t).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                checklist(ui, t, &list, queue);
+            });
+        }
+    }
+}
+
+/// An account checklist (`app_front::scope`, SRV-17): its hint, a checkbox per row (*Every
+/// account*, then each account), wrapped; a click runs the row's `set_device_accounts`. Drawn
+/// disabled with the reason while it cannot be changed; read-only (no rows): only the reason.
+fn checklist(
+    ui: &mut Ui,
+    t: &Tokens,
+    list: &app_front::scope::Checklist,
+    queue: &mut Vec<Request>,
+) {
+    if let Some(hint) = &list.hint {
+        ui.label(ui::text(&t.type_scale.body_sm, hint.as_str(), t.text_muted));
+        ui.add_space(t.m.space.xs);
+    }
+    if !list.checks.is_empty() {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = t.m.space.lg;
+            for check in &list.checks {
+                let mut response =
+                    ui::checkbox(ui, t, check.checked, &check.label, check.run.is_some());
+                if let Some(detail) = &check.detail {
+                    response = response.on_hover_text(detail.as_str());
+                }
+                if response.clicked()
+                    && let Some(cmd) = &check.run
+                {
+                    queue.push(Request::user(cmd.clone()));
+                }
+            }
+        });
+    }
+    if let Some(reason) = &list.locked {
+        ui.label(ui::text(
+            &t.type_scale.body_sm,
+            reason.as_str(),
+            t.text_muted,
+        ));
     }
 }
 
@@ -295,14 +348,38 @@ fn devices(
         ));
     }
     for device in rows {
-        let detail = format!("{} · {} · {}", device.role, device.paired, device.seen);
-        row(ui, t, &device.name, &detail, |ui| {
-            for entry in app_front::actions::device_actions(state, device.id) {
-                if ui::secondary(ui, t, t.s(entry.label), None, true) {
-                    run_entry(&entry, state, actions, queue);
+        let detail = format!(
+            "{} · {} · {}\n{}",
+            device.role, device.paired, device.seen, device.accounts
+        );
+        split(
+            ui,
+            t,
+            &format!("device-{}", device.id),
+            t.m.rows.palette + t.m.space.md,
+            |ui| {
+                ui.label(ui::text(
+                    &t.type_scale.body_md,
+                    device.name.as_str(),
+                    t.text_strong,
+                ));
+                ui.label(ui::text(&t.type_scale.body_sm, detail, t.text_muted));
+            },
+            |ui| {
+                for entry in app_front::actions::device_actions(state, device.id) {
+                    if ui::secondary(ui, t, t.s(entry.label), None, true) {
+                        run_entry(&entry, state, actions, queue);
+                    }
                 }
-            }
-        });
+            },
+        );
+        // SRV-17: the accounts it carries, a checkbox each (read-only where this device does
+        // not see every account).
+        if let Some(list) = app_front::scope::device_checklist(state, device.id, t.lang) {
+            checklist(ui, t, &list, queue);
+            ui.add_space(t.m.space.sm);
+        }
+        ui::divider(ui, t);
     }
     ui.add_space(t.m.space.sm);
     ui.horizontal_wrapped(|ui| {
@@ -894,6 +971,16 @@ fn rules(
         t.text_muted,
     ));
     ui.add_space(t.m.space.sm);
+    // SRV-17: a device that does not carry every account cannot change rules (the server
+    // refuses), so it shows them without their controls, and says why.
+    if let Some(reason) = &panel.locked {
+        ui.label(ui::text(
+            &t.type_scale.body_sm,
+            reason.as_str(),
+            t.text_secondary,
+        ));
+        ui.add_space(t.m.space.sm);
+    }
     if panel.rows.is_empty() {
         ui.label(ui::text(
             &t.type_scale.body_md,
@@ -902,6 +989,7 @@ fn rules(
         ));
         ui::divider(ui, t);
     }
+    let editable = panel.locked.is_none();
     for rule in &panel.rows {
         let id = rule.id;
         split(
@@ -923,6 +1011,9 @@ fn rules(
                 ));
             },
             |ui| {
+                if !editable {
+                    return;
+                }
                 if ui::switch(ui, t, rule.enabled, t.s(Key::RuleEnabled)).clicked() {
                     queue.push(Request::user(Command::EnableRule {
                         id,
@@ -948,7 +1039,7 @@ fn rules(
     }
     ui.add_space(t.m.space.md);
     ui.horizontal_wrapped(|ui| {
-        if ui::primary(ui, t, t.s(Key::AddRule), None, true)
+        if ui::primary(ui, t, t.s(Key::AddRule), None, editable)
             && let Flow::Ask(step) = app_front::palette::new_rule()
         {
             actions.ask = Some(step);
