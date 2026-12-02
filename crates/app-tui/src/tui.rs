@@ -766,6 +766,9 @@ impl Tui {
             if outcome.connect {
                 self.setup = Some(Setup::connect());
             }
+            if let Some(account) = outcome.servers {
+                self.setup = Setup::servers(state, account);
+            }
             if outcome.pair {
                 self.pair = Some(PairView::default());
             }

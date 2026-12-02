@@ -537,6 +537,8 @@ pub struct Outcome {
     pub pair: bool,
     /// The setup to open at *Connect to a dail server*.
     pub connect: bool,
+    /// *Edit servers* of this account to open (PAR-5).
+    pub servers: Option<app_core::AccountId>,
     /// The key was not the view's: let the keymap have it.
     pub unhandled: bool,
 }
@@ -612,7 +614,8 @@ impl SettingsView {
                         Flow::Ask(step) => outcome.ask = Some(step),
                         Flow::Run(cmd) => outcome.requests.push(Request::user(cmd)),
                         Flow::Wizard => outcome.wizard = true,
-                        Flow::Password(_) | Flow::Servers(_) | Flow::Hidden => {}
+                        Flow::Servers(id) => outcome.servers = Some(id),
+                        Flow::Password(_) | Flow::Hidden => {}
                     },
                     None => {}
                 }
@@ -630,7 +633,8 @@ impl SettingsView {
                     (_, Flow::Ask(step)) => outcome.ask = Some(step),
                     (_, Flow::Run(cmd)) => outcome.requests.push(Request::user(cmd)),
                     (_, Flow::Wizard) => outcome.wizard = true,
-                    (_, Flow::Password(_) | Flow::Servers(_) | Flow::Hidden) => {}
+                    (_, Flow::Servers(id)) => outcome.servers = Some(id),
+                    (_, Flow::Password(_) | Flow::Hidden) => {}
                 }
             }
             KeyCode::Esc | KeyCode::Char('q') | KeyCode::Backspace => {

@@ -10,6 +10,10 @@
 //! [`Setup::reenter`] opens the same password step for an existing account (`set_password`:
 //! keyring, then a login test); another try keeps the account.
 //!
+//! [`Setup::servers`] is *Edit servers* (PAR-5): `app_front::servers::Form`'s two servers, Enter
+//! sends `update_account` with the ones that changed and `test_account`, then the answer (`e`
+//! edits again after a failure).
+//!
 //! *Connect to a dail server instead* (ADR 0017, SRV-6), the last choice of the first step on a
 //! profile without accounts (or [`Setup::connect`]), draws `app_front::connect::ConnectFlow`: the
 //! server or a pasted `dail://pair` link, `connect_server`, the offered fingerprint to compare
@@ -63,6 +67,8 @@ pub enum Step {
     Test,
     /// *Connect to a dail server* instead of an account (SRV-6).
     Server,
+    /// *Edit servers* of an account that exists (PAR-5).
+    Servers,
 }
 
 /// What a key in the wizard led to.
@@ -88,6 +94,8 @@ pub struct Setup {
     error: Option<String>,
     /// *Connect to a dail server* (its code is never shown in `Debug`).
     flow: ConnectFlow,
+    /// *Edit servers*: the form (its field is `field`, 0 IMAP or 1 SMTP).
+    servers: Option<app_front::servers::Form>,
 }
 
 impl Default for Setup {
@@ -102,6 +110,7 @@ impl Default for Setup {
             existing: false,
             error: None,
             flow: ConnectFlow::default(),
+            servers: None,
         }
     }
 }
@@ -215,6 +224,103 @@ impl Setup {
         })
     }
 
+    /// *Edit servers* for `account`; `None` if there is no such account.
+    pub fn servers(state: &AppState, account: AccountId) -> Option<Self> {
+        let form = app_front::servers::Form::of(state, account)?;
+        Some(Self {
+            step: Step::Servers,
+            account: Some(account),
+            servers: Some(form),
+            ..Self::default()
+        })
+    }
+
+    /// A key at *Edit servers*.
+    fn servers_key(
+        &mut self,
+        key: KeyEvent,
+        typed: Option<char>,
+        state: &AppState,
+        out: &mut Outcome,
+    ) {
+        use app_front::servers::Test;
+        let Some(form) = self.servers.as_mut() else {
+            out.close = true;
+            return;
+        };
+        if form.submitted() {
+            match (form.test(state), key.code) {
+                (Test::Failed(_), KeyCode::Char('e')) => form.edit(),
+                (Test::Verified, KeyCode::Enter) | (_, KeyCode::Esc) => out.close = true,
+                _ => {}
+            }
+            return;
+        }
+        let field = if self.field == 0 {
+            &mut form.imap
+        } else {
+            &mut form.smtp
+        };
+        match key.code {
+            KeyCode::Tab | KeyCode::BackTab | KeyCode::Down | KeyCode::Up => {
+                self.field = 1 - self.field.min(1);
+            }
+            KeyCode::Enter if self.field == 0 => self.field = 1,
+            KeyCode::Enter => match form.submit(state) {
+                Ok(commands) => {
+                    self.error = None;
+                    out.requests.extend(commands.into_iter().map(Request::user));
+                }
+                Err(problem) => self.error = Some(problem),
+            },
+            KeyCode::Esc => out.close = true,
+            KeyCode::Backspace => {
+                field.pop();
+            }
+            _ => {
+                if let Some(c) = typed {
+                    field.push(c);
+                }
+            }
+        }
+    }
+
+    /// The lines and footer of *Edit servers*.
+    fn servers_lines(&self, state: &AppState, lines: &mut Vec<(String, Style)>) -> &'static str {
+        use app_front::servers::Test;
+        let Some(form) = &self.servers else {
+            return "";
+        };
+        if form.submitted() {
+            return match form.test(state) {
+                Test::Verified => {
+                    lines.push((s(Key::ConnectedCap).to_owned(), bold()));
+                    s(Key::ConnectDoneFooter)
+                }
+                Test::Failed(error) => {
+                    lines.push((s(Key::LoginFailedCap).to_owned(), bold()));
+                    lines.push((clean(&error), Style::default()));
+                    s(Key::EditCloseFooter)
+                }
+                Test::Waiting => {
+                    lines.push((s(Key::TestingLogin).to_owned(), dim()));
+                    ""
+                }
+            };
+        }
+        let labels = [s(Key::ImapHostPort), s(Key::SmtpHostPort)];
+        for (i, (label, value)) in labels.iter().zip([&form.imap, &form.smtp]).enumerate() {
+            let here = i == self.field;
+            let cursor = if here { "▏" } else { "" };
+            lines.push((
+                format!("{label}: {}{cursor}", clean(value)),
+                if here { bold() } else { Style::default() },
+            ));
+        }
+        lines.push((s(Key::PortsHint).to_owned(), dim()));
+        s(Key::ServersFooter)
+    }
+
     /// `set_password` for an existing account, else `add_account`.
     fn submit_password(&mut self) -> Request {
         match (self.existing, self.account) {
@@ -319,6 +425,16 @@ impl Setup {
             }
             Step::Password => self.password.push_str(line),
             Step::Server => self.flow.paste(text),
+            Step::Servers => {
+                if let Some(form) = self.servers.as_mut().filter(|f| !f.submitted()) {
+                    let field = if self.field == 0 {
+                        &mut form.imap
+                    } else {
+                        &mut form.smtp
+                    };
+                    field.push_str(line);
+                }
+            }
             Step::Preset | Step::Test => {}
         }
     }
@@ -428,6 +544,7 @@ impl Setup {
                 }
             },
             Step::Server => self.server_key(key, typed, state, &mut out),
+            Step::Servers => self.servers_key(key, typed, state, &mut out),
             Step::Test => {
                 let status = self
                     .account
@@ -639,6 +756,8 @@ impl Setup {
         frame.render_widget(Clear, area);
         let title = if self.step == Step::Server {
             s(Key::ConnectToServer)
+        } else if self.step == Step::Servers {
+            s(Key::EditServers)
         } else {
             s(Key::AddAccountTitle)
         };
@@ -656,10 +775,15 @@ impl Setup {
             Step::Address => s(Key::Step2),
             Step::Password => s(Key::Step3),
             Step::Test => s(Key::Step4),
-            Step::Server => "",
+            Step::Server | Step::Servers => "",
         };
         if self.step == Step::Server {
             lines.push((s(Key::ConnectToServer).to_owned(), bold()));
+        } else if let Some(form) = self.servers.as_ref() {
+            lines.push((
+                format!("{} · {}", s(Key::EditServers), clean(&form.email)),
+                bold(),
+            ));
         } else if self.existing {
             lines.push((
                 f(Key::ChangePasswordOf, &[("email", &clean(&self.fields[0]))]),
@@ -762,6 +886,7 @@ impl Setup {
                 }
             }
             Step::Server => self.server_lines(state, &mut lines),
+            Step::Servers => self.servers_lines(state, &mut lines),
         };
         if let Some(error) = &self.error {
             lines.push((String::new(), Style::default()));

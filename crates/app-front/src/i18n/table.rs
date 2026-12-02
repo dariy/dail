@@ -7789,4 +7789,20 @@ strings! {
         "Editar de novo",
         "Editar de novo",
         "Iterum muta";
+    ServersFooter:
+        "Tab field · Enter save and test · Esc cancel",
+        "Tab champ · Entrée enregistrer et tester · Échap annuler",
+        "Tab campo · Intro guardar y probar · Esc cancelar",
+        "Tab câmp · Enter salvați și testați · Esc anulați",
+        "Tab campo · Enter salvar e testar · Esc cancelar",
+        "Tab campo · Enter guardar e testar · Esc cancelar",
+        "Tab campus · Enter serva et proba · Esc rescinde";
+    EditCloseFooter:
+        "e edit again · Esc close",
+        "e modifier à nouveau · Échap fermer",
+        "e editar de nuevo · Esc cerrar",
+        "e editați din nou · Esc închideți",
+        "e editar de novo · Esc fechar",
+        "e editar de novo · Esc fechar",
+        "e iterum muta · Esc claude";
 }
