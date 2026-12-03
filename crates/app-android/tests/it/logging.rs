@@ -43,8 +43,14 @@ fn the_log_rotates_at_its_limit() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// STORE-15: Android reports no install kind, so the session never checks for updates and shows no banner.
+/// MISC-55: Android only notifies (the banner opens the release page, nothing downloads); `app_host::host::update_host`
+/// turns the check off for an app a store or Obtainium installed (STORE-15).
 #[test]
-fn android_never_checks_for_updates() {
-    assert!(dail_android::PLATFORM.install.is_none());
+fn android_only_notifies_of_updates() {
+    let install = dail_android::PLATFORM.install.unwrap();
+    assert_eq!(install, app_core::InstallKind::Android);
+    assert!(!install.self_updates());
+    assert!(
+        app_host::host::update_host(dail_android::PLATFORM, Some("com.android.vending")).is_none()
+    );
 }

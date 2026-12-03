@@ -2435,11 +2435,13 @@ with `Origin::Gui` and hands its frames to Compose as JSON.
 is the JNI-free core that Kotlin's calls map onto; it builds and is tested on the desktop. The platform comes in as an
 `app_host::Platform` (the credential store and the logs, two plain functions, and the install kind for update checks):
 `app_android::PLATFORM` on Android, `app_host::DESKTOP` (the OS keyring, no logs, no install kind) in tests. With an
-install kind, `open` ingests `UpdateHostDetected` (this crate's version, target `ios`), as the CLI runtime does.
-`app_android::PLATFORM` has none: Android never checks for updates or shows the banner (STORE-15, ADR 0011 amended).
+install kind, `open` ingests `UpdateHostDetected` (this crate's version, target `android` or `ios`), as the CLI runtime
+does. `app_android::PLATFORM` has `Android` (notify only), but an app whose `Config::installer` is in
+`app_host::host::UPDATING_INSTALLERS` (Google Play, F-Droid clients, Obtainium, other stores) never checks for updates
+or shows the banner (STORE-15, MISC-55, ADR 0011 amended).
 
 - **`open(&Config, Platform, wake, alert)`.** `Config` = `{profile_dir, cache_dir?, outgoing_dir? (default `<profile_dir>/outgoing`), backend: "live" | {"memory": fixture}, lang?,
-  version?}`. Live: `ProfileDirs::at(profile_dir)`, the profile's `lock` (a second host is refused), then the session as
+  version?, installer? (the package that installed the app), ca_certs?}`. Live: `ProfileDirs::at(profile_dir)`, the profile's `lock` (a second host is refused), then the session as
   `app-cli` opens it (`ProfileStore`, the platform's secret store, `NetVerifier`, `NetImap`, the full-text index, the audit log),
   without an IPC socket. Memory (the `demo` feature only, app-testkit as ADR 0001): the fixture's first account added
   and synced, the inbox open, like the GUI's demo. A tokio runtime of two workers; `Bridge::own` with `Origin::Gui`.

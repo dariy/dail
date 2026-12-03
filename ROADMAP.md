@@ -1113,6 +1113,10 @@ English and French.
   and the battery notice stay on the phone (`setLocalOnly`); checked on a Wear OS emulator paired with the phone
   emulator. Apple Watch gets the same from IOS-2. Reply from the wrist is not part of it (an Outbound send needs its
   own item) *(requested 2026-12-03; details in `docs/requests/misc.md`)*
+- [x] MISC-55 (S) [host][kt]: an Android APK installed from outside a store (GitHub, adb) checks for updates and shows
+  the notify-only banner, which opens the release page; *Check for updates* works there instead of `ERR002`. Kotlin
+  reports the installing package (`Config::installer`); one in `UPDATING_INSTALLERS` (Google Play, F-Droid clients,
+  Obtainium, other stores) still checks nothing, as STORE-15. ADR 0011 amended *(requested 2026-12-03)*
 
 ---
 
