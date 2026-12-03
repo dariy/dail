@@ -906,3 +906,25 @@ The mobile About screen showed every licence text inline. Like the desktop's Abo
 list: one row per bundled work's licence, and the privacy policy. A row opens its page (title = the work, Back = to the
 list); Back from the list closes About. Licence prose, hard-wrapped at about 80 columns, is reflowed so that it wraps
 at the screen's width (`app_front::text::reflow`); the crate and library lists keep one entry per line.
+
+### MISC-54 — New-mail notifications that read well on a watch
+
+Requested 2026-12-03. A watch app (Wear OS or watchOS) is not planned: Wear OS mirrors the phone's notifications with
+their actions, so MISC-45's per-conversation notification already triages from the wrist. This item tunes that
+notification for a small round screen. Apple Watch mirrors iPhone notifications the same way once IOS-2 lands.
+
+- **Actions:** each action has an icon (`Notification.Action.Builder` gets `null` today; Wear shows the icon, not
+  only the label). The order is *Archive*, *Mark read*, *Delete*: the first action is the easiest to tap on the
+  watch, so it must be an action the user can easily reverse.
+- **Text:** the title is the sender, the text is the subject, and `BigTextStyle` adds a short preview of the body. The
+  lock screen keeps only *New mail* (`publicTitle`).
+- **Noise:** a conversation alerts once (`setOnlyAlertOnce`); a new message in it updates the notification without a
+  second buzz. The push service's ongoing *Watching N inboxes* and the battery-settings notice are `setLocalOnly`:
+  they mean nothing on the watch.
+- **Proof:** a Wear OS emulator paired with the phone emulator shows one card per conversation under the group's
+  summary, and *Archive* from the watch archives the messages on the phone. `cargo xtask android check` stays green.
+- **Not included:** *Reply* with `RemoteInput` (voice or canned replies). That is an `Outbound` send from the wrist
+  and needs its own item (undo window, what the watch shows after the send).
+- **Translations:** a new label or text is translated into all seven languages.
+- **Touches:** app-mobile (`notify`: sender, subject and preview fields, action order), android/ (`Notifier.kt`,
+  action icons).

@@ -1107,6 +1107,12 @@ English and French.
   (+3)`, `loading older mail · 1240 of 8000` (with a progress bar in the GUI's top bar), `downloading 12 messages`,
   instead of a bare `syncing…` *(GUI top bar; TUI status line and touch through `status::sync_text`; requested
   2026-11-25)*
+- [ ] MISC-54 (S) [mobile][kt][xtask]: new-mail notifications read well on a watch (Wear OS mirrors the phone's; no
+  watch app): an icon on each action, *Archive* and *Mark read* before *Delete*, the sender as title and the subject
+  plus a preview as text (`BigTextStyle`), alerts once per conversation, and the push service's *Watching N inboxes*
+  and the battery notice stay on the phone (`setLocalOnly`); checked on a Wear OS emulator paired with the phone
+  emulator. Apple Watch gets the same from IOS-2. Reply from the wrist is not part of it (an Outbound send needs its
+  own item) *(requested 2026-12-03; details in `docs/requests/misc.md`)*
 
 ---
 
