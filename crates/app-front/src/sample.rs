@@ -20,6 +20,7 @@ pub fn state(base: &AppState, now_ms: i64) -> AppState {
         now_ms,
         id_seed: n << 64,
         origin: Origin::Cli,
+        device: None,
     };
     let added = engine.dispatch(
         Command::AddAccount {

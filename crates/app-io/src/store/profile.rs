@@ -107,6 +107,7 @@ impl Store for ProfileStore {
             PersistDelta::Mail(mail) => self.cache.apply_mail(mail),
             PersistDelta::Synced(local) => self.cache.put_synced(local),
             PersistDelta::OfflineQueue(queue) => self.cache.put_offline_queue(queue),
+            PersistDelta::BlobsDropped(ids) => ids.iter().try_for_each(|id| self.blobs.remove(id)),
             // A remote profile's accounts are the server's, mirrored: they live with the
             // mirrored mail in `state.redb`, never in `config.toml` (SRV-5b).
             PersistDelta::Account(account) if self.config.is_remote() => {

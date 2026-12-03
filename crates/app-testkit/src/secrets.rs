@@ -23,6 +23,14 @@ impl MemorySecrets {
     pub fn contains(&self, secret: &SecretRef) -> bool {
         self.entries.lock().contains_key(secret)
     }
+
+    /// Whether any entry holds `value`. The values themselves are not exposed.
+    pub fn holds_value(&self, value: &str) -> bool {
+        self.entries
+            .lock()
+            .values()
+            .any(|stored| stored.expose() == value)
+    }
 }
 
 impl SecretStore for MemorySecrets {

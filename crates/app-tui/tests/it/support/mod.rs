@@ -82,6 +82,7 @@ impl Term {
             now_ms: fixed_now(),
             id_seed: self.seed << 64,
             origin,
+            device: None,
         }
     }
 
@@ -275,6 +276,7 @@ fn dispatch(engine: &mut Engine, seed: u128, cmd: Command) -> app_core::CommandR
         now_ms: fixed_now(),
         id_seed: seed << 64,
         origin: Origin::Cli,
+        device: None,
     };
     engine.dispatch(cmd, &ctx).unwrap().receipt
 }
@@ -339,6 +341,7 @@ fn enrich(engine: &mut Engine) {
         now_ms: fixed_now(),
         id_seed: 511 << 64,
         origin: Origin::Mcp,
+        device: None,
     };
     engine
         .dispatch(Command::SendDraft { id: asked }, &agent)

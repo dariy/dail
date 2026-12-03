@@ -353,6 +353,7 @@ async fn pair(
             Command::StartPairing {
                 role,
                 name: name.to_owned(),
+                accounts: app_core::AccountScope::All,
             },
             Origin::Cli,
         )

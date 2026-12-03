@@ -101,6 +101,13 @@ impl Engine {
                 value,
             });
         }
+        // Added from a paired device that carries only some accounts: it carries this one too.
+        if let Some(effect) = self.join_device_scope(ctx.device, id) {
+            if let Some(device) = ctx.device {
+                outcome.receipt.affected.push(EntityRef::Device(device));
+            }
+            outcome = outcome.with_effect(effect);
+        }
         Ok(Applied {
             outcome,
             undo: Some((label, vec![Command::RemoveAccount { id, confirm: true }])),
@@ -271,6 +278,13 @@ impl Engine {
                 delta: PersistDelta::Mail(cache),
             });
         }
+        // The devices that carried it no longer name it.
+        for effect in self.leave_device_scopes(id) {
+            if let Effect::SetDeviceAccounts { id: device, .. } = &effect {
+                outcome.receipt.affected.push(EntityRef::Device(*device));
+            }
+            outcome = outcome.with_effect(effect);
+        }
         Ok(outcome.with_effect(Effect::DeleteSecret {
             account: id,
             secret: account.secret,
@@ -358,6 +372,7 @@ impl Engine {
             | Event::RemoteSynced { .. }
             | Event::DevicePaired { .. }
             | Event::DeviceSeen { .. }
+            | Event::LinkIdentified { .. }
             | Event::LinkFailed { .. }
             | Event::ServerPaired { .. }
             | Event::ServeFailed { .. }

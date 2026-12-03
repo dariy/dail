@@ -334,7 +334,9 @@ impl Backend for MemoryServe {
     fn execute(&self, effect: Effect) -> BoxFuture<'_, Result<Vec<Event>, SyncError>> {
         Box::pin(async move {
             match effect {
-                Effect::OpenPairing { .. } | Effect::RevokeDevice { .. } => match &self.hub {
+                Effect::OpenPairing { .. }
+                | Effect::RevokeDevice { .. }
+                | Effect::SetDeviceAccounts { .. } => match &self.hub {
                     Some(hub) => hub.execute(&effect).await.unwrap_or(Ok(Vec::new())),
                     None => self.inner.execute(effect).await,
                 },

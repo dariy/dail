@@ -208,6 +208,7 @@ async fn trust(
             &Command::StartPairing {
                 role: DeviceRole::User,
                 name: "local".to_owned(),
+                accounts: app_core::AccountScope::All,
             },
             Origin::Cli,
         )

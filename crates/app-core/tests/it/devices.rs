@@ -34,6 +34,7 @@ fn device(n: u128, name: &str, role: DeviceRole) -> Device {
         role,
         paired_at_ms: T0,
         last_seen_ms: None,
+        accounts: app_core::AccountScope::All,
     }
 }
 
@@ -224,9 +225,14 @@ fn the_new_effects_are_placed() {
             role: DeviceRole::User,
             name: "Phone".into(),
             expires_at_ms: T0,
+            accounts: app_core::AccountScope::All,
         },
         Effect::RevokeDevice {
             id: DeviceId::from_uuid(uuid::Uuid::from_u128(1)),
+        },
+        Effect::SetDeviceAccounts {
+            id: DeviceId::from_uuid(uuid::Uuid::from_u128(1)),
+            accounts: app_core::AccountScope::All,
         },
     ];
     for effect in server {
@@ -266,6 +272,7 @@ fn start_pairing_puts_a_code_in_the_receipt_only() {
         Command::StartPairing {
             role: DeviceRole::Agent,
             name: "  Claude  ".into(),
+            accounts: app_core::AccountScope::All,
         },
     )
     .unwrap();
@@ -289,6 +296,7 @@ fn start_pairing_puts_a_code_in_the_receipt_only() {
         role,
         name,
         expires_at_ms,
+        accounts,
     } = &outcome.effects[0]
     else {
         panic!("{:?}", outcome.effects);
@@ -298,6 +306,7 @@ fn start_pairing_puts_a_code_in_the_receipt_only() {
         (*role, name.as_str(), *expires_at_ms),
         (DeviceRole::Agent, "Claude", expires)
     );
+    assert!(accounts.is_all());
     // Never in the state, nor in the effect's JSON.
     assert_eq!(engine.state(), &before);
     assert!(
@@ -347,6 +356,7 @@ fn start_pairing_refuses_bad_names_and_agents() {
             Command::StartPairing {
                 role: DeviceRole::User,
                 name: name.into(),
+                accounts: app_core::AccountScope::All,
             },
         )
         .unwrap_err();
@@ -356,6 +366,7 @@ fn start_pairing_refuses_bad_names_and_agents() {
     let ok = Command::StartPairing {
         role: DeviceRole::User,
         name: "é".repeat(64),
+        accounts: app_core::AccountScope::All,
     };
     run(&mut engine, 5, ok.clone()).unwrap();
     let err = engine
@@ -363,6 +374,7 @@ fn start_pairing_refuses_bad_names_and_agents() {
             ok,
             &Ctx {
                 origin: Origin::Mcp,
+                device: None,
                 ..ctx(6)
             },
         )
@@ -503,6 +515,7 @@ fn on_a_mirror_pairing_commands_are_refused_offline_and_run_online() {
     let pairing = Command::StartPairing {
         role: DeviceRole::User,
         name: "Tablet".into(),
+        accounts: app_core::AccountScope::All,
     };
     let err = run(&mut engine, 4, pairing.clone()).unwrap_err();
     assert_eq!(
@@ -916,6 +929,7 @@ fn trust_server_refuses_without_a_matching_offer_or_code() {
             trust("ABCD2345"),
             &Ctx {
                 origin: Origin::McpAllowSend,
+                device: None,
                 ..ctx(5)
             },
         )
@@ -1111,6 +1125,7 @@ fn none_of_them_is_undoable() {
         Command::StartPairing {
             role: DeviceRole::User,
             name: "Tablet".into(),
+            accounts: app_core::AccountScope::All,
         },
     )
     .unwrap();
@@ -1132,6 +1147,7 @@ fn the_audit_log_hides_the_pairing_code() {
         ReplayInput::Command(Command::StartPairing {
             role: DeviceRole::User,
             name: "Phone".into(),
+            accounts: app_core::AccountScope::All,
         }),
     );
     let line = record.redacted_line();

@@ -7,7 +7,9 @@ dail · Conversations
 │Pick┌ Settings ──────────────────────────────────────────────────────────────────────────────┐    │
 │    │ General   Keys   Accounts   Rules                                                      │    │
 │    │                                                                                        │    │
+│    │These accounts live on home.example; changes apply there.                               │    │
 │    │alice@example.com                 not tested                                            │    │
+│    │  Edit servers…                                                                         │    │
 │    │Add an account                                                                          │    │
 │    │dail server                                                                             │    │
 │    │  Server                          home.example:7443                                     │    │
@@ -24,8 +26,12 @@ dail · Conversations
 │    │  Disconnect…                                                                           │    │
 │    │Devices                                                                                 │    │
 │    │  Phone                           A device of yours · paired Nov 14 · last seen 5m ago  │    │
+│    │    Accounts: Every account                                                             │    │
+│    │    Change this on the dail server or on a device that carries every                    │    │
+│    │    account: this device does not see them all.                                         │    │
 │    │    Revoke…                                                                             │    │
 │    │  Pair a device…                                                                        │    │
+│    │                                                                                        │    │
 │    │                                                                                        │    │
 │    │                                                                                        │    │
 │    │Tab section · j/k move · Enter change · Esc close                                       │    │

@@ -100,6 +100,7 @@ async fn the_fake_server_opens_codes_and_revokes_silently() {
         Command::StartPairing {
             role: DeviceRole::Agent,
             name: "Claude".into(),
+            accounts: app_core::AccountScope::All,
         },
     )
     .await

@@ -110,6 +110,7 @@ fn large(count: u32) -> Phone {
         now_ms: NOW,
         id_seed: 7 << 64,
         origin: Origin::Runtime,
+        device: None,
     };
     phone
         .engine

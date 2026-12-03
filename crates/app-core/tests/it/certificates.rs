@@ -169,6 +169,7 @@ fn agents_cannot_trust_but_can_forget() {
     offered(&mut m);
     let agent = app_core::Ctx {
         origin: Origin::Mcp,
+        device: None,
         ..ctx(90)
     };
     let err = m

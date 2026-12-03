@@ -117,6 +117,7 @@ pub(super) const fn french(name: CommandName) -> &'static str {
         CommandName::ListDevices => "Afficher les appareils associés",
         CommandName::StartPairing => "Associer un appareil",
         CommandName::RevokeDevice => "Révoquer un appareil",
+        CommandName::SetDeviceAccounts => "Choisir les comptes d’un appareil",
         CommandName::ConnectServer => "Se connecter à un serveur dail",
         CommandName::TrustServer => "Faire confiance au serveur dail et s’y associer",
         CommandName::DisconnectServer => "Se déconnecter du serveur dail",
@@ -341,6 +342,9 @@ pub(super) const fn french_help(name: CommandName) -> &'static str {
         CommandName::RevokeDevice => {
             "Révoquer un appareil associé : il perd son accès au serveur dail."
         }
+        CommandName::SetDeviceAccounts => {
+            "Choisir quels comptes de ce serveur dail un appareil associé emporte."
+        }
         CommandName::ConnectServer => {
             "Relier ce profil à un serveur dail et afficher l’empreinte de son certificat."
         }
@@ -473,6 +477,7 @@ pub(super) const fn spanish(name: CommandName) -> &'static str {
         CommandName::ListDevices => "Mostrar los dispositivos vinculados",
         CommandName::StartPairing => "Vincular un dispositivo",
         CommandName::RevokeDevice => "Revocar un dispositivo",
+        CommandName::SetDeviceAccounts => "Elegir las cuentas de un dispositivo",
         CommandName::ConnectServer => "Conectarse a un servidor dail",
         CommandName::TrustServer => "Confiar en el servidor dail y vincularse",
         CommandName::DisconnectServer => "Desconectarse del servidor dail",
@@ -595,6 +600,7 @@ pub(super) const fn romanian(name: CommandName) -> &'static str {
         CommandName::ListDevices => "Afișați dispozitivele asociate",
         CommandName::StartPairing => "Asociați un dispozitiv",
         CommandName::RevokeDevice => "Revocați un dispozitiv",
+        CommandName::SetDeviceAccounts => "Alegeți conturile unui dispozitiv",
         CommandName::ConnectServer => "Conectați-vă la un server dail",
         CommandName::TrustServer => "Acceptați serverul dail și asociați dispozitivul",
         CommandName::DisconnectServer => "Deconectați-vă de la serverul dail",
@@ -812,6 +818,9 @@ pub(super) const fn spanish_help(name: CommandName) -> &'static str {
         }
         CommandName::RevokeDevice => {
             "Revocar un dispositivo vinculado: pierde el acceso al servidor dail."
+        }
+        CommandName::SetDeviceAccounts => {
+            "Elegir qué cuentas de este servidor dail lleva un dispositivo vinculado."
         }
         CommandName::ConnectServer => {
             "Enlazar este perfil con un servidor dail y mostrar la huella de su certificado."
@@ -1033,6 +1042,9 @@ pub(super) const fn romanian_help(name: CommandName) -> &'static str {
         CommandName::RevokeDevice => {
             "Revocați un dispozitiv asociat: își pierde accesul la serverul dail."
         }
+        CommandName::SetDeviceAccounts => {
+            "Alegeți ce conturi ale acestui server dail are un dispozitiv asociat."
+        }
         CommandName::ConnectServer => {
             "Legați acest profil de un server dail și afișați amprenta certificatului său."
         }
@@ -1165,6 +1177,7 @@ pub(super) const fn portuguese_brazil(name: CommandName) -> &'static str {
         CommandName::ListDevices => "Mostrar os dispositivos pareados",
         CommandName::StartPairing => "Parear um dispositivo",
         CommandName::RevokeDevice => "Revogar um dispositivo",
+        CommandName::SetDeviceAccounts => "Escolher as contas de um dispositivo",
         CommandName::ConnectServer => "Conectar a um servidor dail",
         CommandName::TrustServer => "Confiar no servidor dail e parear",
         CommandName::DisconnectServer => "Desconectar do servidor dail",
@@ -1287,6 +1300,7 @@ pub(super) const fn portuguese_portugal(name: CommandName) -> &'static str {
         CommandName::ListDevices => "Mostrar os dispositivos emparelhados",
         CommandName::StartPairing => "Emparelhar um dispositivo",
         CommandName::RevokeDevice => "Revogar um dispositivo",
+        CommandName::SetDeviceAccounts => "Escolher as contas de um dispositivo",
         CommandName::ConnectServer => "Ligar a um servidor dail",
         CommandName::TrustServer => "Confiar no servidor dail e emparelhar",
         CommandName::DisconnectServer => "Desligar do servidor dail",
@@ -1409,6 +1423,7 @@ pub(super) const fn latin(name: CommandName) -> &'static str {
         CommandName::ListDevices => "Instrumenta copulata monstra",
         CommandName::StartPairing => "Instrumentum copula",
         CommandName::RevokeDevice => "Instrumentum revoca",
+        CommandName::SetDeviceAccounts => "Rationes instrumenti elige",
         CommandName::ConnectServer => "Cum servitore dail conecte",
         CommandName::TrustServer => "Servitori dail confide et copula",
         CommandName::DisconnectServer => "A servitore dail disiunge",
@@ -1606,6 +1621,9 @@ pub(super) const fn portuguese_brazil_help(name: CommandName) -> &'static str {
         }
         CommandName::RevokeDevice => {
             "Revogar um dispositivo pareado: ele perde o acesso ao servidor dail."
+        }
+        CommandName::SetDeviceAccounts => {
+            "Escolher quais contas deste servidor dail um dispositivo pareado leva."
         }
         CommandName::ConnectServer => {
             "Vincular este perfil a um servidor dail e mostrar a impressão digital do certificado dele."
@@ -1819,6 +1837,9 @@ pub(super) const fn portuguese_portugal_help(name: CommandName) -> &'static str 
         CommandName::RevokeDevice => {
             "Revogar um dispositivo emparelhado: perde o acesso ao servidor dail."
         }
+        CommandName::SetDeviceAccounts => {
+            "Escolher que contas deste servidor dail um dispositivo emparelhado leva."
+        }
         CommandName::ConnectServer => {
             "Associar este perfil a um servidor dail e mostrar a impressão digital do respetivo certificado."
         }
@@ -2016,6 +2037,9 @@ pub(super) const fn latin_help(name: CommandName) -> &'static str {
         }
         CommandName::RevokeDevice => {
             "Instrumentum copulatum revoca: aditum ad servitorem dail amittit."
+        }
+        CommandName::SetDeviceAccounts => {
+            "Elige quas rationes huius servitoris dail instrumentum copulatum ferat."
         }
         CommandName::ConnectServer => {
             "Hanc profilem cum servitore dail conecte et vestigium testimonii eius monstra."

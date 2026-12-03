@@ -124,7 +124,6 @@ const fn row(name: CommandName) -> Row {
         // Only through the palette everywhere: queries (the front ends show their data without
         // running them) and the forms PAR-5 and PAR-6 add.
         N::GetSettings
-        | N::UpdateAccount
         | N::RemoveIdentity
         | N::SetMailboxIdentity
         | N::ListRules
@@ -146,6 +145,10 @@ const fn row(name: CommandName) -> Row {
         // The GUI's password form (account settings, problems); the TUI's only through the
         // palette.
         N::SetPassword => Row(C, P, C),
+        // *Edit servers…* (PAR-5) opens a form whose *Save and test* runs it: the GUI's account
+        // actions, the TUI's row under each account, the phone's *Servers* link. The display
+        // name stays the palette's.
+        N::UpdateAccount => Row(C, C, C),
         N::SetIdentity => Row(F, P, P),
         // The GUI's folder menu and list buttons; on touch the drawer's folder sheet, after a
         // long press on the folder (TCH-4).
@@ -193,7 +196,8 @@ const fn row(name: CommandName) -> Row {
         // Touch has no visible control for it (the back arrow shows only over other panes).
         N::ClearSearch => Row(C, C, P),
         // The dail server (ADR 0017). *Pair a device…* in the Devices settings of the GUI and
-        // the TUI (`actions::server_actions`): its dialog's *Pair* runs it (SRV-QR1). Phones
+        // the TUI (`actions::server_actions`): its dialog's *Pair* runs it (SRV-QR1), with the
+        // accounts ticked in the dialog (SRV-17; *Every account* by default). Phones
         // pair as devices (SRV-7) and draw no QR code, so touch keeps the palette.
         N::StartPairing => Row(C, C, P),
         // *Connect to a dail server instead* in the account wizards (SRV-6), *Connect to a dail
@@ -211,5 +215,11 @@ const fn row(name: CommandName) -> Row {
         N::DisconnectServer | N::RevokeDevice => Row(F, F, F),
         // The Devices settings draw `state.devices` without running the query.
         N::ListDevices => Row(P, P, P),
+        // A device's account scope (SRV-17, `scope::device_checklist` and `own_checklist`): a
+        // checkbox per account and *Every account* under each device in the Devices settings
+        // (on the server and on a device that carries every account) and in *Accounts on this
+        // device* of a linked device's Accounts settings; the TUI's Enter on those rows, the
+        // phone's On/Off segments in the same places.
+        N::SetDeviceAccounts => Row(C, C, C),
     }
 }

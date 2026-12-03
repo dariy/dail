@@ -334,6 +334,7 @@ fn agents_may_pull_but_not_push() {
     read(&mut m, Some(COPY), None);
     let mcp = |n| app_core::Ctx {
         origin: Origin::Mcp,
+        device: None,
         ..ctx(n)
     };
     m.engine
@@ -503,6 +504,7 @@ fn set_settings_account_errors() {
     assert!(err.to_string().starts_with("ERR004: "));
     let mcp = app_core::Ctx {
         origin: Origin::Mcp,
+        device: None,
         ..ctx(50)
     };
     let first = m.account;

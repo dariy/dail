@@ -75,6 +75,7 @@ fn rule_ctx(seed: u128) -> Ctx {
         now_ms: T0,
         id_seed: seed << 64,
         origin: Origin::Rule,
+        device: None,
     }
 }
 
@@ -641,6 +642,7 @@ fn agents_may_list_save_and_apply_rules() {
         now_ms: T0,
         id_seed: 60 << 64,
         origin: Origin::Mcp,
+        device: None,
     };
     m.engine
         .dispatch(

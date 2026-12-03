@@ -124,6 +124,7 @@ impl Phone {
             now_ms: NOW,
             id_seed: self.seed << 64,
             origin: Origin::Gui,
+            device: None,
         };
         self.engine.dispatch(cmd, &ctx).unwrap();
     }
@@ -153,6 +154,7 @@ impl Phone {
             now_ms: NOW,
             id_seed: self.seed << 64,
             origin: Origin::Runtime,
+            device: None,
         };
         self.engine.ingest(event, &ctx).unwrap();
     }
@@ -188,6 +190,7 @@ impl Phone {
                     now_ms: NOW,
                     id_seed: self.seed << 64,
                     origin: Origin::Gui,
+                    device: None,
                 };
                 let name = request.cmd.command_name();
                 if let (app_mobile::Purpose::Bodies(thread), Some(bodies)) =
@@ -255,6 +258,7 @@ pub fn rich_phone() -> Phone {
             now_ms: NOW,
             id_seed: phone.seed << 64,
             origin,
+            device: None,
         };
         let receipt = phone
             .engine

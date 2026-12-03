@@ -62,6 +62,7 @@ graph LR
   tui --> front
   tui --> theme
   front --> core
+  front --> theme
   cli --> mcp
   cli --> gui
   cli --> tui
@@ -101,11 +102,16 @@ dail account password --email me@gmail.com           # alias for exec set_passwo
 ```
 
 `app-front` (ADR 0004) is the toolkit-free half of the front-ends: palette flows and ranking, the keymap, formatting,
-the status and approval projections and the body tracking. It depends on `app-core` only (no toolkit, no tokio), so the
+the status and approval projections and the body tracking. It depends on `app-core` and `app-theme` (the built-in themes
+the palette offers, ADR 0004 amendment) only (no toolkit, no tokio), so the
 GUI and the TUI share these rules and neither re-derives the other's. `app-gui` and `app-tui` don't depend on each
 other. Modules: `format` (dates in local time: the front end passes a `Zone`, the UTC offset at each instant, MISC-46; addresses, sizes), `body` (the reader's body tracking: which
 `get_thread {include_body: true}` to submit — `Bodies::rich()` adds `rich_body` for the GUI —, the bodies taken from its
-receipt with their `document`, `links`), `status` (sync text, problems,
+receipt with their `document`, `links`), `servers` (PAR-5: the *Edit servers* form, `servers::Form` — an account's
+two servers as `host:port[:tls|starttls]` text, what is wrong with them, `update_account` with the ones that changed
+then `test_account`, and the test's answer as a change of the account's status; the GUI's wizard, the TUI's setup
+and the phone's setup sheet draw it, reached from `account_actions`' *Edit servers…*, the TUI's row under each
+account and the phone's *Servers* link), `status` (sync text, problems,
 pending ops), `approvals` (the cards of agents' send requests), `actions` (PAR-1: `thread_actions(state, ids)`,
 `mailbox_actions(state, id)`, `account_actions(state, id)`, each a list of `Entry {label, icon, run, primary}` — an
 `i18n::Key`, an `app_theme::Icon` name, a `Run` (a `Command`, or plain data naming a palette flow and its target,
@@ -113,7 +119,7 @@ resolved by `Run::flow`) and whether a short bar shows it as an icon (at most fo
 Junk/Not junk, one read, star and pin toggle by the threads' state, *Move…*, and for one thread *Make a rule…*;
 mailboxes: *New subfolder…*, *Rename…* (not the Inbox), favourites pin, show/hide, focus, *Mark all read*, *Empty
 Trash*/*Empty Junk* (only those folders), *Apply rules*, *Offline window…*, *Delete…* (not the Inbox); accounts:
-*Test*, *Re-enter password*, *Sending addresses…*, *Remove…*, no *Servers…* yet (PAR-5); the GUI's bulk bar, row
+*Test*, *Re-enter password*, *Edit servers…* (PAR-5), *Sending addresses…*, *Remove…*; the GUI's bulk bar, row
 hover icons and context menu, folder menu and account buttons and the phone's bulk bar and reader toolbar draw
 from them), `message_actions` (MISC-44: one message's
 actions and what each runs (an `actions::Run`: a command, or a palette flow) — Reply, Reply all, Forward,
@@ -497,7 +503,7 @@ A device with a remote profile runs its own engine over a *mirror* of a dail ser
   `quarantined`, `compaction` (its own store), `metered` (its own network) and `saves` (`save_attachments`); the rest
   (keyring, sync, polls, fetches, searches, discovery, certificate offers, `serve_error`, `serve`) is the server's. `diff(a, b).apply(a)` gives
   `b` on every other field, order included (a proptest over random triage sessions).
-- **`state.link: Option<LinkState{status: connecting|online|offline, revision, queued, rejected}>`**: present only in
+- **`state.link: Option<LinkState{status: connecting|online|offline, revision, queued, rejected, device?}>`**: present only in
   mirror mode. While it is set, every input still applies locally (optimistic), but `dispatch` and `ingest` return only
   the effects for which `Effect::is_device_local()` holds: `persist_state`, `schedule_tick`, `inspect_attachment`,
   `save_attachments`, `compact_store` and the update effects. Mail-server, keyring, discovery, full-text-index and
@@ -508,7 +514,7 @@ A device with a remote profile runs its own engine over a *mirror* of a dail ser
   locally and are appended to `link.queued` as `QueuedCommand{request_id, seed /* the call's id_seed, as a decimal
   string */, origin, command, queued_at_ms}` (the receipt lists `link`); **`refuse`**, the destructive commands the
   server runs, the account, identity, certificate and settings-account commands, `start_pairing`, `revoke_device`,
-  `approve_request`, `reject_request`, and `sync_now`, `pull_settings`, `push_settings` (only meaningful now), fail
+  `set_device_accounts`, `approve_request`, `reject_request`, and `sync_now`, `pull_settings`, `push_settings` (only meaningful now), fail
   with `error_014_refused_offline` (ERR014) and change nothing (a queued `start_pairing` would keep its code-bearing
   seed in the state); **`local`**, every `client`/`client_with_blob` command and every query, run as usual. While
   online nothing is queued, as the runtime forwards the command (SRV-5). The runtime reports a replayed command's fate
@@ -525,11 +531,55 @@ A device with a remote profile runs its own engine over a *mirror* of a dail ser
   not left in the local store. Neither is recorded in history. Fixtures: `tests/replay/remote_offline.jsonl`,
   `tests/replay/remote_replay.jsonl` (queue, refusals, delivered, rejected, retried).
 - **Pairing and the link** (SRV-2; fixture `tests/replay/devices.jsonl`). On the server, `state.devices:
-  IndexMap<DeviceId, Device{id, name, role: user|agent, paired_at_ms, last_seen_ms?}>` is shared (part of `StateDiff`,
+  IndexMap<DeviceId, Device{id, name, role: user|agent, paired_at_ms, last_seen_ms?, accounts}>` is shared (part of `StateDiff`,
   so a paired desktop lists them); no token or token hash is in state (the server keeps the hash in `config.toml`,
   SRV-3). `start_pairing` returns its code in the receipt only and emits `OpenPairing`; `revoke_device` emits
   `RevokeDevice`; the runtime reports `DevicePaired` and `DeviceSeen`, and `ServeFailed` (into the shared
-  `status.serve_error`, cleared by the next pairing) when it cannot open a code or revoke. On a device,
+  `status.serve_error`, cleared by the next pairing) when it cannot open a code, revoke or store a scope.
+- **Account scope** (ADR 0017 Amendment 1, SRV-15; fixture `tests/replay/device_scope.jsonl`). `Device.accounts:
+  AccountScope` is `all` (the default, left out of JSON) or `{"only": [AccountId]}` (a `BTreeSet`, so sorted; may be
+  empty). `set_device_accounts` and `start_pairing {accounts}` check every named account exists (`ERR004`
+  `account`); the code carries the scope in `OpenPairing.accounts` to the device it pairs. `Ctx.device:
+  Option<DeviceId>` (absent from JSON when `None`, like `ReplayRecord.device`) is the paired device a dail server
+  authenticated for the submission (`SessionClient::submit_from_device`); it is `None` for every local input. An
+  `add_account` whose `ctx.device` names a device with an `only` scope adds the new account to that scope (no other
+  device's), and `remove_account` takes the account out of every scope; each changed scope emits
+  `Effect::SetDeviceAccounts{id, accounts}`, which `ServeHub` writes to the device's `[[serve.devices]]` row (server
+  only, never device-local; a failure is `ServeFailed`). On a device, `Event::LinkIdentified{device}` (the `hello`
+  answer's device ID, ingested by the link task before it replays its queue) sets `link.device`; ignored without a
+  link.
+- **The server enforces the scope** (ADR 0017 Amendment 1, SRV-16; `scoping.rs`, tests `tests/it/scoped.rs`). `device_scope(state, id)` is a
+  device's `accounts` (a device the state does not know carries nothing). `scope_state(state, scope)` is the
+  projection a device sees, decided field by field by exhaustive destructuring: `accounts`, `mailboxes`, `messages`,
+  `threads`, `drafts`, `outbox`, `approvals` keep the entries of the carried accounts; `devices` keeps every device
+  (a user device revokes from its list) with each `only` scope cut to the carried accounts, so no other account's ID
+  shows; `settings` is the server's but `settings_account`, `pinned_mailboxes` and `hidden_mailboxes` lose what
+  names another account; `status` keeps the carried part of `sync`, `searches`, `cert_offers`, `bodies_in_flight`,
+  `drafts_saving`, `backfilling`, `fetching`, `saves` and the hits of `index_searches`, and the server-wide
+  `keyring_error`, `next_poll_ms`, `discovery`, `serve_error`, `serve` (the device-local fields are never sent
+  anyway); `synced` keeps the document (theme, shared preferences, rules: server-wide) but `source`, `copy` and
+  `pulling_from` only when that account is carried, and an `error`'s mailbox only when carried; `view` starts empty.
+  `All` is the state itself. `Command::account_reach(state)` (an exhaustive match next to `placement()`) gives the
+  accounts a command names directly or through a mailbox, thread, message, draft, pending op, approval or folder
+  key, whether it names an ID the state lacks (`unknown`), and whether it acts on every account (`every`: `save_rule`,
+  `delete_rule`, `enable_rule`; a rule runs on all of them). Not tied to an account: settings, the device's view and
+  appearance, queries without an account, `add_account` (it joins the scope), `discover_servers`, `push_settings`,
+  `pull_settings {}`, `sync_now {}` and `retry_pending_ops {}` (narrowed to the carried accounts by the engine), and the
+  device, pairing, link and update commands; `start_pairing` and `set_device_accounts` name accounts but are user only
+  (a user device may widen a scope; for it the scope is a choice). `undo`/`redo` reach what the history step they
+  would apply reaches. In `Engine::dispatch`, an input whose `ctx.device` has an `only` scope is refused with
+  `error_015_outside_device_scope` (ERR015, nothing changes) unless `AccountReach::within(scope)`: every named account
+  carried, no unknown ID (an ID of another account and one that does not exist get the same refusal, so the answer
+  says nothing about other accounts), and for `every` all of the server's accounts carried. Its queries, and the
+  commands that do not run on a server (`client` placement: its view, appearance, `save_attachments`), then run on a
+  throwaway engine over `scope_state`: receipts hold only the carried accounts, changes are dropped, and only a
+  query's effects run (a search reaches the carried accounts' servers only). `Engine::preview` goes through the same
+  path. The tests pin the projection, the reach of every command, the refusals, undo/redo, rules, an agent scoped to
+  one account, a user device widening its own scope, a preview and an unknown device.
+- **On a device**, an account that leaves the mirror (`remote_synced` removes it, in a snapshot or a diff: the scope
+  changed or the server removed it) emits `persist_state` of `PersistDelta::BlobsDropped(ids)`: the cached bodies of
+  its messages that no remaining message names, which the store deletes from `blobs/` (a snapshot store ignores it).
+  On a device,
   `link.server: Option<ServerEndpoint{host, port, offered?, pairing?, fingerprint?, token?: SecretRef}>` and `link.error`:
   `connect_server` sets the server (and turns mirror mode on) and emits `ProbeServer`; `ServerOffered` records the
   fingerprint the server presented (`offered`; an offer from another host or port is ignored); `trust_server` records
@@ -928,8 +978,18 @@ Every state change and reply calls the front-end's wake-up callback. `Bridge::ow
 (drafts saved) when the bridge closes; `Bridge::attach(conn)` leaves the owner running. `is_gone()` says that the
 session went away (shut down, or the owner process ended). Only the `tui`, `cli`, `batch`, `mcp`
 and `mcp_allow_send` origins may be claimed, so a local client can't pose as the GUI or the runtime (an attached
-`dail tui` claims `tui`, a user origin like `cli`). The wire form of `add_account` carries the
-password (it must reach the owner's keyring; the socket is user-only); everywhere else `Secret` serializes as `<redacted>`.
+`dail tui` claims `tui`, a user origin like `cli`). Secrets travel one way only, from a client to the process that runs
+the command (SRV-14): a client's `submit` and `preview`, here and from a device to its dail server, send the command's
+wire form (`app_sync::wire`), which carries the value of every `Secret` field: the password of `add_account` and
+`set_password`, the code of `trust_server` (they must reach the owner's keyring; the socket is user-only, the server's
+link is TLS with a pinned certificate). The fields are named by an exhaustive match over `Command` (no `_ =>`), and a
+test checks it against the `writeOnly` fields of the command schema. Everywhere else `Secret` serializes as
+`<redacted>`, so nothing an owner or a server sends back (receipts, previews, errors, `state`, `watch` diffs, approvals,
+a resend's answer from memory, `serve/answers/`) carries one; the server uses them only for its keyring and its own
+connections to mail servers (`serve.rs`, `ipc.rs` and `app-testkit/tests/it/remote_accounts.rs` pin both directions).
+A command holding a secret is never queued offline (its placement is `client` or its offline policy `refuse`), since
+the queue is stored in its redacted form. Two values a server hands out by design are not command secrets: the device
+token in `pair`'s answer, and the pairing code in `start_pairing`'s receipt (shown to the user who asked for it).
 Transport failures are JSON-RPC errors (`-32600` bad request, `-32601` unknown method, `-32602` bad params or origin,
 `-32603` session closed).
 
@@ -974,27 +1034,39 @@ serve` (§5.6) runs the server; remote profiles (§5.6 *Remote profiles*, `app_s
   Without a hub (`LiveBackend` not serving) both effects fail with `ERR210` → `serve_failed`.
 - **Protocol v1** (`serve::PROTOCOL`; the first request is `pair` or `hello`, anything else, a wrong token or another
   protocol number gets an error and the connection is closed):
-  `pair {code}` → `{token, device: {id, name, role}, protocol, instance}`;
+  `pair {code}` → `{token, device: {id, name, role, accounts?}, protocol, instance}`;
   `hello {token, protocol, client_version}` → `{protocol, server_version, instance, device}` (`instance`: a UUID per
-  server process, so a device sees a restart);
+  server process, so a device sees a restart; `device.accounts` is the device's scope, left out when `all`, SRV-15);
   `submit {origin, command, request_id, seed}` → as on the socket. Roles: `user` claims `gui`, `tui`, `cli`, `batch`;
   `agent` only `mcp` (and `mcp_allow_send` with `ServeOptions::allow_send`); others get `-32004`. `seed` (a `u128` as a
-  decimal string) is the dispatch's `Ctx::id_seed` (`SessionClient::submit_seeded`), so IDs equal those the device made
-  offline. The answers to each device's last 1024 `request_id`s are kept (`REPLAY_MEMORY`): a resend gets
+  decimal string) is the dispatch's `Ctx::id_seed` and the authenticated device its `Ctx::device`
+  (`SessionClient::submit_from_device`), so IDs equal those the device made offline and an account it adds joins its
+  scope. The answers to each device's last 1024 `request_id`s are kept (`REPLAY_MEMORY`): a resend gets
   the stored answer without a dispatch. Those of commands that are not queries (and not `start_pairing`, whose
   receipt holds the pairing code) are also written to `<profile>/serve/answers/<device-id>.json` (user-only
   permissions, at most 1024, oldest first, rewritten after each such submission; read when the device first submits
   after a start; removed on `revoke_device`), so a device's replay after a restart of the server is not dispatched
   twice (SRV-5b);
-  `preview`, `flush` as on the socket; `state` → `{revision, state}` (`state` is `StateDiff::snapshot`, so no `view`,
-  `update` or `link`; `revision` is `AppState::revision`);
+  `preview` as on the socket, with the device as `Ctx::device` (`SessionClient::preview_from_device`), `flush` as on
+  the socket; `state` → `{revision, state}` (`state` is `StateDiff::snapshot` of the state on the device's account
+  scope, `scope_state` of §4.7, so no `view`, `update` or `link`; `revision` is `AppState::revision`);
   `watch {since?, instance?}` → `null`, then only `changed {revision, diff}` after each burst of changes, starting with
-  the change since `since` when that state is among the last 16 the server saw and `instance` is its own, else
-  `resync {revision, state}` (a snapshot);
-  `blob {id}` (64 hex) → `{bytes}` (base64) or `null`;
+  the change since `since` when that state is among the last 16 the server saw, `instance` is its own and the device's
+  scope was the same then, else `resync {revision, state}` (a snapshot). Everything is on the device's scope: the
+  server keeps one **feed per scope** being watched (the last state on the scope and a broadcast of its `changed`
+  notifications), advanced once per change of the session's state by the task that records the history, so a diff is
+  computed once per scope, not per watcher; a scope nobody watches is dropped. A watcher that falls more than 64
+  notifications behind gets a `resync`. A change of the device's own scope (`set_device_accounts`, an account it adds,
+  one removed) moves its watch to the new scope's feed with a `resync` at once; offline, the next connection's
+  `state` brings the new scope;
+  `blob {id}` (64 hex) → `{bytes}` (base64) or `null`: `null` also when no message of an account the device carries
+  has that body (`carries_blob`), the same answer as for a body the server lacks;
   `put_file {name, bytes}` → `{path}`: at most 25 MiB (`MAX_UPLOAD_BYTES`, `-32003` beyond), stored as
   `serve/uploads/<uuid>/<name>` with `app_io::mime::safe_file_name`, for `attach_file`. `serve::sweep_uploads`
   removes the folders no draft names once they are a day old (`UPLOAD_MAX_AGE`); `dail serve` runs it at start.
+  A `submit` from a device runs with its scope (§4.7): a command reaching an account it does not carry is
+  `{"rejected": {"error": "error_015_outside_device_scope", …}}`, its queries (search included) answer from the
+  carried accounts only.
   Each answered request reports `DeviceSeen` at most once a minute per device. Error codes: `-32001` not authorized,
   `-32002` protocol mismatch, `-32003` too large, `-32004` origin refused, plus the socket's.
 
@@ -1136,7 +1208,12 @@ set; `config.toml` keeps no accounts, ERR108 unchanged); the engine writes `[rem
   (200) messages with a body on the server (INBOX first, then the other mailboxes, each newest first; none above
   `PREFETCH_MAX_BYTES`; skipped on a metered network) that the local store lacks, over `preload_connections` (2)
   connections of its own (the commands' connection is never blocked), and keeps them (blob cache). It stops with the
-  connection. A failed dial or a lost connection is `link_failed{error}` (offline, the error in `link.error`; never
+  connection, and starts again after each `resync` (once the engine has it), so a widened scope's accounts are
+  pre-loaded and a narrowed one's are not (the server answers `null` for them anyway). **Scope** (SRV-16): the
+  mirror holds only the accounts the device carries; one that leaves (a `resync` on a narrower scope, online at once
+  or at the next connection) is removed with its mail from the mirror and the store, and its cached bodies with
+  `PersistDelta::BlobsDropped` (§4.7). A queued command for it is refused on replay with `ERR015` and lands in
+  `link.rejected`, a problem like any refusal. A failed dial or a lost connection is `link_failed{error}` (offline, the error in `link.error`; never
   the token), then a pause of `backoff_min` (1 s) doubling to `backoff_max` (60 s), reset after a connection; a server
   restart (new `instance`) is a lost connection followed by a fresh snapshot. A link that is removed or re-pinned ends
   the connection at once. The task is aborted (and the client dropped) when the session shuts down.
@@ -1190,6 +1267,20 @@ with `actions::rejection_actions` (*Retry all*: `retry_offline` re-queues every 
 settings (`server::devices`, `server::shows_devices`: devices paired, or this front end can pair) list each device
 with its role, pairing date and last connection, `actions::device_actions` (*Revoke…*, confirms) and *Pair a
 device…* (`actions::server_actions`).
+Account scopes in the front ends (SRV-17, `app_front::scope`, ADR 0017 Amendment 1): each device row says what it
+carries (`DeviceRow.accounts`: *Accounts: Every account*, *2 of 5 accounts*, or *Chosen accounts* where this front
+end does not see every account) and this device's own row adds *this device*. `scope::device_checklist` gives
+another device's checklist: *Every account* (*Also the ones added later*) then a box per account, each box with the
+`set_device_accounts` a tap runs (`scope::toggled`: *Every account* ticks to `all` and unticks to the accounts there
+are now; unticking one account under `all` keeps the others). `scope::access` decides: on the server always; on a
+linked device only while online (else `Offline`, boxes disabled with the reason), and for another device only if
+this one carries every account (`scope::sees_every_account`; else `ReadOnly`, no boxes, the reason: a scoped
+device sees other scopes cut, so a change would drop the accounts it does not see). `scope::own_checklist` is
+*Accounts on this device* (`link.device`, a device of the user), which narrows or widens its own scope.
+`scope::accounts_note` heads a linked device's Accounts settings (*These accounts live on <server>; changes apply
+there.*), and `rules::Panel.locked` (`scope::rules_locked`) makes a scoped device show the rules without their
+edit controls. `PairDialog` holds the scope a new device gets (`account_checks`, `toggle`; *Every account* by
+default) and sends it in `start_pairing`.
 
 **On phones** (SRV-7; `app-host`, `app-mobile`, §7.5, §7.6). The setup's first step on a profile without accounts
 offers *Connect to a dail server* beside the providers; *Next* opens `ConnectFlow` drawn into the setup sheet
@@ -1253,7 +1344,7 @@ tailnet address with `--advertise <MagicDNS name>`, pairs a desktop, and covers 
   index/             # full-text index of downloaded bodies (tantivy, ADR 0005; derived, rebuildable)
   backups/20261020T081500Z/{config.toml,state.redb}   # daily, newest 7 (`store::backup`)
   state.redb.broken-<time>     # a cache that did not open, set aside (`dail doctor` lists them)
-  logs/replay-YYYYMMDD.jsonl   # {"t":ms,"seed"?:u128,"origin":"mcp","input":{"command":…}|{"event":…}} — bodies/secrets redacted
+  logs/replay-YYYYMMDD.jsonl   # {"t":ms,"seed"?:u128,"origin":"mcp","device"?:uuid,"input":{"command":…}|{"event":…}} — bodies/secrets redacted
   serve/             # `dail serve` only (ADR 0017), 0700: key.p256 (raw P-256 scalar), cert.der, uploads/<id>/<name> (0600 files),
                      #   answers/<device-id>.json (0600: the last ≤1024 non-query answers per device, SRV-5b)
 ```
@@ -1280,7 +1371,8 @@ steps + final state with `insta` and checks that replaying twice is identical.
   written when not all default; UX-1) and one `[[account]]`
   table per account (`id, display_name, email, preset, imap, smtp, secret` — `SecretRef` only; `status` is runtime state
   and not saved). A profile that serves (ADR 0017) also has `[[serve.devices]]` (`id, name, role, token_sha256,
-  paired_at_ms`; absent otherwise); it loads into `state.devices`, and only `dail serve` writes it
+  paired_at_ms`, and `accounts = [..]` when the device carries only some accounts: a missing key is every account, as
+  in every row written before SRV-15; absent otherwise); it loads into `state.devices`, and only `dail serve` writes it
   (`ConfigStore::update_serve`, under the same lock as every other change). A remote profile (ADR 0017, §5.6) has
   `[remote]` (`host, port, fingerprint` — the pinned SHA-256, 64 lower-case hex — and `[remote.token]`, the
   `SecretRef` of the device token; absent otherwise), which loads into `state.link` (`connecting`, the pinned server)
@@ -1415,7 +1507,12 @@ and that every `Palette` entry is offered by the palette.
   exhaustive match over `CommandName` that says how each command gets its arguments: from the view first (the selection or open thread, its
   newest message, the composer's draft, the open mailbox's account), otherwise from second-step pickers (mailboxes —
   *Move to…* offers the thread's account only —, threads, drafts, accounts, pending ops, settings, panes,
-  attachments, free text, and a confirmation for `remove_account`). `add_account` opens the account wizard,
+  attachments, fixed options, free text, and a confirmation for `remove_account`). A closed set is a list, never typed
+  (PAR-3): the key preset, the theme mode then a built-in theme of that mode, an account's addresses, the update
+  interval, the offline window (the default, 200, 500, 1000, 5000 or all), the list filter, the command to bind, and
+  the values of the settings that are not numbers (`palette::setting_choices`, which the phone's settings reuse); the
+  current value says *current*. Free text is left for open answers (names, addresses, queries, paths, numbers, codes),
+  and `text_is_asked_only_for_open_answers` pins that list. `add_account` opens the account wizard,
   `update_draft` opens the draft in the composer; `open_palette` and `restore_draft` are not offered. Query results
   (`get_settings`, `search`, …) open in a read-only window as `app_front::result`'s document (MISC-22: sections of
   labelled fields and rows; a row that shows a thread or a mailbox opens it), with a *Raw data* toggle for the JSON.
@@ -1482,7 +1579,8 @@ and that every `Palette` entry is offered by the palette.
   Keyboard: the preset (`set_key_preset`), a filter, and every bound command by category with its first doc sentence
   and key caps; *Change…* opens the palette at `set_keybinding`. General: undo-send window, polling, notifications
   (a switch), undo history (`set_setting`). Accounts: a card per account with `app_front::actions::account_actions`
-  (PAR-1): *Test*, *Re-enter password*, *Sending addresses…* (the palette's `set_identity` step for that account) and
+  (PAR-1): *Test*, *Re-enter password*, *Edit servers…* (the wizard's *Edit servers* step, PAR-5), *Sending
+  addresses…* (the palette's `set_identity` step for that account) and
   *Remove…* (the palette's confirmation, then `remove_account {confirm: true}`), and *Add account*. Every control
   sends a command; the page holds only a filter.
 - **Rules** (SET-5, ADR 0015): `open_settings {section: "rules"}` on every front end, drawn from
@@ -1619,13 +1717,19 @@ and that every `Palette` entry is offered by the palette.
   arrived yet.
 - **dail server and Devices** (Accounts settings, SRV-6): on a device, a *dail server* card with the link's details
   and `actions::link_actions`; on a server or a device (`server::shows_devices`), *Devices*: a row per device (name;
-  role · paired · last seen) with *Revoke…* (`actions::device_actions`, the palette confirms), *No device is paired
-  yet.* when empty, and *Pair a device…*.
+  role · paired · last seen, then *Accounts: …*) with *Revoke…* (`actions::device_actions`, the palette confirms),
+  under it the device's account checkboxes (`scope::device_checklist`, wrapped; a click submits its
+  `set_device_accounts`; disabled offline, only the reason where read-only), *No device is paired yet.* when empty,
+  and *Pair a device…*. On a linked device the Accounts tab starts with `scope::accounts_note` and has an *Accounts
+  on this device* card after the account cards (`scope::own_checklist`, SRV-17). A scoped device's Rules tab shows
+  the reason (`rules::Panel.locked`) and the rules without their switch, *Edit…* and *Delete*; *Add a rule…* is
+  disabled.
 - ***Pair a device…*** (`app_gui::pairing`, ADR 0017, SRV-QR1): a modal over `app_front::pairing::PairDialog`. Opened
   by the Devices settings' *Pair a device…* (`app_front::actions::server_actions`, shown while
   `pairing::can_pair`), or by a `start_pairing` from the palette (its role and name questions; the shell re-tags the
   command `Background::Pairing` and opens the dialog waiting for it). Form: role (radio), name, *Pair* →
-  `start_pairing`. Then the code (monospace, *Copy code* → clipboard, toast), role and name, the time left (repaints
+  `start_pairing`. SRV-17: under the name, *Which accounts does it carry?* with a checkbox for *Every account* (ticked by
+  default) and each account (`PairDialog::account_checks`, `toggle`). Then the code (monospace, *Copy code* → clipboard, toast), role and name, the time left (repaints
   each second; *expired* after), the address, the fingerprint in groups of four, and the QR code of the `dail://pair`
   link: whole-pixel square modules, at least 4 px and about 264 pt with the 4-module quiet zone, black on white even in
   dark themes. No known address: a hint to start `dail serve --advertise`. A refusal, or a new `status.serve_error`,
@@ -1867,8 +1971,13 @@ registry, keymap and palette flows as the GUI (`app-front`, ADR 0004); it never 
   (`server::details`; the fingerprint on two rows), each refused command (title; error · time) with its *Retry all*
   and *Dismiss* rows (`actions::rejection_actions`), then *Retry refused changes* and *Disconnect…*
   (`actions::link_actions`); then *Devices* (`server::shows_devices`): a row per device (name; role · paired · last
-  seen) with *Revoke…*, and *Pair a device…*. Enter on an action row runs its entry (a confirmation opens the
+  seen · *Accounts: …*) with its account rows (`[x] Every account`, `[ ] address`; Enter submits the row's
+  `set_device_accounts`; offline the rows stay without an action and a row says why; read-only only the reason) and
+  *Revoke…*, and *Pair a device…*. Enter on an action row runs its entry (a confirmation opens the
   palette). On a profile without accounts the section has *Connect to a dail server*, which opens the setup there.
+  On a linked device (SRV-17) the section's first row is `scope::accounts_note`, and *Accounts on this device* (its
+  summary, then its rows) follows *Add an account*. A scoped device's Rules section starts with the reason the rules
+  cannot be edited, drops *Add a rule…*, and ignores Enter, Space, `d` and `a` on them.
 - **Send** (Ctrl+S, or *Send* in the palette) writes typed text back first, then `send_draft`: the status line counts
   *Sending in N s · z cancels* down while the draft is read-only (`z` undoes the send, `cancel_send`). *Attach file*
   in the palette takes a typed path (`~/` is the home directory; there is no file dialog: over SSH it would open on the
@@ -1942,7 +2051,9 @@ registry, keymap and palette flows as the GUI (`app-front`, ADR 0004); it never 
   the Wave 1.5 known limitations in `ROADMAP.md`): the keyring error shows in the status line.
 - ***Pair a device…*** (`app_tui::pairing`, SRV-QR1): the GUI's dialog (§7.1) over the same `PairDialog`, from the
   Accounts section's *Pair a device…* row under *Devices* (Enter) or a `start_pairing` from the palette (`Purpose::Pairing`). Form:
-  Tab/↑/↓ toggles the role, typed text and a paste go into the name, Enter submits. Then the code, the time left
+  Tab/Shift+Tab move the focus between the name (where it starts), the kind (↑/↓/←/→/Space switch it) and the
+  accounts (SRV-17: ↑/↓ move, Space ticks; *Every account* by default); typed text and a paste always go into the
+  name; Enter submits. Then the code, the time left
   (ticks each second), the address, the fingerprint, the scan hint and the QR code in half-blocks
   (`app_front::qr::half_blocks`), black on white (explicit colours, which `colors::paint` keeps) so that it scans
   whatever the terminal's theme; with `NO_COLOR` plain glyphs drawing the light modules (`Ink::Light`, scannable
@@ -2055,7 +2166,13 @@ with `Origin::Gui` and hands its frames to Compose as JSON.
   `scan_cancelled`, `scan_failed`, §5.6 *On phones*); the scanner's own texts (title, hint, *Cancel*) come in
   `Frame.labels`. A linked phone's
   top bar subtitle starts with the link (`server::summary`) and its Accounts settings add *dail server* and
-  *Devices* groups.
+  *Devices* groups. SRV-17: the *Accounts* group's hint is `scope::accounts_note`; *Accounts on this device*
+  (`scope::own_checklist`) and, after *Devices*, an *Accounts on <device>* group per device this phone may change
+  (`scope::device_checklist`) are rows with *On* / *Off* choices (the unchosen one submits the row's
+  `set_device_accounts`, the chosen one nothing), without choices and with the reason in the group's hint while
+  offline; read-only devices get no group and *Devices* gets the reason as its hint. A scoped phone's Rules group
+  has the reason as its hint and no choices or edit buttons. Existing frame types only: the Kotlin and Swift views
+  draw them unchanged.
 - **Theme** (`app_mobile::theme`, ADR 0008). `theme` comes in the first frame and again whenever it changes: the
   theme the settings choose for the system's dark mode (`configure`'s `dark`), as the GUI chooses it (`theme` 0
   follows the system, 1 light, 2 dark, the legacy 3 and 4 the high-contrast pair; an unknown name falls back). It
@@ -2102,6 +2219,8 @@ with `Origin::Gui` and hands its frames to Compose as JSON.
   `set_draft_from`. The quote of a reply or forward is read-only
   and folded (a tap shows its header); the draft's text is scrubbed like the TUI's (unsafe characters become
   U+FFFD, line breaks stay). *Attach files* asks the host for the system file picker (`External::PickFiles{draft}`);
+  so do the palette's `attach_file`, and its `save_attachments` the save pickers (`External::SaveFiles`): their path
+  steps carry `palette::Ask::files`, and touch never asks for a path (PAR-4; the parity walk fails on a path prompt);
   the draft's files are chips with `checking…`, their size or why they cannot be sent (a tap is
   `remove_attachment`). *Send* (`send_draft`) shows while `compose::sendable` (a recipient, every file checked); the
   snackbar counts the undo window down (*Sending in N s · Undo* = `cancel_send`). Once per draft that becomes
@@ -2590,11 +2709,11 @@ credential store and the logs. It builds and is tested on every host; the iOS-on
 | `set_theme` | Mutation | `mode?: system | light | dark, light?, dark?` (theme names, slugs; at least one field); sets `theme`, `theme_light`, `theme_dark` in one undo step; agents allowed (only the look changes); an unknown name falls back to the mode's default in the GUI with a notice | UI-11 |
 | `undo` / `redo` | Mutation (not recorded) | — | M0 |
 | `open_palette` / `close_palette` | View | — | M0 |
-| `add_account` | Mutation | `preset, email, display_name?, password?, imap?, smtp?` (password → keyring via `StoreSecret`; user only, §9) | M1 |
+| `add_account` | Mutation | `preset, email, display_name?, password?, imap?, smtp?` (password → keyring via `StoreSecret`; user only, §9); from a paired device with an `only` scope (`Ctx.device`) the account joins that scope (`SetDeviceAccounts`, SRV-15) | M1 |
 | `test_account` | Query | `id` (emits `VerifyAccount`; result lands in `Account.status`) | M1 |
 | `update_account` | Mutation | `id, display_name?, imap?, smtp?` (a server change resets status to `unverified`; user only, §9) | M1 |
 | `set_password` | Mutation (no history; user only, §9) | `id, password` (write-only `Secret`) → status `unverified`, emits `PersistState`, `StoreSecret`, `VerifyAccount`; the result lands in `Account.status` | Wave 2 |
-| `remove_account` | Destructive | `id, confirm` (also emits `DeleteSecret`) | M1 |
+| `remove_account` | Destructive | `id, confirm` (also emits `DeleteSecret`; the account leaves every device scope, each stored with `SetDeviceAccounts`, SRV-15) | M1 |
 | `discover_servers` | Query | `email` → emits `DiscoverServers{email, domain}`: HTTPS autoconfig at `autoconfig.<domain>`, `<domain>/.well-known/autoconfig`, then Mozilla's ISPDB (ADR 0006); the servers (or why not) land in `status.discovery`, and asking again for the same address returns the servers found (`state: found`, no new lookup); nothing is configured | Wave 2 |
 | `sync_now` | Mutation (no history) | `account?` (lists mailboxes → fetches each; skips accounts still syncing; starts polling); on a mirror whose link is down refused with `ERR014`, never queued (§4.7) | M2, SRV-5b |
 | `pull_settings` | Mutation (no history) | `account?` (none: the settings account, `set_settings_account`, else the first account) → `{account, started}`; emits `ReadSettingsBlob{account, imap, path, known?}` unless a pull runs; the newest server copy is merged into `synced.settings` (`SettingsRead`), an invalid or oversized one is ignored with its error in `synced.error`; agents allowed | SET-2 |
@@ -2663,8 +2782,9 @@ credential store and the logs. It builds and is tested on every host; the iOS-on
 | `list_approvals` | Query | — → `{approvals: [{id, draft, account, origin, requested_ms, message: <draft as in create_draft>}]}`, oldest first | M7 |
 | `approve_request` / `reject_request` | Mutation | `id` (user only: GUI/TUI/CLI/batch origin, else `error_008_origin_not_allowed`). Approve → the `send_draft` receipt plus `approved` (undoable: cancels the send); reject → `{rejected, draft, undoable: false}` (no history) | M7 |
 | `list_devices` | Query | — → `{devices: [{id, name, role: user\|agent, paired_at_ms, last_seen_ms?}]}` in pairing order (`state.devices`); agents allowed; placement `server` | SRV-2 |
-| `start_pairing` | Mutation (no history, like `sync_now`) | `role: user\|agent, name` (trimmed, 1–64 characters, no control characters, else `ERR002` on `name`) → `{code, role, name, expires_at_ms, undoable: false}`: `code` is 8 RFC 4648 base32 characters from 40 bits of `id_seed` (`link::pairing_code`), valid 10 minutes, in the receipt only (never in state; the audit line leaves out the call's seed); emits `OpenPairing{code: Secret, role, name, expires_at_ms}`; user only; placement `server`; on a mirror whose link is down refused with `ERR014` (as `revoke_device`), never queued (§4.7) | SRV-2, SRV-5b |
+| `start_pairing` | Mutation (no history, like `sync_now`) | `role: user\|agent, name` (trimmed, 1–64 characters, no control characters, else `ERR002` on `name`), `accounts?` (default `all`; an unknown account `ERR004`, SRV-15) → `{code, role, name, expires_at_ms, accounts?, undoable: false}`: `code` is 8 RFC 4648 base32 characters from 40 bits of `id_seed` (`link::pairing_code`), valid 10 minutes, in the receipt only (never in state; the audit line leaves out the call's seed); emits `OpenPairing{code: Secret, role, name, expires_at_ms, accounts}`; user only; placement `server`; on a mirror whose link is down refused with `ERR014` (as `revoke_device`), never queued (§4.7) | SRV-2, SRV-5b |
 | `revoke_device` | Destructive | `id, confirm` → `{revoked, name, undoable: false}`; without `confirm` `ERR006`, unknown `ERR004` (`device`); emits `RevokeDevice{id}`; user only; placement `server` | SRV-2 |
+| `set_device_accounts` | Mutation (no history: `undo` is open to agents, which must not widen a scope) | `device, accounts: "all" \| {"only": [AccountId]}` → `{device, name, accounts, previous, undoable: false}`; unknown device or account `ERR004` (`device`, `account`); emits `SetDeviceAccounts{id, accounts}`; user only; placement `server`; refused offline (`ERR014`); palette only until SRV-17 | SRV-15 |
 | `connect_server` | Mutation (no history) | `host, port` → `{host, port, undoable: false}`: `link` with `server{host, port}`, status `connecting`, and `ProbeServer{host, port}`; a profile with accounts `ERR013`, a bad host or port 0 `ERR002`, a link already pinned `ERR005` (`server link`); user only; placement `client` | SRV-2 |
 | `trust_server` | Mutation (no history) | `fingerprint, code: Secret` → `{host, port, fingerprint, undoable: false}`: the fingerprint (hex, colons and case ignored) must equal `link.server.offered` (`ERR002` on `fingerprint`: none offered yet, mismatch, malformed), `code` 8 base32 characters (case ignored, `ERR002` on `code`); sets `server.pairing` to the fingerprint and `server.token` = `SecretRef::for_server(uuid(id_seed))` (a retry keeps the first one) and emits `PairWithServer{host, port, fingerprint, code, secret}`; the fingerprint is pinned (`server.fingerprint`) only by `ServerPaired`, and `LinkFailed` clears `pairing`, so a refused or expired code is retried with a new one; no link `ERR012`, already paired `ERR005`; user only; placement `client` | SRV-2 |
 | `disconnect_server` | Destructive | `confirm` → `{disconnected: "host:port"?, lost: <queued commands>, undoable: false}`: clears `link`, the mirrored shared state (`StateDiff::clear`) and the history; emits `PersistState` removals of the mirrored accounts and mail (and the settings and synced document if they changed), so they don't come back from the store, then `DisconnectServer{secret?}`; without `confirm` `ERR006`, no link `ERR012`; user only; placement `client` | SRV-2 |
@@ -2685,7 +2805,7 @@ canonical form, which parses back to the same `Query`.
 |---|---|
 | Prompt injection via email | `untrusted_content` envelopes; MCP instructions; agents can't escalate via content; no auto-actions on content in the MVP |
 | Agent sends mail | `Origin::Mcp` + `send_draft` (also via `undo` of a `cancel_send` or `redo` of an approval) → `ApprovalRequest`, unless `--allow-send`; `approve_request`/`reject_request` refused from agent origins (`error_008_origin_not_allowed`); an agent's edit withdraws its request; IPC clients can't claim the `gui` origin (§5.4) |
-| Agent goes beyond triage and drafting | One policy per command in the registry (`CommandSpec.agents`: `allowed`, `approval`, `user_only`; ADR 0002), enforced by `Engine::dispatch`. User only: `add_account`, `update_account`, `set_password`, `set_identity`, `remove_identity`, `save_attachments`, `restore_draft`, `approve_request`, `reject_request`, `install_update`, and the dail server's pairing and link (`start_pairing`, `revoke_device`, `connect_server`, `trust_server`, `disconnect_server`, ADR 0017) → `error_008_origin_not_allowed` (`install_update` runs downloaded code; `save_attachments` writes files where the caller says; an agent could plant one that gets run). `undo`/`redo` apply the engine's own history and are not checked again. The policy binds the MCP origins: a process that runs `dail exec` as the user (or claims `cli` on the profile socket) is the user |
+| Agent goes beyond triage and drafting | One policy per command in the registry (`CommandSpec.agents`: `allowed`, `approval`, `user_only`; ADR 0002), enforced by `Engine::dispatch`. User only: `add_account`, `update_account`, `set_password`, `set_identity`, `remove_identity`, `save_attachments`, `restore_draft`, `approve_request`, `reject_request`, `install_update`, and the dail server's pairing, link and device scopes (`start_pairing`, `revoke_device`, `set_device_accounts`, `connect_server`, `trust_server`, `disconnect_server`, ADR 0017) → `error_008_origin_not_allowed` (`install_update` runs downloaded code; `save_attachments` writes files where the caller says; an agent could plant one that gets run). `undo`/`redo` apply the engine's own history and are not checked again. The policy binds the MCP origins: a process that runs `dail exec` as the user (or claims `cli` on the profile socket) is the user |
 | Agent exfiltrates local files | `attach_file` takes any readable path. The file leaves the machine when the draft is sent (agent sends need approval; the card lists attachments with their paths) and when the draft is saved to its account's Drafts mailbox, on a server only the user sets up (`add_account`/`update_account` are user only). An agent can't hand the engine a draft with a forged attachment check: `restore_draft` is user only, and it checks every attachment again anyway |
 | Agent mass-deletes | No permanent delete in the MVP besides `remove_account` (agents may run it: `Destructive`, needs `confirm`, MCP `destructiveHint`); trash is undoable |
 | Credential leak | Keyring only; `SecretRef` in state; `Secret` redacts itself in `Debug` and `Serialize` (receipts, effects, replay logs); the password goes only to the servers of its account, which agents can't change |
@@ -2704,7 +2824,8 @@ canonical form, which parses back to the same `Query`.
   `{"error":"error_012_not_linked"}` (a link command on a profile without a dail server) or
   `{"error":"error_013_profile_has_accounts","accounts":1}` (`connect_server` on a profile with mail accounts) or
   `{"error":"error_014_refused_offline","command":"empty_trash"}` (a command that is not queued, run on a mirror whose
-  link is down, §4.7).
+  link is down, §4.7) or `{"error":"error_015_outside_device_scope","command":"archive_threads"}` (a dail server's
+  device named an account it does not carry, or an ID it cannot see, §4.7).
 - Remote failures are state (`PendingOp.last_error`/`attempts`/`state`, `Account.status`, `SyncStatus.last_error`), not just logs.
   The GUI's status chip and `dail exec list_pending_ops` show them; `retry_pending_ops` and `discard_pending_op` act on them.
   So are the commands a dail server refused when a device replayed its offline queue (`link.rejected`, with the
@@ -2729,7 +2850,7 @@ dependencies again (a GUI one is ~0.2 GB), so a new test file is a module, never
 | live (opt-in) | `#[ignore]`, `DAIL_IT_{HOSTINGER,GMAIL}_{EMAIL,PASSWORD}`, `DAIL_IT_KEYRING=1`, `DAIL_IT_TLS=1` | `app-sync/tests/it/live_it.rs`: preset login (and wrong-password rejection) on Hostinger + Gmail, OS keyring round trip, app-tls handshakes with Gmail and Hostinger (IMAP 993, SMTP 465 and 587 STARTTLS; TLS 1.3, ChaCha20-Poly1305, X25519; no credentials); run with `cargo test -p app-sync --test it live_it -- --ignored`. Optional Stalwart/GreenMail via Docker later |
 | offline | `app-testkit/tests/it/offline.rs`, `proptest` | triage with the server unreachable (`set_offline`), reconnect, and the fake server matches what the user sees; random sessions (commands, undo, offline toggles, virtual time) converge, and undoing everything restores the server |
 | TUI | `app-tui/tests`, ratatui `TestBackend`, `insta` | `Tui` over a real `Engine` (requests dispatched with `Origin::Tui`, replies fed back, a thread-local clock): layout snapshots at 40×20, 80×24 and 120×40; list, reader, palette (every registry command reached by keys), status and help, approvals, composer, sending, mouse, account setup; the sanitizer across every widget (`untrusted.rs`); terminal keys (every bound command has a key a plain terminal delivers); the event loop over a real session (quit, hang-up, signal); attached over IPC end to end; the editor's private file (`editor.rs` unit tests) |
-| remote profiles | `app-testkit/tests/it/remote.rs` over `app_testkit::TestServer` (a real `DailServer` and `ServeHub` on loopback TLS over a `MemoryBackend` session; devices from `Session::open_remote` with `MemorySecrets`) | snapshot and diffs, forwarded commands with the device's seed (same IDs), a server refusal resets the mirror (and the store), a refused origin keeps the link up (`ERR213`), an agent's `send_draft` becomes an approval on the server and no device SMTP effect (before and after the first snapshot), `client` commands stay local, `attach_file` uploads, `save_attachments` fetches the body, resync after a server restart, offline commands queued and `ERR014` refusals, the token never in state, errors or `Debug`; `remote_offline.rs` (SRV-5b): an offline triage persisted across a device restart and replayed in order, a refusal on replay kept in `link.rejected` while the others are delivered and `retry_offline`, a command during the replay goes after the queue, a send whose connection is lost is resent once, a resend after a server restart answered from `serve/answers/` (never a pairing code), `attach_file` uploaded at replay, pre-loaded bodies read offline |
+| remote profiles | `app-testkit/tests/it/remote.rs` over `app_testkit::TestServer` (a real `DailServer` and `ServeHub` on loopback TLS over a `MemoryBackend` session; devices from `Session::open_remote` with `MemorySecrets`) | snapshot and diffs, forwarded commands with the device's seed (same IDs), a server refusal resets the mirror (and the store), a refused origin keeps the link up (`ERR213`), an agent's `send_draft` becomes an approval on the server and no device SMTP effect (before and after the first snapshot), `client` commands stay local, `attach_file` uploads, `save_attachments` fetches the body, resync after a server restart, offline commands queued and `ERR014` refusals, the token never in state, errors or `Debug`; `remote_offline.rs` (SRV-5b): an offline triage persisted across a device restart and replayed in order, a refusal on replay kept in `link.rejected` while the others are delivered and `retry_offline`, a command during the replay goes after the queue, a send whose connection is lost is resent once, a resend after a server restart answered from `serve/answers/` (never a pairing code), `attach_file` uploaded at replay, pre-loaded bodies read offline; `remote_accounts.rs` (SRV-14): every account command from a device runs on the server (`add_account` and `set_password` store the sent password in the server's keyring, the login then works; `remove_account` deletes the entry), and the device never holds a password (mirror, store, keyring, effects); `remote_scope.rs` (SRV-16): a phone scoped to one of two accounts mirrors, stores and pre-loads only it, the server refuses a query on the other (`ERR015`), a scope change online resyncs and drops the mirror and bodies (and widening pre-loads them again), a change while offline applies at reconnect, a queued command for an account that left is refused on replay, an account added from a scoped device joins only its scope, an agent can't widen its scope or read the other account |
 | smoke | `dail batch --backend memory tests/smoke/basic.jsonl`, then `dail serve --backend memory` on loopback paired by `dail remote add` (`xtask/src/smoke.rs`) | end-to-end JSON round trip and the dail server (gate 6) |
 | agent e2e | `app-cli/tests/e2e_agent.rs` (CI via `cargo test`) | an MCP client drives `dail mcp --backend memory --fixture basic --profile-dir …` over stdio: discovers tools and resources, is refused `add_account`, waits for the user's `dail account add` (attached over IPC), syncs, reads the inbox through resources, marks a thread read, archives another, replies and edits the draft; `send_draft` stays an approval request that the agent can't approve |
 | IPC & audit | `app-sync/tests/it/{ipc,audit}.rs`, `app-cli/tests/it/cli.rs`, `app-gui/tests/it/bridge.rs`, `app-tui/tests/it/attached.rs` | attach over a real local socket (origins, password hand-over, disconnects, `watch`), the profile lock; the shared bridge (tagged replies in order, an owned session shut down, an attached one left running, the owner going away); audit logs that replay to the live state; `exec` attaching to a running `dail mcp`; an attached agent's archive reaching the GUI's state snapshot and waking it; `dail replay` |

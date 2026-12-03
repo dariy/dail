@@ -1,5 +1,5 @@
 //! The *Pair a device…* dialog (ADR 0017, SRV-QR1): draws `app_front::pairing::PairDialog`.
-//! Role and name, then `start_pairing` (as `Background::Pairing`, so its reply comes back
+//! Role, name and the accounts it carries (SRV-17), then `start_pairing` (as `Background::Pairing`, so its reply comes back
 //! here), then the code with *Copy code*, the time left, the address, the fingerprint and the QR
 //! code. The QR code is painted as square black modules on a white square with the 4-module
 //! quiet zone, white even in a dark theme so that a phone's camera reads it.
@@ -224,6 +224,29 @@ fn form(
             .retain(|c| !app_front::pairing::forbidden_in_name(c));
     }
     let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+    // SRV-17: the accounts the device carries, every one by default.
+    let checks = dialog.account_checks(state, t.lang);
+    if !checks.is_empty() {
+        ui.add_space(t.m.space.sm);
+        ui.label(ui::text(
+            &t.type_scale.label_md,
+            t.s(Key::PairWhichAccounts),
+            t.text_secondary,
+        ));
+        let mut tapped = None;
+        for check in &checks {
+            let mut response = ui::checkbox(ui, t, check.checked, &check.label, true);
+            if let Some(detail) = &check.detail {
+                response = response.on_hover_text(detail.as_str());
+            }
+            if response.clicked() {
+                tapped = Some(check.target);
+            }
+        }
+        if let Some(target) = tapped {
+            dialog.toggle(state, target);
+        }
+    }
     ui.add_space(t.m.space.md);
     ui.horizontal(|ui| {
         if ui::secondary(ui, t, t.s(Key::Cancel), Some("Esc"), true) {

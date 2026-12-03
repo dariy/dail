@@ -123,6 +123,18 @@ pub enum CoreError {
         /// Name of the command.
         command: String,
     },
+    /// A paired device of a dail server sent a command that reaches an account it does not
+    /// carry (ADR 0017, Amendment 1): its account scope (`set_device_accounts`) leaves the
+    /// account out, or the command names something the device cannot see. An ID outside the
+    /// scope and an ID that does not exist are refused alike, so the answer tells nothing about
+    /// other accounts. A command on every account (a sorting rule) needs a device that carries
+    /// every account. Nothing was changed.
+    #[error("ERR015: {command} reaches an account this device does not carry; nothing was changed")]
+    #[serde(rename = "error_015_outside_device_scope")]
+    OutsideDeviceScope {
+        /// Name of the command.
+        command: String,
+    },
 }
 
 impl CoreError {
@@ -143,6 +155,7 @@ impl CoreError {
             Self::NotLinked => "ERR012",
             Self::ProfileHasAccounts { .. } => "ERR013",
             Self::RefusedOffline { .. } => "ERR014",
+            Self::OutsideDeviceScope { .. } => "ERR015",
         }
     }
 }

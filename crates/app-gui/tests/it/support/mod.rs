@@ -117,6 +117,7 @@ impl Gui {
                 now_ms: fixed_now(),
                 id_seed: self.seed << 64,
                 origin: Origin::Gui,
+                device: None,
             };
             let name = cmd.command_name();
             if purpose == Purpose::User {
@@ -170,6 +171,7 @@ pub fn apply(h: &mut Harness<'static, Gui>, cmd: Command) -> app_core::CommandRe
         now_ms: fixed_now(),
         id_seed: gui.seed << 64,
         origin: Origin::Cli,
+        device: None,
     };
     let receipt = gui.engine.dispatch(cmd, &ctx).unwrap().receipt;
     h.run();
@@ -199,6 +201,7 @@ pub fn ingest(h: &mut Harness<'static, Gui>, event: app_core::Event) {
         now_ms: fixed_now(),
         id_seed: gui.seed << 64,
         origin: Origin::Runtime,
+        device: None,
     };
     gui.engine.ingest(event, &ctx).unwrap();
     h.run();

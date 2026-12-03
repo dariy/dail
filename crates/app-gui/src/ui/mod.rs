@@ -668,6 +668,24 @@ pub fn segmented(ui: &mut Ui, t: &Tokens, labels: &[&str], chosen: usize) -> Opt
     clicked
 }
 
+/// A checkbox labelled `label` (`body_md` in `text`), its box `base` with a `border_strong`
+/// edge, so an empty box shows on a card or a dialog (whose fill is the box's default). Returns
+/// its response; flip on click.
+pub fn checkbox(ui: &mut Ui, t: &Tokens, on: bool, label: &str, enabled: bool) -> Response {
+    ui.scope(|ui| {
+        let widgets = &mut ui.visuals_mut().widgets;
+        widgets.inactive.bg_stroke = Stroke::new(t.m.stroke.hairline, t.border_strong);
+        widgets.inactive.bg_fill = t.base;
+        widgets.noninteractive.bg_stroke = Stroke::new(t.m.stroke.hairline, t.border);
+        let mut on = on;
+        ui.add_enabled(
+            enabled,
+            egui::Checkbox::new(&mut on, text(&t.type_scale.body_md, label, t.text)),
+        )
+    })
+    .inner
+}
+
 /// A switch: a 44 × 24 track (`inverse_bg` when on, a `border_strong` outline when off) and a
 /// 20 px knob. A checkbox to screen readers, named `name`. Returns its response; flip on click.
 pub fn switch(ui: &mut Ui, t: &Tokens, on: bool, name: &str) -> Response {

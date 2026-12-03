@@ -192,7 +192,7 @@ impl Shell {
         let queue: Vec<Request> = queue
             .into_iter()
             .map(|request| match &request.cmd {
-                Command::StartPairing { role, name } if request.purpose == Purpose::User => {
+                Command::StartPairing { role, name, .. } if request.purpose == Purpose::User => {
                     self.pairing.submitted(*role, name, state);
                     ui.ctx().request_repaint();
                     Request {
@@ -402,6 +402,9 @@ impl Shell {
             }
             if let Some(account) = page.password {
                 self.wizard.reenter(state, account);
+            }
+            if let Some(account) = page.servers {
+                self.wizard.servers(state, account);
             }
             if let Some(step) = page.ask {
                 self.palette.open_at(step);

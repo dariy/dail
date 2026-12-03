@@ -189,6 +189,144 @@ async fn the_password_of_add_account_reaches_the_owner() {
     session.shutdown().await.unwrap();
 }
 
+/// The passwords a `RecordingBackend` handed to the keyring, in order.
+fn stored_passwords(backend: &RecordingBackend) -> Vec<String> {
+    backend
+        .executed
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|effect| match effect {
+            Effect::StoreSecret { value, .. } => Some(value.expose().to_owned()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn the_password_of_set_password_reaches_the_owner() {
+    // Obviously fake values; no real credential is used in tests.
+    const PASSWORD: &str = "fake-first-password";
+    const NEW_PASSWORD: &str = "fake-new-password";
+    let dir = profile("set-password");
+    let backend = Arc::new(RecordingBackend::default());
+    let session = open(Arc::clone(&backend)).await;
+    let _server = IpcServer::listen(&dir, session.client()).unwrap();
+    let client = IpcClient::connect(&IpcEndpoint::for_profile(&dir))
+        .await
+        .unwrap();
+    let add = Command::AddAccount {
+        preset: ProviderPreset::Hostinger,
+        email: "me@example.com".to_owned(),
+        display_name: None,
+        password: Some(Secret::new(PASSWORD)),
+        imap: None,
+        smtp: None,
+    };
+    client.submit(&add, Origin::Cli).await.unwrap().unwrap();
+    client.flush().await.unwrap();
+    let id = *session.state().accounts.keys().next().unwrap();
+    let set = Command::SetPassword {
+        id,
+        password: Secret::new(NEW_PASSWORD),
+    };
+    assert!(client.preview(&set, Origin::Cli).await.unwrap().is_ok());
+    let receipt = client.submit(&set, Origin::Cli).await.unwrap().unwrap();
+    client.flush().await.unwrap();
+    assert_eq!(receipt.name, "set_password");
+    assert!(
+        stored_passwords(&backend) == [PASSWORD, NEW_PASSWORD],
+        "the owner stored other values than the client sent"
+    );
+    session.shutdown().await.unwrap();
+}
+
+/// Secrets travel one way only (SRV-14): no frame the owner sends back on its socket (answers,
+/// previews, refusals, `state`, `watch`) carries a password a client sent.
+#[tokio::test]
+async fn nothing_the_owner_answers_carries_a_password() {
+    const PASSWORD: &str = "fake-first-password";
+    const NEW_PASSWORD: &str = "fake-new-password";
+    let backend = Arc::new(RecordingBackend::default());
+    let session = open(Arc::clone(&backend)).await;
+    let (near, far) = tokio::io::duplex(1 << 16);
+    tokio::spawn(ipc::serve_stream(far, session.client()));
+    let (first, mut changes) = app_sync::rpc::RpcClient::new(near)
+        .into_notifications("watch", json!(null))
+        .await
+        .unwrap();
+    let mut frames = vec![first.to_string()];
+    let (near, far) = tokio::io::duplex(1 << 16);
+    tokio::spawn(ipc::serve_stream(far, session.client()));
+    let rpc = app_sync::rpc::RpcClient::new(near);
+    let call = |method: &'static str, origin: &'static str, command: serde_json::Value| {
+        let rpc = rpc.clone();
+        async move {
+            match rpc
+                .call(method, json!({ "origin": origin, "command": command }))
+                .await
+            {
+                Ok(answer) => answer.to_string(),
+                Err(err) => format!("{err:?}"),
+            }
+        }
+    };
+    frames.push(
+        call(
+            "submit",
+            "cli",
+            json!({ "cmd": "add_account", "args": {
+                "preset": "hostinger", "email": "me@example.com", "password": PASSWORD,
+            } }),
+        )
+        .await,
+    );
+    let id = *session.state().accounts.keys().next().unwrap();
+    let set = json!({ "cmd": "set_password", "args": { "id": id, "password": NEW_PASSWORD } });
+    frames.push(call("preview", "cli", set.clone()).await);
+    frames.push(call("submit", "cli", set.clone()).await);
+    // Refusals: an unknown account, a malformed command, an origin no client may claim.
+    frames.push(
+        call(
+            "submit",
+            "cli",
+            json!({ "cmd": "set_password", "args": {
+                "id": "00000000-0000-0000-0000-00000000beef", "password": NEW_PASSWORD,
+            } }),
+        )
+        .await,
+    );
+    frames.push(
+        call(
+            "submit",
+            "cli",
+            json!({ "cmd": "set_password", "args": {
+                "id": "not-an-account", "password": NEW_PASSWORD, "extra": 1,
+            } }),
+        )
+        .await,
+    );
+    frames.push(call("submit", "gui", set).await);
+    rpc.call("flush", json!(null)).await.unwrap();
+    frames.push(rpc.call("state", json!(null)).await.unwrap().to_string());
+    while let Ok(Some((method, params))) =
+        tokio::time::timeout(Duration::from_millis(300), changes.next()).await
+    {
+        frames.push(format!("{method} {params}"));
+    }
+    assert!(
+        frames.iter().any(|frame| frame.contains("me@example.com")),
+        "the state carried the account"
+    );
+    for frame in &frames {
+        for secret in [PASSWORD, NEW_PASSWORD] {
+            assert!(!frame.contains(secret), "a frame to the client: {frame}");
+        }
+    }
+    assert!(stored_passwords(&backend) == [PASSWORD, NEW_PASSWORD]);
+    session.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn the_lock_is_exclusive_and_released_with_its_holder() {
     let dir = profile("lock");

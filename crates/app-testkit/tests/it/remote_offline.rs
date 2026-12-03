@@ -330,6 +330,7 @@ async fn a_resend_after_a_server_restart_is_answered_from_disk() {
             &Command::StartPairing {
                 role: DeviceRole::User,
                 name: "Tablet".into(),
+                accounts: app_core::AccountScope::All,
             },
             Origin::Cli,
             RequestId::from_uuid(uuid::Uuid::from_u128(9 << 64)),

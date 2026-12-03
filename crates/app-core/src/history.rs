@@ -65,6 +65,16 @@ impl History {
         self.redo.retain(|entry| !stale(entry));
     }
 
+    /// The step that `undo` would revert.
+    pub fn peek_undo(&self) -> Option<&HistoryEntry> {
+        self.undo.back()
+    }
+
+    /// The step that `redo` would re-apply.
+    pub fn peek_redo(&self) -> Option<&HistoryEntry> {
+        self.redo.last()
+    }
+
     /// Label of the step that `undo` would revert.
     pub fn undo_label(&self) -> Option<&str> {
         self.undo.back().map(|entry| entry.label.as_str())

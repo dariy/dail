@@ -93,7 +93,6 @@ fn the_gui_gaps_are_pinned() {
         [
             "get_settings",
             "redo",
-            "update_account",
             "remove_identity",
             "set_mailbox_identity",
             "pull_settings",
@@ -124,7 +123,6 @@ fn the_tui_gaps_are_pinned() {
         with(FrontEnd::Tui, Reach::Palette),
         [
             "get_settings",
-            "update_account",
             "set_password",
             "set_identity",
             "remove_identity",
@@ -181,7 +179,6 @@ fn the_touch_gaps_are_pinned() {
         [
             "get_settings",
             "redo",
-            "update_account",
             "set_identity",
             "remove_identity",
             "set_mailbox_identity",
@@ -286,6 +283,7 @@ fn run_name(run: &Run) -> CommandName {
         Run::Empty(..) => CommandName::EmptyTrash,
         Run::SyncWindow(_) => CommandName::SetSyncWindow,
         Run::Password(_) => CommandName::SetPassword,
+        Run::Servers(_) => CommandName::UpdateAccount,
         Run::Addresses(_) => CommandName::SetIdentity,
         Run::RemoveAccount(_) => CommandName::RemoveAccount,
         Run::TrustCertificate(_) => CommandName::TrustCertificate,
@@ -489,6 +487,7 @@ fn what_the_server_lists_offer_has_a_control_on_every_front_end() {
             role: DeviceRole::User,
             paired_at_ms: 0,
             last_seen_ms: None,
+            accounts: app_core::AccountScope::All,
         },
     );
     state.status.serve = Some(ServeInfo {

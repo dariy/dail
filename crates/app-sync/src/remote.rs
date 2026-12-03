@@ -25,10 +25,11 @@ use tokio_rustls::TlsConnector;
 use tokio_rustls::client::TlsStream;
 
 use crate::error::SyncError;
-use crate::ipc::{PreviewReply, SubmitReply, wire_command};
+use crate::ipc::{PreviewReply, SubmitReply};
 use crate::rpc::{CallError, Notifications, RpcClient};
 use crate::serve::PROTOCOL;
 use crate::session::{PreviewResult, SubmitResult};
+use crate::wire::wire_command;
 
 /// How long connecting, the TLS handshake and `hello` may take.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -206,6 +207,9 @@ pub struct DeviceInfo {
     pub name: String,
     /// What it may do.
     pub role: DeviceRole,
+    /// The accounts it carries (absent in the answer: every account).
+    #[serde(default)]
+    pub accounts: app_core::AccountScope,
 }
 
 fn call_error(method: &str, err: CallError) -> SyncError {

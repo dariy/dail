@@ -127,6 +127,7 @@ fn agents_may_change_it() {
     let mut engine = Engine::default();
     let agent = app_core::Ctx {
         origin: Origin::Mcp,
+        device: None,
         ..ctx(1)
     };
     engine.dispatch(show("a@x"), &agent).unwrap();

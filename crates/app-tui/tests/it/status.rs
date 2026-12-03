@@ -23,6 +23,7 @@ fn problems_and_failed_changes_come_before_the_sync_state() {
         now_ms: fixed_now(),
         id_seed: 7 << 64,
         origin: Origin::Cli,
+        device: None,
     };
     engine
         .dispatch(

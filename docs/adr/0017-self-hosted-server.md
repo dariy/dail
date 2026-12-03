@@ -116,7 +116,7 @@ The newline-delimited JSON-RPC 2.0 of the profile socket, generalized over any b
 
 ## Amendment 1 — accounts from devices (2026-11-21, proposed)
 
-Plan: `ROADMAP.md`, Wave 18.5 (SRV-9 to SRV-12).
+Plan: `ROADMAP.md`, Wave 18.5 (SRV-14 to SRV-17; renumbered from SRV-9 to SRV-12, whose numbers Wave 18 had used).
 
 ### Context
 The mail accounts live on the server. A paired user device can already send the account commands (`add_account`,
@@ -138,6 +138,9 @@ undo the rule that only the server talks to mail servers, and with it mirror mod
 - **Secrets on the wire.** Every `Secret` field of a `Command` is carried by the wire form. The commands that hold one
   are named by an exhaustive match (no `_ =>`), so a new one cannot be forgotten. Receipts, logs and replay files keep
   `<redacted>`.
+  Secrets travel one way only, from a client to the server (or to the owner of a local profile socket). Nothing the
+  server sends to a device carries one: receipts, `state`, `watch`, approvals and errors keep `<redacted>` by design,
+  and a test pins it. The only other place a secret goes is the server's own connection to a mail server.
 - **Account scope per device.** `Device` gains `accounts: AccountScope` (`All` | `Only(set of AccountId)`), kept by the
   server in `state.devices` and in `config.toml` `[[serve.devices]]` (`accounts = [..]`; missing means `All`, so
   existing servers keep their behaviour).
@@ -164,3 +167,38 @@ undo the rule that only the server talks to mail servers, and with it mirror mod
 - The wire protocol gains the scope in `hello`'s answer and in `state`/`watch`. Protocol version 1 is not yet
   released, so it stays 1. After the first release, a change like this needs version 2.
 - Rules, polling and scheduled sends still run for every account on the server, whatever the devices carry.
+- SRV-15 settled the core side: `AccountScope` is `"all"` or `{"only": [ids]}` in JSON (sorted), and
+  `accounts = [..]` in `config.toml` (missing is all, an empty list is none). The engine learns which device added an
+  account from `Ctx.device`, set by the server for an authenticated submission (and kept in the audit log), not from
+  the command. `set_device_accounts` is a Mutation outside the undo history, because `undo` is open to agents. A removed
+  account leaves every scope. `ServeHub` stores a scope through `Effect::SetDeviceAccounts`, like a revocation.
+- SRV-16 settled the enforcement. The projection a device sees (`app_core::scope_state`) is decided field by field:
+  the mail collections keep the carried accounts' entries; every device stays listed, each `only` scope cut to the
+  carried accounts (no other account's ID shows); the settings, the synced document and the rules are server-wide,
+  but the settings account, the pinned and hidden mailboxes and the settings sync's source account show only when
+  carried; the per-account status (sync, searches, certificate offers, and what names a carried mailbox, message or
+  draft) is cut to the carried accounts; the server-wide status (keyring error, next poll, discovery, the server's
+  own) stays. Which accounts a command reaches is an exhaustive match in app-core (`Command::account_reach`), next
+  to `placement()`; `undo` and `redo` reach what they would apply. A command from a scoped device that names an
+  account it does not carry, or an ID the server lacks, is refused with `ERR015` (`error_015_outside_device_scope`):
+  one refusal for both, so it does not tell an agent whether something exists in another account. Rule edits act on
+  every account, so they need a device that carries every account. `sync_now {}` and `retry_pending_ops {}` act on
+  the carried accounts only. A scoped device's queries and its `client` commands run on the projection, so their
+  answers hold only what it carries, and its preview runs as its submission would. `watch` keeps one feed per scope;
+  a change of a device's scope moves its watch to the new scope with a `resync`. `blob` answers `null` for a body
+  no carried message names. On the device, an account leaving the mirror drops its cached bodies
+  (`PersistDelta::BlobsDropped`), and a queued command for it is refused on replay with `ERR015` (a problem, like any
+  refusal).
+- SRV-17 settled the front ends (`app_front::scope`). A device's checklist is *Every account* (ticked is `all`, which
+  also takes accounts added later; unticked is exactly the accounts there are now), then a box per account (unticking
+  one under `all` keeps the others). Another device's checklist can be changed only on the server itself or on a device
+  that carries every account: a scoped device sees the other scopes cut to its own accounts, so a change from there
+  would silently drop the accounts it does not see. There the checklist is read-only: the device's row says
+  *Accounts: Every account* or *Chosen accounts*, with the reason. A device the server has not named yet counts as
+  not carrying every account. *Accounts on this device* (a device of the user only) edits its own entry, which is
+  never cut; on a scoped device it lists the accounts it carries, and *Every account* is how it widens. While the
+  link is not online the boxes are drawn disabled with the reason (`set_device_accounts` is refused offline). The
+  *Pair a device…* dialog of the GUI and the TUI has the same checklist, *Every account* by default; the palette's
+  `start_pairing` and phones (which pair no devices) keep `all`. A scoped device shows the rules without their edit
+  controls and says why. On a linked device the Accounts settings start with *These accounts live on <server>;
+  changes apply there.*

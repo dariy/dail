@@ -91,7 +91,8 @@ impl LiveBackend {
         }
     }
 
-    /// Runs the dail server's effects (`OpenPairing`, `RevokeDevice`) on `hub` (ADR 0017).
+    /// Runs the dail server's effects (`OpenPairing`, `RevokeDevice`, `SetDeviceAccounts`) on
+    /// `hub` (ADR 0017).
     #[must_use]
     pub fn with_serve(mut self, hub: Arc<crate::serve::ServeHub>) -> Self {
         self.serve = Some(hub);
@@ -994,7 +995,9 @@ impl LiveBackend {
                 path,
             } => Ok(vec![crate::install::install(version, install, path).await]),
             // The dail server (ADR 0017): only a profile that runs `dail serve` has a hub.
-            Effect::OpenPairing { .. } | Effect::RevokeDevice { .. } => {
+            Effect::OpenPairing { .. }
+            | Effect::RevokeDevice { .. }
+            | Effect::SetDeviceAccounts { .. } => {
                 let Some(hub) = self.serve.clone() else {
                     return Err(SyncError::Serve(
                         "this profile is not running `dail serve`".to_owned(),

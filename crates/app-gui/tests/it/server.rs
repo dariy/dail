@@ -62,6 +62,7 @@ fn mirror() -> (AppState, RequestId, DeviceId) {
             ..ServerEndpoint::default()
         }),
         error: None,
+        device: None,
     });
     let phone: DeviceId = ids.next_id();
     state.devices.insert(
@@ -72,6 +73,7 @@ fn mirror() -> (AppState, RequestId, DeviceId) {
             role: DeviceRole::User,
             paired_at_ms: fixed_now() - 86_400_000,
             last_seen_ms: Some(fixed_now() - 300_000),
+            accounts: app_core::AccountScope::All,
         },
     );
     (state, refused, phone)
@@ -143,7 +145,12 @@ fn the_accounts_settings_show_the_server_and_its_devices() {
     h.get_by_label("DAIL SERVER");
     h.get_by_label("DEVICES");
     h.get_by_label("Phone");
-    h.get_by_label("A device of yours · paired Nov 14 · last seen 5m ago");
+    h.get_by_label("A device of yours · paired Nov 14 · last seen 5m ago\nAccounts: Every account");
+    // SRV-17: this device is not named yet, so it cannot know it sees every account: the
+    // phone's accounts are read-only, with the reason; the accounts live on the server.
+    h.get_by_label_contains("on a device that carries every account");
+    assert!(h.query_by_label("Every account").is_none());
+    h.get_by_label("These accounts live on home.example; changes apply there.");
     // The link's actions, and *Pair a device…* moved into Devices.
     button(&h, "Retry refused changes");
     h.run();
@@ -252,4 +259,135 @@ fn a_profile_with_accounts_is_not_offered_the_server() {
         h.query_by_label("Connect to a dail server instead")
             .is_none()
     );
+}
+
+/// A server with alice's account, a phone carrying none of it and a laptop.
+fn serving() -> (AppState, DeviceId, DeviceId, app_core::AccountId) {
+    let mut state = synced_state();
+    let alice = *state.accounts.keys().next().unwrap();
+    let mut ids = IdGen::new(11);
+    let (phone, laptop): (DeviceId, DeviceId) = (ids.next_id(), ids.next_id());
+    for (id, name, accounts) in [
+        (
+            phone,
+            "Phone",
+            app_core::AccountScope::Only(Default::default()),
+        ),
+        (laptop, "Laptop", app_core::AccountScope::All),
+    ] {
+        state.devices.insert(
+            id,
+            Device {
+                id,
+                name: name.into(),
+                role: DeviceRole::User,
+                paired_at_ms: fixed_now() - 86_400_000,
+                last_seen_ms: None,
+                accounts,
+            },
+        );
+    }
+    (state, phone, laptop, alice)
+}
+
+#[test]
+fn on_the_server_each_device_has_an_account_checklist() {
+    let (state, phone, _, alice) = serving();
+    let mut h = gui(state);
+    h.run();
+    apply(
+        &mut h,
+        Command::OpenSettings {
+            section: Some(SettingsSection::Accounts),
+        },
+    );
+    h.get_by_label(
+        "A device of yours · paired Nov 14 · never connected\nAccounts: 0 of 1 accounts",
+    );
+    // A checkbox per account under each device: ticking alice's on the phone sets its scope.
+    let boxes = h.query_all(By::new().role(Role::CheckBox).label("alice@example.com"));
+    assert_eq!(boxes.count(), 2, "one for the phone, one for the laptop");
+    h.query_all(By::new().role(Role::CheckBox).label("alice@example.com"))
+        .next()
+        .unwrap()
+        .click();
+    h.run();
+    assert_eq!(
+        h.state_mut().pump(),
+        [Command::SetDeviceAccounts {
+            device: phone,
+            accounts: app_core::AccountScope::Only([alice].into_iter().collect()),
+        }]
+    );
+    h.run();
+    h.get_by_label(
+        "A device of yours · paired Nov 14 · never connected\nAccounts: 1 of 1 accounts",
+    );
+    // The server has no *Accounts on this device* and no note over its accounts.
+    assert!(h.query_by_label("ACCOUNTS ON THIS DEVICE").is_none());
+    assert!(
+        h.query_by_label_contains("These accounts live on")
+            .is_none()
+    );
+}
+
+#[test]
+fn a_linked_device_chooses_its_own_accounts_and_not_offline() {
+    let (mut state, _, laptop, alice) = serving();
+    state.link = Some(LinkState {
+        status: LinkStatus::Online,
+        device: Some(laptop),
+        server: Some(ServerEndpoint {
+            host: "home.example".into(),
+            port: 7443,
+            fingerprint: Some(FP.into()),
+            ..ServerEndpoint::default()
+        }),
+        ..LinkState::default()
+    });
+    let mut h = gui(state);
+    h.run();
+    apply(
+        &mut h,
+        Command::OpenSettings {
+            section: Some(SettingsSection::Accounts),
+        },
+    );
+    h.get_by_label("These accounts live on home.example; changes apply there.");
+    h.get_by_label("ACCOUNTS ON THIS DEVICE");
+    h.get_by_label_contains("stays on the server");
+    h.get_by_label_contains("A device of yours · this device");
+    // Its own boxes and the phone's: the first *Every account* is its own (above Devices).
+    h.query_all(By::new().role(Role::CheckBox).label("Every account"))
+        .next()
+        .unwrap()
+        .click();
+    h.run();
+    assert_eq!(
+        h.state_mut().take(),
+        [Command::SetDeviceAccounts {
+            device: laptop,
+            accounts: app_core::AccountScope::Only([alice].into_iter().collect()),
+        }]
+    );
+    // Offline: the boxes are disabled and say why.
+    ingest(
+        &mut h,
+        Event::LinkChanged {
+            status: LinkStatus::Offline,
+        },
+    );
+    h.run();
+    assert_eq!(
+        h.query_all_by_label_contains("Offline: the accounts of a device can be changed")
+            .count(),
+        2,
+        "its own checklist and the phone's"
+    );
+    h.query_all(By::new().role(Role::CheckBox).label("Every account"))
+        .next()
+        .unwrap()
+        .click();
+    h.run();
+    assert!(h.state_mut().take().is_empty(), "disabled while offline");
 }

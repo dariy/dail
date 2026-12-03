@@ -7,9 +7,9 @@
 //! {"t": 1700000000500, "origin": "runtime", "input": {"event": {"event": "persisted", "args": {}}}}
 //! ```
 //!
-//! `t` becomes `Ctx::now_ms`. `seed` (optional) becomes `Ctx::id_seed`; when it is absent the
-//! seed is `line << 64`, so hand-written fixtures still get distinct, stable IDs. Blank lines and
-//! lines starting with `#` are ignored.
+//! `t` becomes `Ctx::now_ms`, and `device` (optional) `Ctx::device`. `seed` (optional) becomes
+//! `Ctx::id_seed`; when it is absent the seed is `line << 64`, so hand-written fixtures still get
+//! distinct, stable IDs. Blank lines and lines starting with `#` are ignored.
 //!
 //! The runtime writes every input of a session as such a record (the audit log,
 //! [`ReplayRecord::redacted_line`]): secrets and message text are replaced by `<redacted>`.
@@ -22,6 +22,7 @@ use crate::ctx::{Ctx, Origin};
 use crate::engine::Engine;
 use crate::error::CoreError;
 use crate::event::Event;
+use crate::ids::DeviceId;
 use crate::receipt::Outcome;
 
 /// One line of a replay log.
@@ -34,6 +35,10 @@ pub struct ReplayRecord {
     pub seed: Option<u128>,
     /// Where the input came from.
     pub origin: Origin,
+    /// The paired device of a dail server that submitted it (`Ctx::device`); absent for a
+    /// local input.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<DeviceId>,
     /// The command or event.
     pub input: ReplayInput,
 }
@@ -99,6 +104,7 @@ impl ReplayRecord {
             t: ctx.now_ms,
             seed: Some(ctx.id_seed),
             origin: ctx.origin,
+            device: ctx.device,
             input,
         }
     }
@@ -142,6 +148,7 @@ impl ReplayRecord {
             now_ms: self.t,
             id_seed: self.seed.unwrap_or_else(|| (line as u128).wrapping_shl(64)),
             origin: self.origin,
+            device: self.device,
         }
     }
 }

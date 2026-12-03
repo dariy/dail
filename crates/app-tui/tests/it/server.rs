@@ -62,6 +62,7 @@ fn mirror() -> (AppState, RequestId, app_core::DeviceId) {
             ..ServerEndpoint::default()
         }),
         error: Some("connect failed: connection refused".into()),
+        device: None,
     });
     let phone: app_core::DeviceId = ids.next_id();
     state.devices.insert(
@@ -72,6 +73,7 @@ fn mirror() -> (AppState, RequestId, app_core::DeviceId) {
             role: DeviceRole::User,
             paired_at_ms: fixed_now() - 86_400_000,
             last_seen_ms: Some(fixed_now() - 300_000),
+            accounts: app_core::AccountScope::All,
         },
     );
     (state, refused, phone)
@@ -115,7 +117,7 @@ fn the_status_line_shows_the_link_and_the_refusal_and_a_tap_opens_the_details() 
 #[test]
 fn the_accounts_settings_show_the_server_its_refusals_and_the_devices() {
     let (state, refused, phone) = mirror();
-    let mut t = Term::new(state, 100, 30);
+    let mut t = Term::new(state, 100, 36);
     t.apply(Command::OpenSettings {
         section: Some(SettingsSection::Accounts),
     });
@@ -139,9 +141,11 @@ fn the_accounts_settings_show_the_server_its_refusals_and_the_devices() {
     ] {
         assert!(screen.contains(text), "{text}:\n{screen}");
     }
-    // The account, Add an account, dail server, Server, Connection, the certificate (2 lines),
-    // Revision, Waiting to be sent, Last error, the refusal, Retry all, Dismiss.
-    for _ in 0..12 {
+    // The note that the accounts live on the server (SRV-17), the account, its Edit servers…,
+    // Add an account, dail server, Server, Connection, the certificate (2 lines), Revision,
+    // Waiting to be sent, Last error, the refusal, Retry all, Dismiss.
+    assert!(screen.contains("These accounts live on home.example; changes apply there."));
+    for _ in 0..14 {
         t.key(KeyCode::Down);
     }
     t.key(KeyCode::Enter);
@@ -149,8 +153,10 @@ fn the_accounts_settings_show_the_server_its_refusals_and_the_devices() {
     t.key(KeyCode::Up);
     t.key(KeyCode::Enter);
     assert_eq!(t.take(), [Command::RetryOffline {}]);
-    // Retry refused changes, Disconnect…, Devices, Phone, Revoke… asks first.
-    for _ in 0..6 {
+    // Retry refused changes, Disconnect…, Devices, Phone, what it carries and why that is
+    // read-only here (SRV-17: this device is not named yet; two lines), Revoke… asks first.
+    assert!(screen.contains("Accounts: Every account"));
+    for _ in 0..9 {
         t.key(KeyCode::Down);
     }
     t.key(KeyCode::Enter);
@@ -283,4 +289,115 @@ fn a_profile_with_accounts_is_not_offered_the_server() {
     let screen = t.screen();
     assert!(!screen.contains("Connect to a dail server"), "{screen}");
     assert!(!screen.contains("Devices"), "{screen}");
+}
+
+/// A dail server with alice's account and a phone that carries none of it.
+fn serving() -> (AppState, app_core::DeviceId, app_core::AccountId) {
+    let mut state = synced_state();
+    let alice = *state.accounts.keys().next().unwrap();
+    let phone: app_core::DeviceId = IdGen::new(11).next_id();
+    state.devices.insert(
+        phone,
+        Device {
+            id: phone,
+            name: "Phone".into(),
+            role: DeviceRole::User,
+            paired_at_ms: fixed_now() - 86_400_000,
+            last_seen_ms: None,
+            accounts: app_core::AccountScope::Only(Default::default()),
+        },
+    );
+    (state, phone, alice)
+}
+
+#[test]
+fn on_the_server_a_devices_accounts_are_boxes_that_enter_ticks() {
+    let (state, phone, alice) = serving();
+    let mut t = Term::new(state, 100, 30);
+    t.apply(Command::OpenSettings {
+        section: Some(SettingsSection::Accounts),
+    });
+    let screen = t.screen();
+    assert!(screen.contains("[ ] Every account"), "{screen}");
+    assert!(screen.contains("[ ] alice@example.com"), "{screen}");
+    assert!(!screen.contains("These accounts live on"), "{screen}");
+    // The account, its Edit servers…, Add an account, Devices, Phone, Every account, alice's.
+    for _ in 0..6 {
+        t.key(KeyCode::Down);
+    }
+    t.key(KeyCode::Enter);
+    assert_eq!(
+        t.take(),
+        [Command::SetDeviceAccounts {
+            device: phone,
+            accounts: app_core::AccountScope::Only([alice].into_iter().collect()),
+        }]
+    );
+}
+
+#[test]
+fn a_linked_device_lists_accounts_on_this_device() {
+    let (mut state, phone, alice) = serving();
+    state.link = Some(LinkState {
+        status: LinkStatus::Online,
+        device: Some(phone),
+        server: Some(ServerEndpoint {
+            host: "home.example".into(),
+            port: 7443,
+            fingerprint: Some(FP.into()),
+            ..ServerEndpoint::default()
+        }),
+        ..LinkState::default()
+    });
+    // The phone carries alice's account (its mirror holds only what it carries).
+    state.devices.get_mut(&phone).unwrap().accounts =
+        app_core::AccountScope::Only([alice].into_iter().collect());
+    let mut t = Term::new(state, 100, 40);
+    t.apply(Command::OpenSettings {
+        section: Some(SettingsSection::Accounts),
+    });
+    let screen = t.screen();
+    for text in [
+        "These accounts live on home.example; changes apply there.",
+        "Accounts on this device",
+        "Chosen accounts",
+        "[ ] Every account",
+        "[x] alice@example.com",
+        "A device of yours · this device",
+    ] {
+        assert!(screen.contains(text), "{text}:\n{screen}");
+    }
+    // The note, the account, its Edit servers…, Add an account, Accounts on this device, Every
+    // account.
+    for _ in 0..5 {
+        t.key(KeyCode::Down);
+    }
+    t.key(KeyCode::Enter);
+    assert_eq!(
+        t.take(),
+        [Command::SetDeviceAccounts {
+            device: phone,
+            accounts: app_core::AccountScope::All,
+        }]
+    );
+    // Offline: the boxes stay, Enter does nothing, a line says why.
+    t.ingest(Event::LinkChanged {
+        status: LinkStatus::Offline,
+    });
+    let screen = t.screen();
+    assert!(
+        screen.contains("Offline: the accounts of a device"),
+        "{screen}"
+    );
+    t.key(KeyCode::Enter);
+    assert!(t.take().is_empty());
+    // Rules: a device that does not carry every account cannot edit them.
+    t.apply(Command::OpenSettings {
+        section: Some(SettingsSection::Rules),
+    });
+    let screen = t.screen();
+    assert!(screen.contains("Rules act on every account"), "{screen}");
+    assert!(!screen.contains("Add a rule"), "{screen}");
+    t.key(KeyCode::Char('a'));
+    assert!(t.tui.palette_step().is_none());
 }

@@ -121,6 +121,7 @@ fn agents_cannot_write_files() {
     let (mut m, report, _) = downloaded();
     let agent = app_core::Ctx {
         origin: Origin::Mcp,
+        device: None,
         ..ctx(50)
     };
     let err = m

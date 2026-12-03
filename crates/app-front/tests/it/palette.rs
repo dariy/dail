@@ -16,6 +16,7 @@ fn dispatch(engine: &mut Engine, seed: u128, cmd: Command) -> app_core::CommandR
         now_ms: support::NOW,
         id_seed: seed << 64,
         origin: Origin::Cli,
+        device: None,
     };
     engine.dispatch(cmd, &ctx).unwrap().receipt
 }
@@ -73,6 +74,7 @@ pub(crate) fn rich_state() -> AppState {
         now_ms: support::NOW,
         id_seed: 511 << 64,
         origin: Origin::Mcp,
+        device: None,
     };
     engine
         .dispatch(Command::SendDraft { id: asked }, &agent)
@@ -108,6 +110,7 @@ pub(crate) fn rich_state() -> AppState {
             now_ms: support::NOW,
             id_seed: seed << 64,
             origin: Origin::Runtime,
+            device: None,
         };
         engine.ingest(event, &ctx).unwrap();
     }
@@ -132,6 +135,16 @@ pub(crate) fn rich_state() -> AppState {
                 },
                 then: vec![app_core::RuleAction::Star],
             },
+        },
+    );
+    dispatch(
+        &mut engine,
+        516,
+        Command::SetIdentity {
+            account,
+            email: "sales@example.org".into(),
+            name: Some("Sales".into()),
+            signature: None,
         },
     );
     engine.state().clone()
@@ -213,6 +226,7 @@ fn with_server(mut state: AppState) -> AppState {
         role: app_core::DeviceRole::User,
         paired_at_ms: support::NOW,
         last_seen_ms: None,
+        accounts: app_core::AccountScope::All,
     };
     state.devices.insert(device.id, device);
     state.link = Some(app_core::LinkState {
@@ -440,34 +454,229 @@ fn an_empty_query_groups_the_rows_under_captions() {
     assert!(palette.sections(&rows).is_empty());
 }
 
+/// Answers `flow`'s steps with the option titled `title`, one title per step.
+fn choose(state: &AppState, mut flow: Flow, titles: &[&str]) -> Flow {
+    for title in titles {
+        let Flow::Ask(step) = &flow else {
+            panic!("no step for {title}: {flow:?}");
+        };
+        let rows = palette::ask_rows(state, &step.kind, "");
+        let Some(Target::Choice(choice)) = rows
+            .iter()
+            .find(|r| r.title == *title)
+            .map(|r| r.target.clone())
+        else {
+            let titles: Vec<&str> = rows.iter().map(|r| r.title.as_str()).collect();
+            panic!("{title} not in {titles:?}");
+        };
+        flow = step.answer(state, choice);
+    }
+    flow
+}
+
+/// PAR-3: a theme is the mode, then a built-in theme of that mode, picked from lists.
 #[test]
-fn typed_themes_become_set_theme() {
+fn themes_are_picked_by_mode_then_name() {
     use app_core::ThemeMode;
-    let theme = |mode, light: Option<&str>, dark: Option<&str>| Command::SetTheme {
-        mode,
-        light: light.map(str::to_owned),
-        dark: dark.map(str::to_owned),
+    let state = rich_state();
+    let run = |titles: &[&str]| match choose(
+        &state,
+        palette::flow(CommandName::SetTheme, &state),
+        titles,
+    ) {
+        Flow::Run(cmd) => cmd,
+        other => panic!("{titles:?} ended in {other:?}"),
     };
     assert_eq!(
-        palette::theme_command("dark"),
-        theme(Some(ThemeMode::Dark), None, None)
+        run(&["System"]),
+        Command::SetTheme {
+            mode: Some(ThemeMode::System),
+            light: None,
+            dark: None
+        }
     );
     assert_eq!(
-        palette::theme_command("dark dail-dark-hc"),
-        theme(Some(ThemeMode::Dark), None, Some("dail-dark-hc"))
+        run(&["Dark", "Dail Dark (high contrast)"]),
+        Command::SetTheme {
+            mode: Some(ThemeMode::Dark),
+            light: None,
+            dark: Some("dail-dark-hc".into())
+        }
     );
     assert_eq!(
-        palette::theme_command("Light dail-light-hc"),
-        theme(Some(ThemeMode::Light), Some("dail-light-hc"), None)
+        run(&["Light", "Dail Light"]),
+        Command::SetTheme {
+            mode: Some(ThemeMode::Light),
+            light: Some("dail-light".into()),
+            dark: None
+        }
+    );
+}
+
+/// PAR-3: the account's addresses, the key presets, the update intervals and the offline
+/// windows are lists; the current one says so.
+#[test]
+fn closed_sets_are_lists_with_the_current_value_marked() {
+    let state = rich_state();
+    let run = |name, titles: &[&str]| match choose(&state, palette::flow(name, &state), titles) {
+        Flow::Run(cmd) => cmd,
+        other => panic!("{name:?} {titles:?} ended in {other:?}"),
+    };
+    let account = *state.accounts.keys().next().unwrap();
+    let own = state.accounts[&account].email.clone();
+    assert_eq!(
+        run(
+            CommandName::RemoveIdentity,
+            &[own.as_str(), "sales@example.org"]
+        ),
+        Command::RemoveIdentity {
+            account,
+            email: "sales@example.org".into()
+        }
+    );
+    let mailbox = state.view.mailbox.unwrap();
+    assert_eq!(
+        run(CommandName::SetMailboxIdentity, &[own.as_str()]),
+        Command::SetMailboxIdentity {
+            mailbox,
+            email: None
+        }
     );
     assert_eq!(
-        palette::theme_command("dail-light-hc"),
-        theme(None, Some("dail-light-hc"), None)
+        run(CommandName::SetMailboxIdentity, &["sales@example.org"]),
+        Command::SetMailboxIdentity {
+            mailbox,
+            email: Some("sales@example.org".into())
+        }
+    );
+    let draft = state.view.composer.unwrap();
+    assert_eq!(
+        run(CommandName::SetDraftFrom, &["sales@example.org"]),
+        Command::SetDraftFrom {
+            id: draft,
+            email: "sales@example.org".into()
+        }
     );
     assert_eq!(
-        palette::theme_command("system"),
-        theme(Some(ThemeMode::System), None, None)
+        run(CommandName::SetKeyPreset, &["Vim"]),
+        Command::SetKeyPreset {
+            preset: app_core::KeyPreset::Vim
+        }
     );
+    assert_eq!(
+        run(CommandName::SetUpdatePolicy, &["Weekly"]),
+        Command::SetUpdatePolicy {
+            checks: Some(app_core::UpdateChecks::On),
+            interval_hours: Some(168)
+        }
+    );
+    assert_eq!(
+        run(CommandName::SetUpdatePolicy, &["Off"]),
+        Command::SetUpdatePolicy {
+            checks: Some(app_core::UpdateChecks::Off),
+            interval_hours: None
+        }
+    );
+    for (title, window) in [
+        ("Default (500)", None),
+        ("1000 messages", Some(1000)),
+        ("All messages", Some(0)),
+    ] {
+        assert_eq!(
+            run(CommandName::SetSyncWindow, &[title]),
+            Command::SetSyncWindow { mailbox, window }
+        );
+    }
+    // The current value is marked: Gmail's keys and the default window.
+    for (name, title) in [
+        (CommandName::SetKeyPreset, "Gmail"),
+        (CommandName::SetSyncWindow, "Default (500)"),
+    ] {
+        let Flow::Ask(step) = palette::flow(name, &state) else {
+            panic!("{name:?} asks nothing");
+        };
+        let rows = palette::ask_rows(&state, &step.kind, "");
+        let row = rows.iter().find(|r| r.title == title).unwrap();
+        assert_eq!(row.detail, "current", "{name:?}");
+        assert!(
+            rows.iter().filter(|r| r.detail == "current").count() == 1,
+            "{name:?}"
+        );
+    }
+}
+
+/// PAR-3: free text only where the answer is open (a name, an address, a query, a number of a
+/// setting). A new text step fails here until it is listed with its reason or made a list.
+#[test]
+fn text_is_asked_only_for_open_answers() {
+    let state = with_server(with_thread_draft(rich_state()));
+    let mut texts = Vec::new();
+    for &name in CommandName::ALL {
+        let mut flow = palette::flow(name, &state);
+        for _ in 0..5 {
+            let Flow::Ask(step) = &flow else { break };
+            let choice = match &step.kind {
+                AskKind::Text(_) => {
+                    texts.push(name);
+                    Choice::Text("plans".into())
+                }
+                kind => match palette::ask_rows(&state, kind, "")
+                    .first()
+                    .map(|r| r.target.clone())
+                {
+                    Some(Target::Choice(choice)) => choice,
+                    _ => break,
+                },
+            };
+            flow = step.answer(&state, choice);
+        }
+    }
+    texts.dedup();
+    use CommandName as N;
+    let open = [
+        // A number of a setting without fixed values (below: those with them are lists).
+        N::SetSetting,
+        // The key sequence; the command is a list.
+        N::SetKeybinding,
+        // An address not known yet.
+        N::DiscoverServers,
+        // A display name.
+        N::UpdateAccount,
+        // A new sending address and its signature.
+        N::SetIdentity,
+        // A folder name.
+        N::CreateFolder,
+        N::RenameFolder,
+        // A rule's text to look for and its name (PAR-7 makes it a form).
+        N::SaveRule,
+        // A sender's address or domain.
+        N::HideImagesFrom,
+        // A path on the desktop (PAR-4: the phone's pickers).
+        N::SaveAttachments,
+        N::AttachFile,
+        // Queries.
+        N::Search,
+        N::ListContacts,
+        N::SetSearch,
+        // A device name.
+        N::StartPairing,
+        // A host and port.
+        N::ConnectServer,
+        // The pairing code the server shows.
+        N::TrustServer,
+    ];
+    assert_eq!(texts, open);
+    for &key in SettingKey::ALL {
+        let Flow::Ask(step) = palette::set_setting(&state, key) else {
+            panic!("{key:?} asks nothing");
+        };
+        let typed = matches!(step.kind, AskKind::Text(_));
+        assert_eq!(
+            typed,
+            palette::setting_choices(key).is_empty() && key != SettingKey::Language,
+            "{key:?}"
+        );
+    }
 }
 
 /// MISC-41: "Empty Trash" in the open Trash confirms with the number of messages first.
@@ -560,4 +769,27 @@ fn the_command_rows_are_in_the_language_of_the_session() {
             assert!(categories.contains(&row.detail.as_str()), "{row:?}");
         }
     }
+}
+
+/// PAR-4: the path steps of `attach_file` and `save_attachments` say which files they stand
+/// for, so that touch opens the system's pickers; the desktop still types a path.
+#[test]
+fn path_steps_name_their_files() {
+    let state = rich_state();
+    let draft = state.view.composer.unwrap();
+    let message = palette::newest_message(&state, state.view.thread.unwrap()).unwrap();
+    for (name, files) in [
+        (CommandName::AttachFile, palette::Files::Attach(draft)),
+        (CommandName::SaveAttachments, palette::Files::Save(message)),
+    ] {
+        let Flow::Ask(step) = palette::flow(name, &state) else {
+            panic!("{name:?} asks nothing");
+        };
+        assert!(matches!(step.kind, AskKind::Text(_)), "{name:?}");
+        assert_eq!(step.files, Some(files), "{name:?}");
+    }
+    let Flow::Ask(step) = palette::flow(CommandName::ListContacts, &state) else {
+        panic!("no step");
+    };
+    assert_eq!(step.files, None);
 }

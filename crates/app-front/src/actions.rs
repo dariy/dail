@@ -42,10 +42,12 @@ pub enum Run {
     MarkAllRead(MailboxId),
     /// Empty the Trash or the Junk folder of this account (confirms).
     Empty(AccountId, MailboxRole),
-    /// *Offline window…* of this mailbox: asks for the number of messages.
+    /// *Offline window…* of this mailbox: offers the windows to keep offline.
     SyncWindow(MailboxId),
     /// The password form of this account.
     Password(AccountId),
+    /// The *Edit servers* form of this account (PAR-5).
+    Servers(AccountId),
     /// Add a sending address to this account: asks for it and its signature.
     Addresses(AccountId),
     /// Remove this account (confirms).
@@ -76,8 +78,9 @@ impl Run {
             Self::Delete(id) => palette::delete_folder(state, *id),
             Self::MarkAllRead(id) => palette::mark_mailbox_read(state, *id),
             Self::Empty(account, role) => palette::empty_folder(state, *account, *role),
-            Self::SyncWindow(id) => palette::sync_window(*id),
+            Self::SyncWindow(id) => palette::sync_window(state, *id),
             Self::Password(id) => Flow::Password(*id),
+            Self::Servers(id) => Flow::Servers(*id),
             Self::Addresses(id) => palette::set_identity(*id),
             Self::RemoveAccount(id) => palette::remove_account(state, *id),
             Self::TrustCertificate(id) => palette::trust_certificate(state, Some(*id)),
@@ -360,8 +363,8 @@ pub fn mailbox_actions(state: &AppState, id: MailboxId) -> Vec<Entry> {
 }
 
 /// The actions of account `id`, in display order; none if it is unknown: test, the password
-/// form, a sending address, *Trust certificate…* while a server offers one and *Forget
-/// certificate…* while it trusts one (ADR 0016), remove (confirms). No *Servers…* yet (PAR-5).
+/// form, *Edit servers…* (PAR-5), a sending address, *Trust certificate…* while a server offers
+/// one and *Forget certificate…* while it trusts one (ADR 0016), remove (confirms).
 pub fn account_actions(state: &AppState, id: AccountId) -> Vec<Entry> {
     let Some(account) = state.accounts.get(&id) else {
         return Vec::new();
@@ -396,6 +399,7 @@ pub fn account_actions(state: &AppState, id: AccountId) -> Vec<Entry> {
             Run::Password(id),
             true,
         ),
+        entry(Key::EditServersDots, Icon::Edit, Run::Servers(id), false),
         entry(
             Key::SendingAddresses,
             Icon::Person,

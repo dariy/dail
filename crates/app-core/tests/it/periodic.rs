@@ -13,6 +13,7 @@ fn at(m: &mut Mail, ms: i64) -> Ctx {
         now_ms: ms,
         id_seed: m.seed << 64,
         origin: Origin::Cli,
+        device: None,
     }
 }
 

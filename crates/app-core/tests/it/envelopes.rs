@@ -16,6 +16,7 @@ fn ctx(n: u128) -> Ctx {
         now_ms: 1_700_000_000_000,
         id_seed: n << 64,
         origin: Origin::Runtime,
+        device: None,
     }
 }
 
@@ -71,6 +72,7 @@ fn setup() -> (Engine, AccountId, MailboxId, MailboxId) {
             &Ctx {
                 id_seed: SEED,
                 origin: Origin::Cli,
+                device: None,
                 ..ctx(0)
             },
         )
@@ -120,6 +122,7 @@ fn listing_requests_a_fetch_per_mailbox() {
     };
     let user = Ctx {
         origin: Origin::Cli,
+        device: None,
         ..ctx(0)
     };
     engine.dispatch(cmd, &user).unwrap();

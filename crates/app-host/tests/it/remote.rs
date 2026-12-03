@@ -127,6 +127,7 @@ fn code(runtime: &tokio::runtime::Runtime, server: &TestServer) -> String {
                 Command::StartPairing {
                     role: DeviceRole::User,
                     name: "Phone".to_owned(),
+                    accounts: app_core::AccountScope::All,
                 },
                 Origin::Cli,
             )

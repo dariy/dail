@@ -15,6 +15,7 @@ fn ctx(n: u128) -> Ctx {
         now_ms: T0,
         id_seed: n << 64,
         origin: Origin::Runtime,
+        device: None,
     }
 }
 
@@ -65,6 +66,7 @@ fn setup() -> (Engine, AccountId, MailboxId, MailboxId) {
     // The user adds the account (`add_account` is user only).
     let user = Ctx {
         origin: Origin::Cli,
+        device: None,
         ..ctx(1)
     };
     engine.dispatch(cmd, &user).unwrap();
@@ -412,6 +414,7 @@ fn read_inbox() -> (Engine, Vec<app_core::ThreadId>) {
         .unwrap();
     let user = Ctx {
         origin: Origin::Cli,
+        device: None,
         ..ctx(4)
     };
     let out = engine
@@ -452,6 +455,7 @@ fn preloaded(effects: &[Effect]) -> Vec<u32> {
 fn select(engine: &mut Engine, thread: app_core::ThreadId) -> Vec<Effect> {
     let user = Ctx {
         origin: Origin::Cli,
+        device: None,
         ..ctx(5)
     };
     engine
@@ -492,6 +496,7 @@ fn nothing_is_preloaded_while_metered() {
         .unwrap();
     let user = Ctx {
         origin: Origin::Cli,
+        device: None,
         ..ctx(5)
     };
     let out = engine
@@ -507,6 +512,7 @@ fn opening_a_thread_fetches_it_in_front_and_its_neighbours_behind() {
     let (mut engine, rows) = read_inbox();
     let user = Ctx {
         origin: Origin::Cli,
+        device: None,
         ..ctx(6)
     };
     let out = engine

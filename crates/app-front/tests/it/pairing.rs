@@ -304,7 +304,8 @@ fn dialog_on(state: AppState, role: DeviceRole) -> (PairDialog, Engine) {
         cmd,
         Command::StartPairing {
             role,
-            name: "Phone".into()
+            name: "Phone".into(),
+            accounts: app_core::AccountScope::All,
         }
     );
     assert_eq!(dialog.stage(), &Stage::Waiting);
@@ -313,6 +314,7 @@ fn dialog_on(state: AppState, role: DeviceRole) -> (PairDialog, Engine) {
         now_ms: 1_000,
         id_seed: 42 << 64,
         origin: Origin::Gui,
+        device: None,
     };
     let result = engine.dispatch(cmd, &ctx).map(|o| o.receipt);
     let state = engine.state().clone();
@@ -363,6 +365,7 @@ fn the_dialog_shows_failures() {
         now_ms: 2_000,
         id_seed: 7,
         origin: Origin::Runtime,
+        device: None,
     };
     engine
         .ingest(
@@ -427,12 +430,14 @@ fn a_name_the_link_refuses_is_reported_not_taken_for_a_missing_address() {
         now_ms: 1_000,
         id_seed: 42 << 64,
         origin: Origin::Gui,
+        device: None,
     };
     let receipt = engine
         .dispatch(
             Command::StartPairing {
                 role: DeviceRole::User,
                 name: "Ph\u{200B}one".into(),
+                accounts: app_core::AccountScope::All,
             },
             &ctx,
         )

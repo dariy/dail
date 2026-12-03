@@ -11,6 +11,10 @@
 //! failed login in the status bar): password → `set_password` (keyring, then a login test) →
 //! the result; another try keeps the account.
 //!
+//! *Edit servers* ([`Wizard::servers`], PAR-5) is the server step for an account that exists:
+//! `app_front::servers::Form` → `update_account` with the servers that changed, then
+//! `test_account` → the result; *Edit again* after a failed test.
+//!
 //! *Connect to a dail server instead* (ADR 0017, SRV-6; [`Wizard::connect`]) replaces the mail
 //! account with a server this profile mirrors: it draws `app_front::connect::ConnectFlow`
 //! (address or pasted `dail://pair` link → `connect_server` → the offered fingerprint to compare
@@ -38,6 +42,8 @@ pub enum Step {
     Test,
     /// *Connect to a dail server* instead of an account (SRV-6).
     Server,
+    /// *Edit servers* of an account that exists (PAR-5).
+    Servers,
 }
 
 /// UI-local wizard state.
@@ -67,6 +73,8 @@ pub struct Wizard {
     flow: ConnectFlow,
     /// The clock of the last frame, for the flow's replies.
     now_ms: i64,
+    /// *Edit servers*: the form of the account.
+    servers: Option<app_front::servers::Form>,
 }
 
 impl Default for Wizard {
@@ -89,6 +97,7 @@ impl Default for Wizard {
             shown: None,
             flow: ConnectFlow::default(),
             now_ms: 0,
+            servers: None,
         }
     }
 }
@@ -159,6 +168,22 @@ impl Wizard {
             email: found.email.clone(),
             account: Some(account),
             existing: true,
+            ..Self::default()
+        };
+    }
+
+    /// Opens *Edit servers* for `account` (its *Edit servers…* action, PAR-5).
+    pub fn servers(&mut self, state: &AppState, account: AccountId) {
+        let Some(form) = app_front::servers::Form::of(state, account) else {
+            return;
+        };
+        *self = Self {
+            open: true,
+            offered: true,
+            step: Step::Servers,
+            email: form.email.clone(),
+            account: Some(account),
+            servers: Some(form),
             ..Self::default()
         };
     }
@@ -249,7 +274,10 @@ impl Wizard {
             None | Some(AccountStatus::Unverified) => 0,
             Some(AccountStatus::Verified { .. }) => 1,
             Some(AccountStatus::Failed { .. }) => 2,
-        };
+        } + self
+            .servers
+            .as_ref()
+            .map_or(0, |f| if f.submitted() { 3 } else { 0 });
         if self.shown.replace((self.step, status)) != Some((self.step, status)) {
             ctx.request_repaint();
         }
@@ -258,7 +286,9 @@ impl Wizard {
             .backdrop_color(t.scrim)
             .show(ctx, |ui| {
                 ui.set_width(t.m.overlays.dialog_width - 2.0 * t.m.space.xl);
-                let title = if self.existing {
+                let title = if self.step == Step::Servers {
+                    t.s(Key::EditServers)
+                } else if self.existing {
                     t.s(Key::ChangePassword)
                 } else if self.step == Step::Server {
                     t.s(Key::ConnectToServer)
@@ -274,6 +304,7 @@ impl Wizard {
                     (false, Step::Password) => t.s(Key::Password3).to_owned(),
                     (false, Step::Test) => t.s(Key::Connection4).to_owned(),
                     (_, Step::Server) => self.flow.server(),
+                    (_, Step::Servers) => self.email.clone(),
                 };
                 ui::caption(ui, t, &step);
                 ui.add_space(t.m.space.md);
@@ -283,6 +314,7 @@ impl Wizard {
                     Step::Password => self.password_step(ui, t, queue),
                     Step::Test => self.test_step(ui, t, state, queue),
                     Step::Server => self.server_step(ui, t, state, queue),
+                    Step::Servers => self.servers_step(ui, t, state, queue),
                 }
             });
         if modal.should_close() && self.step != Step::Test {
@@ -887,5 +919,99 @@ impl Wizard {
                 });
             }
         }
+    }
+
+    /// *Edit servers* (PAR-5): the two servers, then the login test's answer.
+    fn servers_step(
+        &mut self,
+        ui: &mut Ui,
+        t: &Tokens,
+        state: &AppState,
+        queue: &mut Vec<Request>,
+    ) {
+        use app_front::servers::Test;
+        let Some(form) = self.servers.as_mut() else {
+            self.open = false;
+            return;
+        };
+        if form.submitted() {
+            let test = form.test(state);
+            match &test {
+                Test::Waiting => {
+                    ui.label(
+                        RichText::new(t.f(Key::SigningIn, &[("email", &form.email)]))
+                            .color(t.text_strong),
+                    );
+                }
+                Test::Verified => {
+                    ui::icon_label(
+                        ui,
+                        t,
+                        app_theme::Icon::Check,
+                        t.s(Key::ConnectedLogin),
+                        t.text_strong,
+                        t.s(Key::ConnectedLogin),
+                    );
+                }
+                Test::Failed(error) => {
+                    ui.colored_label(t.danger, t.f(Key::LoginFailedError, &[("error", error)]));
+                }
+            }
+            ui.add_space(t.m.space.md);
+            ui.horizontal(|ui| {
+                if ui::secondary(ui, t, t.s(Key::Close), Some("Esc"), true) {
+                    self.open = false;
+                }
+                if matches!(test, Test::Failed(_)) {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui::primary(ui, t, t.s(Key::EditAgain), None, true) {
+                            form.edit();
+                        }
+                    });
+                }
+            });
+            return;
+        }
+        Self::field(
+            ui,
+            t,
+            t.s(Key::ImapServer),
+            &mut form.imap,
+            "imap.example.com:993",
+        );
+        ui.add_space(t.m.space.xs + 2.0);
+        Self::field(
+            ui,
+            t,
+            t.s(Key::SmtpServer),
+            &mut form.smtp,
+            "smtp.example.com:465",
+        );
+        ui.label(
+            RichText::new(t.s(Key::HostPortHint))
+                .font(ui::font(&t.type_scale.body_sm))
+                .color(t.text_muted),
+        );
+        let problem = form.problem();
+        ui.add_space(t.m.space.md);
+        ui.horizontal(|ui| {
+            if ui::secondary(ui, t, t.s(Key::Cancel), Some("Esc"), true) {
+                self.open = false;
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui::primary(ui, t, t.s(Key::SaveAndTest), None, problem.is_none())
+                    && let Ok(commands) = form.submit(state)
+                {
+                    queue.extend(commands.into_iter().map(Request::user));
+                }
+                if let Some(problem) = &problem {
+                    ui.label(
+                        RichText::new(problem)
+                            .font(ui::font(&t.type_scale.body_sm))
+                            .color(t.text_muted),
+                    );
+                }
+            });
+        });
     }
 }

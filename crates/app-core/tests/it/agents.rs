@@ -16,6 +16,7 @@ fn run(m: &mut Mail, cmd: Command, origin: Origin) -> Result<Outcome, CoreError>
     m.seed += 1;
     let ctx = Ctx {
         origin,
+        device: None,
         ..support::ctx(m.seed)
     };
     m.engine.dispatch(cmd, &ctx)

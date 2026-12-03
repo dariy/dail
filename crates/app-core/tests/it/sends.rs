@@ -27,6 +27,7 @@ fn at(m: &Mail, now_ms: i64, origin: Origin) -> Ctx {
     Ctx {
         now_ms,
         origin,
+        device: None,
         ..support::ctx(m.seed + 100)
     }
 }

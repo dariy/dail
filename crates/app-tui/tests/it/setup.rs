@@ -186,3 +186,83 @@ fn the_palette_changes_a_password_through_the_setup() {
     t.ingest(Event::AccountVerified { account: id });
     assert!(t.screen().contains("Connected."));
 }
+
+/// PAR-5: *Edit servers* starts from the account's servers, refuses text that is not a server,
+/// sends the one that changed and the login test, and edits again after a failure.
+#[test]
+fn edit_servers_sends_what_changed_and_tests() {
+    use app_tui::setup::{Setup, Step};
+    use ratatui::crossterm::event::KeyEvent;
+    let mut state = crate::support::synced_state();
+    let id = *state.accounts.keys().next().unwrap();
+    let mut setup = Setup::servers(&state, id).unwrap();
+    assert_eq!(setup.step(), Step::Servers);
+    let press = |setup: &mut Setup, state: &AppState, code| {
+        setup.key(KeyEvent::new(code, KeyModifiers::NONE), state)
+    };
+    // To the SMTP field, cleared, then a new server.
+    press(&mut setup, &state, KeyCode::Tab);
+    let smtp = state.accounts[&id].smtp.to_string();
+    for _ in 0..smtp.chars().count() {
+        press(&mut setup, &state, KeyCode::Backspace);
+    }
+    for c in "mail.example.org".chars() {
+        press(&mut setup, &state, KeyCode::Char(c));
+    }
+    let out = press(&mut setup, &state, KeyCode::Enter);
+    assert!(out.requests.is_empty(), "no port: not a server");
+    for c in ":587".chars() {
+        press(&mut setup, &state, KeyCode::Char(c));
+    }
+    let out = press(&mut setup, &state, KeyCode::Enter);
+    let sent: Vec<Command> = out.requests.into_iter().map(|r| r.cmd).collect();
+    assert_eq!(
+        sent,
+        [
+            Command::UpdateAccount {
+                id,
+                display_name: None,
+                imap: None,
+                smtp: Some(Endpoint::parse("mail.example.org:587").unwrap()),
+            },
+            Command::TestAccount { id },
+        ]
+    );
+    state.accounts[&id].status = app_core::AccountStatus::Failed {
+        error: "SMTP AUTH failed".into(),
+        at_ms: 1,
+    };
+    assert!(!press(&mut setup, &state, KeyCode::Enter).close);
+    press(&mut setup, &state, KeyCode::Char('e'));
+    let out = press(&mut setup, &state, KeyCode::Enter);
+    assert!(
+        matches!(
+            out.requests.last().map(|r| &r.cmd),
+            Some(Command::TestAccount { .. })
+        ),
+        "edited again and sent again"
+    );
+    assert!(press(&mut setup, &state, KeyCode::Esc).close);
+}
+
+/// PAR-5: the row under the account in the Accounts settings opens *Edit servers*.
+#[test]
+fn the_accounts_settings_open_edit_servers() {
+    let mut t = Term::new(crate::support::synced_state(), 100, 40);
+    t.apply(Command::OpenSettings {
+        section: Some(app_core::SettingsSection::Accounts),
+    });
+    let screen = t.screen();
+    assert!(screen.contains("  Edit servers…"), "{screen}");
+    t.key(KeyCode::Down);
+    t.key(KeyCode::Enter);
+    assert!(t.tui.setup_open());
+    let screen = t.screen();
+    assert!(
+        screen.contains("Edit servers · alice@example.com"),
+        "{screen}"
+    );
+    assert!(screen.contains("IMAP host:port: "), "{screen}");
+    t.key(KeyCode::Esc);
+    assert!(!t.tui.setup_open());
+}

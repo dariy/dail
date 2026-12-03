@@ -77,17 +77,9 @@ fn presets(key: SettingKey) -> Vec<(u64, &'static str)> {
             vec![(200, "200"), (500, "500"), (1_000, "1000"), (5_000, "5000")]
         }
         SettingKey::Language => i18n::languages(i18n::current()).to_vec(),
-        SettingKey::ListDensity => vec![
-            (0, i18n::s(Key::CozyX)),
-            (1, i18n::s(Key::CompactX)),
-            (2, i18n::s(Key::Preview)),
-        ],
-        SettingKey::Notifications => vec![(0, i18n::s(Key::Off)), (1, i18n::s(Key::On))],
-        SettingKey::BackgroundSync => vec![
-            (0, i18n::s(Key::OnlyWhileOpen)),
-            (1, i18n::s(Key::Periodic)),
-            (2, i18n::s(Key::Push)),
-        ],
+        SettingKey::ListDensity | SettingKey::Notifications | SettingKey::BackgroundSync => {
+            app_front::palette::setting_choices(key)
+        }
         SettingKey::BackgroundIntervalMins => vec![
             (15, "15 min"),
             (30, "30 min"),
@@ -700,6 +692,7 @@ impl Mobile {
             let actions = vec![
                 self.link(i18n::s(Key::Test), Act::Run(Command::TestAccount { id })),
                 self.link(i18n::s(Key::Password), Act::Reenter(id)),
+                self.link(i18n::s(Key::Servers), Act::Servers(id)),
                 self.link(i18n::s(Key::Remove), Act::RemoveAccount(id)),
             ];
             rows.push(SettingRow {
@@ -723,11 +716,64 @@ impl Mobile {
         });
         let mut groups = vec![SettingsGroup {
             title: i18n::s(Key::Accounts).to_owned(),
-            hint: None,
+            // SRV-17: on a device of a dail server the accounts are the server's.
+            hint: app_front::scope::accounts_note(state, self.lang),
             rows,
         }];
+        if let Some(list) = app_front::scope::own_checklist(state, self.lang) {
+            groups.push(self.checklist(&list));
+        }
         groups.extend(self.server_groups(state));
         groups
+    }
+
+    /// An account checklist (`app_front::scope`, SRV-17) as a group: a row per box (*Every
+    /// account*, then each account) with *On* / *Off*; the other one runs the row's
+    /// `set_device_accounts`. While it cannot be changed the rows have no choices and the
+    /// group says why; read-only it has no rows.
+    fn checklist(&mut self, list: &app_front::scope::Checklist) -> SettingsGroup {
+        let rows = list
+            .checks
+            .iter()
+            .map(|check| {
+                let choices = match &check.run {
+                    Some(cmd) => [(true, Key::On), (false, Key::Off)]
+                        .into_iter()
+                        .map(|(on, label)| {
+                            let act = if on == check.checked {
+                                Act::Many(Vec::new())
+                            } else {
+                                Act::Run(cmd.clone())
+                            };
+                            Choice {
+                                label: i18n::s(label).to_owned(),
+                                selected: on == check.checked,
+                                action: self.add(act),
+                            }
+                        })
+                        .collect(),
+                    None => Vec::new(),
+                };
+                SettingRow {
+                    label: check.label.clone(),
+                    value: i18n::s(if check.checked { Key::On } else { Key::Off }).to_owned(),
+                    hint: check.detail.clone(),
+                    choices,
+                    actions: Vec::new(),
+                }
+            })
+            .collect();
+        let hint: Vec<&str> = list
+            .hint
+            .iter()
+            .chain(&list.locked)
+            .map(String::as_str)
+            .collect();
+        SettingsGroup {
+            title: list.title.clone(),
+            hint: (!hint.is_empty()).then(|| hint.join(" ")),
+            rows,
+        }
     }
 
     /// An entry of `app_front::actions` as a settings button.
@@ -780,6 +826,13 @@ impl Mobile {
         }
         let devices = app_front::server::devices(state, self.lang, now, zone);
         if !devices.is_empty() {
+            // SRV-17: each device's accounts, a group each after the list.
+            let checklists: Vec<_> = devices
+                .iter()
+                .filter_map(|device| {
+                    app_front::scope::device_checklist(state, device.id, self.lang)
+                })
+                .collect();
             let rows = devices
                 .into_iter()
                 .map(|device| {
@@ -790,7 +843,10 @@ impl Mobile {
                     SettingRow {
                         label: device.name,
                         value: device.role,
-                        hint: Some(format!("{} · {}", device.paired, device.seen)),
+                        hint: Some(format!(
+                            "{} · {}\n{}",
+                            device.paired, device.seen, device.accounts
+                        )),
                         choices: Vec::new(),
                         actions,
                     }
@@ -801,6 +857,22 @@ impl Mobile {
                 hint: None,
                 rows,
             });
+            for list in &checklists {
+                // Read-only: the device's row says what it carries; one note says why.
+                if list.checks.is_empty() {
+                    continue;
+                }
+                let group = self.checklist(list);
+                groups.push(group);
+            }
+            if let Some(reason) = checklists
+                .iter()
+                .find(|list| list.checks.is_empty())
+                .and_then(|list| list.locked.clone())
+                && let Some(devices) = groups.iter_mut().find(|g| g.title == i18n::s(Key::Devices))
+            {
+                devices.hint = Some(reason);
+            }
         }
         groups
     }
@@ -810,9 +882,22 @@ impl Mobile {
     /// summaries are untrusted: cleaned plain text.
     fn rules(&mut self, state: &AppState) -> Vec<SettingsGroup> {
         let panel = app_front::rules::panel(state);
+        // SRV-17: a device that does not carry every account shows the rules without their
+        // controls, and says why.
+        let editable = panel.locked.is_none();
         let mut rows = Vec::new();
         for rule in &panel.rows {
             let id = rule.id;
+            if !editable {
+                rows.push(SettingRow {
+                    label: rule.name.clone(),
+                    value: i18n::s(if rule.enabled { Key::On } else { Key::Off }).to_owned(),
+                    hint: Some(rule.summary.clone()),
+                    choices: Vec::new(),
+                    actions: Vec::new(),
+                });
+                continue;
+            }
             let choices = [(true, Key::On), (false, Key::Off)]
                 .into_iter()
                 .map(|(enabled, label)| {
@@ -838,7 +923,10 @@ impl Mobile {
                 actions,
             });
         }
-        let mut more = vec![self.link(i18n::s(Key::AddRule), Act::AddRule)];
+        let mut more = Vec::new();
+        if editable {
+            more.push(self.link(i18n::s(Key::AddRule), Act::AddRule));
+        }
         if let Some(mailbox) = panel.mailbox {
             more.push(self.link(
                 i18n::s(Key::RulesApplyHere),
@@ -846,7 +934,12 @@ impl Mobile {
             ));
         }
         rows.push(SettingRow {
-            label: i18n::s(Key::AddRule).to_owned(),
+            label: i18n::s(if editable {
+                Key::AddRule
+            } else {
+                Key::RulesApplyHere
+            })
+            .to_owned(),
             value: String::new(),
             hint: panel
                 .rows
@@ -875,7 +968,12 @@ impl Mobile {
         vec![
             SettingsGroup {
                 title: i18n::s(Key::RulesTitle).to_owned(),
-                hint: Some(i18n::s(Key::RulesHint).to_owned()),
+                hint: Some(
+                    panel
+                        .locked
+                        .clone()
+                        .unwrap_or_else(|| i18n::s(Key::RulesHint).to_owned()),
+                ),
                 rows,
             },
             SettingsGroup {

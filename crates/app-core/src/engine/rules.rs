@@ -453,6 +453,7 @@ fn rule_ctx(ctx: &Ctx, index: usize) -> Ctx {
         now_ms: ctx.now_ms,
         id_seed: ctx.id_seed.wrapping_add(step << 96),
         origin: Origin::Rule,
+        device: None,
     }
 }
 

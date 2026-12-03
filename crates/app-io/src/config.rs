@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use app_core::link::{LinkState, LinkStatus, ServerEndpoint};
+use app_core::link::{AccountScope, LinkState, LinkStatus, ServerEndpoint};
 use app_core::{
     Account, AccountId, AccountStatus, AppState, Device, DeviceId, DeviceRole, Endpoint,
     PersistDelta, ProviderPreset, SecretRef, SettingKey, Settings, UpdatePolicy, ViewPrefs,
@@ -119,6 +119,11 @@ pub struct ServeDevice {
     pub token_sha256: String,
     /// When it was paired, in Unix milliseconds.
     pub paired_at_ms: i64,
+    /// The accounts it carries (ADR 0017, Amendment 1): missing means every account
+    /// ([`AccountScope::All`], as for every row written before SRV-15); a list (possibly empty)
+    /// means only those, sorted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accounts: Option<Vec<AccountId>>,
 }
 
 impl ServeDevice {
@@ -130,7 +135,18 @@ impl ServeDevice {
             role: self.role,
             paired_at_ms: self.paired_at_ms,
             last_seen_ms: None,
+            accounts: self.scope(),
         }
+    }
+
+    /// The device's account scope.
+    pub fn scope(&self) -> AccountScope {
+        AccountScope::from_list(self.accounts.clone())
+    }
+
+    /// Stores `scope` in the row: `All` removes the key.
+    pub fn set_scope(&mut self, scope: &AccountScope) {
+        self.accounts = scope.only();
     }
 }
 
@@ -264,8 +280,11 @@ impl Config {
                 self.remote = server.as_ref().and_then(RemoteConfig::from_endpoint);
             }
             // The mail cache, the synced settings and a mirror's offline queue live in
-            // `state.redb`, not in the config file.
-            PersistDelta::Mail(_) | PersistDelta::Synced(_) | PersistDelta::OfflineQueue(_) => {}
+            // `state.redb`, not in the config file; bodies live in `blobs/`.
+            PersistDelta::Mail(_)
+            | PersistDelta::Synced(_)
+            | PersistDelta::OfflineQueue(_)
+            | PersistDelta::BlobsDropped(_) => {}
         }
     }
 
@@ -446,7 +465,10 @@ impl Store for ConfigStore {
     fn apply(&self, delta: &PersistDelta) -> Result<(), IoError> {
         if matches!(
             delta,
-            PersistDelta::Mail(_) | PersistDelta::Synced(_) | PersistDelta::OfflineQueue(_)
+            PersistDelta::Mail(_)
+                | PersistDelta::Synced(_)
+                | PersistDelta::OfflineQueue(_)
+                | PersistDelta::BlobsDropped(_)
         ) {
             return Ok(());
         }

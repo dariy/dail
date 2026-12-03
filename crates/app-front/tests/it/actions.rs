@@ -255,11 +255,12 @@ fn the_inbox_cannot_be_renamed_or_deleted_or_emptied() {
         ends_in(&state, &runs[4], ""),
         Command::MarkMailboxRead { id: inbox }
     );
+    // The first of the offline windows is the default.
     assert_eq!(
-        ends_in(&state, &runs[6], "200"),
+        ends_in(&state, &runs[6], ""),
         Command::SetSyncWindow {
             mailbox: inbox,
-            window: Some(200)
+            window: None
         }
     );
     assert!(mailbox_actions(&state, app_core::IdGen::new(999).next_id()).is_empty());
@@ -348,14 +349,16 @@ fn an_account_tests_reenters_its_password_adds_an_address_and_removes() {
         [
             (Key::Test, "verified_user", true),
             (Key::ReEnterPassword, "keyboard", true),
+            (Key::EditServersDots, "edit", false),
             (Key::SendingAddresses, "person", false),
             (Key::RemoveDots, "delete", false),
         ]
     );
     assert_eq!(list[0].run, Run::Command(Command::TestAccount { id }));
     assert!(matches!(list[1].run.flow(&state), Flow::Password(a) if a == id));
+    assert!(matches!(list[2].run.flow(&state), Flow::Servers(a) if a == id));
     assert_eq!(
-        ends_in(&state, &list[2].run, "sales@example.org"),
+        ends_in(&state, &list[3].run, "sales@example.org"),
         Command::SetIdentity {
             account: id,
             email: "sales@example.org".into(),
@@ -364,7 +367,7 @@ fn an_account_tests_reenters_its_password_adds_an_address_and_removes() {
         }
     );
     assert_eq!(
-        ends_in(&state, &list[3].run, ""),
+        ends_in(&state, &list[4].run, ""),
         Command::RemoveAccount { id, confirm: true }
     );
     assert!(account_actions(&state, app_core::IdGen::new(999).next_id()).is_empty());

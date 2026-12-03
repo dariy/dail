@@ -26,6 +26,7 @@ pub mod receipt;
 pub mod registry;
 pub mod replay;
 pub mod rules;
+pub mod scoping;
 pub mod search;
 pub mod state;
 pub mod synced;
@@ -52,8 +53,9 @@ pub use ids::{
     ThreadId,
 };
 pub use link::{
-    Device, DeviceRole, LinkState, LinkStatus, OfflinePolicy, OfflineQueue, OfflineRejection,
-    PAIRING_CODE_LEN, PAIRING_TTL_MS, Placement, QueuedCommand, ServeInfo, ServerEndpoint,
+    AccountScope, Device, DeviceRole, LinkState, LinkStatus, OfflinePolicy, OfflineQueue,
+    OfflineRejection, PAIRING_CODE_LEN, PAIRING_TTL_MS, Placement, QueuedCommand, ServeInfo,
+    ServerEndpoint,
 };
 pub use listing::ThreadSummary;
 pub use mailbox::{FolderKey, Mailbox, MailboxRole, RemoteMailbox};
@@ -66,6 +68,7 @@ pub use receipt::{CommandReceipt, EntityRef, Outcome};
 pub use registry::{AgentAccess, Category, CommandName, CommandSpec};
 pub use replay::{ReplayInput, ReplayRecord, ReplayStep, StepResult};
 pub use rules::{Placement as RulePlacement, RulePlan, Scope};
+pub use scoping::{AccountReach, carries_blob, device_scope, scope_state};
 pub use search::{Query, SearchOrder};
 pub use state::{
     AppState, AttachmentSave, CertOffer, Compaction, DiscoveredServers, Discovery, FocusTarget,

@@ -142,6 +142,7 @@ fn account_state_reports_failures_then_syncing_then_waiting_changes() {
         now_ms: crate::support::NOW,
         id_seed: 9 << 64,
         origin: app_core::Origin::Cli,
+        device: None,
     };
     let outcome = engine
         .dispatch(

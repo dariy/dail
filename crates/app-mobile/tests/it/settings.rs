@@ -823,3 +823,63 @@ fn settings_sync_has_its_rows_under_general() {
         assert!(group.rows.iter().all(|r| r.label != "Last error"));
     }
 }
+
+/// PAR-5: an account's *Servers* opens *Edit servers* in the setup sheet with its servers;
+/// *Save and test* sends the changed one and the test, a failed test offers *Edit again*.
+#[test]
+fn edit_servers_changes_a_server_and_tests_the_login() {
+    let mut phone = Phone::inbox(400, 800);
+    let account = *phone.state().accounts.keys().next().unwrap();
+    let imap = phone.state().accounts[&account].imap.to_string();
+    let page = page(&mut phone, SettingsSection::Accounts);
+    assert!(phone.tap(button(&page, "Servers")).is_empty());
+    let sheet = phone.frame().setup.expect("the form opens");
+    assert_eq!(sheet.title, "Edit servers");
+    let fields: Vec<(Field, &str)> = sheet
+        .fields
+        .iter()
+        .map(|f| (f.field, f.value.text.as_str()))
+        .collect();
+    assert_eq!(fields[0], (Field::Imap, imap.as_str()));
+    assert_eq!(fields[1].0, Field::Smtp);
+    assert!(sheet.fields.iter().all(|f| f.input == InputKind::Server));
+    phone.event(UiEvent::Text {
+        field: Field::Smtp,
+        text: "mail.example.org".into(),
+    });
+    let sheet = phone.frame().setup.unwrap();
+    assert!(sheet.error.as_deref().unwrap().starts_with("SMTP: "));
+    assert!(sheet.actions.iter().all(|b| b.label != "Save and test"));
+    phone.event(UiEvent::Text {
+        field: Field::Smtp,
+        text: "mail.example.org:587".into(),
+    });
+    let sheet = phone.frame().setup.unwrap();
+    let sent = phone.tap(sheet_button(&sheet, "Save and test"));
+    assert_eq!(
+        sent,
+        [
+            Command::UpdateAccount {
+                id: account,
+                display_name: None,
+                imap: None,
+                smtp: Some(app_core::Endpoint::parse("mail.example.org:587").unwrap()),
+            },
+            Command::TestAccount { id: account },
+        ]
+    );
+    let sheet = phone.frame().setup.unwrap();
+    assert!(sheet.busy && sheet.fields.is_empty());
+    phone.ingest(Event::AccountVerifyFailed {
+        account,
+        error: "SMTP AUTH failed".into(),
+    });
+    let sheet = phone.frame().setup.unwrap();
+    assert!(sheet.error.as_deref().unwrap().contains("SMTP AUTH failed"));
+    phone.tap(sheet_button(&sheet, "Edit again"));
+    let sheet = phone.frame().setup.unwrap();
+    assert_eq!(sheet.fields[1].value.text, "mail.example.org:587");
+    assert_eq!(sheet.back.label, "Cancel");
+    phone.tap(sheet.back.action);
+    assert!(phone.frame().setup.is_none());
+}

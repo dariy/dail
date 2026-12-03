@@ -1,5 +1,6 @@
 //! The *Pair a device…* dialog (ADR 0017, SRV-QR1): draws [`PairDialog`] and feeds it keys. The
-//! flow (role and name, `start_pairing`, the code, its expiry, the fingerprint and the QR code)
+//! form's fields (name, kind, the accounts of SRV-17) take the focus in turn with `Tab`; typing
+//! always goes into the name. The flow (role, name and accounts, `start_pairing`, the code, its expiry, the fingerprint and the QR code)
 //! is `app_front::pairing`'s. The QR code is drawn in half-blocks, black on white whatever the
 //! theme, so it scans on light and dark terminals alike; with `NO_COLOR` it is plain text whose
 //! glyphs are the light modules (scannable on the common light-on-dark terminal).
@@ -28,11 +29,27 @@ pub struct Outcome {
     pub close: bool,
 }
 
+/// A field of the form; `Tab` moves to the next.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Field {
+    /// The device's name: typing goes here.
+    #[default]
+    Name,
+    /// The kind of device: arrows or `Space` switch it.
+    Kind,
+    /// The accounts it carries (SRV-17): arrows move, `Space` ticks.
+    Accounts,
+}
+
 /// The dialog's UI state.
 #[derive(Debug, Default)]
 pub struct PairView {
     /// The shared state machine.
     pub dialog: PairDialog,
+    /// The field with the focus.
+    pub field: Field,
+    /// The row of the account checklist under the cursor.
+    pub cursor: usize,
 }
 
 impl PairView {
@@ -40,7 +57,30 @@ impl PairView {
     pub fn submitted(role: DeviceRole, name: &str, state: &AppState) -> Self {
         Self {
             dialog: PairDialog::submitted(role, name, state),
+            ..Self::default()
         }
+    }
+
+    /// The next field after `Tab` (`back`: `Shift+Tab`); the accounts only when there are some.
+    fn next_field(&self, back: bool, state: &AppState) -> Field {
+        let mut order = vec![Field::Name, Field::Kind];
+        if !state.accounts.is_empty() {
+            order.push(Field::Accounts);
+        }
+        let at = order.iter().position(|f| *f == self.field).unwrap_or(0);
+        let next = if back {
+            (at + order.len() - 1) % order.len()
+        } else {
+            (at + 1) % order.len()
+        };
+        order.get(next).copied().unwrap_or_default()
+    }
+
+    fn switch_role(&mut self) {
+        self.dialog.role = match self.dialog.role {
+            DeviceRole::User => DeviceRole::Agent,
+            DeviceRole::Agent => DeviceRole::User,
+        };
     }
 
     /// Handles a key.
@@ -51,17 +91,39 @@ impl PairView {
             return out;
         }
         match self.dialog.stage() {
-            Stage::Form => match key.code {
-                KeyCode::Tab | KeyCode::BackTab | KeyCode::Up | KeyCode::Down => {
-                    self.dialog.role = match self.dialog.role {
-                        DeviceRole::User => DeviceRole::Agent,
-                        DeviceRole::Agent => DeviceRole::User,
-                    };
+            Stage::Form => match (key.code, self.field) {
+                (KeyCode::Tab | KeyCode::BackTab, _) => {
+                    self.field = self.next_field(key.code == KeyCode::BackTab, state);
                 }
-                KeyCode::Backspace => {
+                (
+                    KeyCode::Up
+                    | KeyCode::Down
+                    | KeyCode::Left
+                    | KeyCode::Right
+                    | KeyCode::Char(' '),
+                    Field::Kind,
+                ) => self.switch_role(),
+                (KeyCode::Up, Field::Accounts) => self.cursor = self.cursor.saturating_sub(1),
+                (KeyCode::Down, Field::Accounts) => {
+                    let rows = self
+                        .dialog
+                        .account_checks(state, app_front::i18n::current())
+                        .len();
+                    self.cursor = (self.cursor + 1).min(rows.saturating_sub(1));
+                }
+                (KeyCode::Char(' '), Field::Accounts) => {
+                    let checks = self
+                        .dialog
+                        .account_checks(state, app_front::i18n::current());
+                    if let Some(check) = checks.get(self.cursor) {
+                        self.dialog.toggle(state, check.target);
+                    }
+                }
+                (KeyCode::Backspace, _) => {
+                    self.field = Field::Name;
                     self.dialog.name.pop();
                 }
-                KeyCode::Enter => {
+                (KeyCode::Enter, _) => {
                     if let Some(cmd) = self.dialog.submit(state) {
                         out.requests.push(Request {
                             purpose: Purpose::Pairing,
@@ -69,9 +131,11 @@ impl PairView {
                         });
                     }
                 }
-                KeyCode::Char(c)
+                // Typing goes into the name, whichever field has the focus.
+                (KeyCode::Char(c), _)
                     if !key.modifiers.contains(KeyModifiers::CONTROL) && !forbidden_in_name(c) =>
                 {
+                    self.field = Field::Name;
                     self.dialog.name.push(c);
                 }
                 _ => {}
@@ -96,7 +160,13 @@ impl PairView {
     }
 
     /// Draws the dialog over `area`.
-    pub fn draw(&self, frame: &mut Frame, area: Rect, (now_ms, no_color): (i64, bool)) {
+    pub fn draw(
+        &self,
+        frame: &mut Frame,
+        area: Rect,
+        state: &AppState,
+        (now_ms, no_color): (i64, bool),
+    ) {
         frame.render_widget(Clear, area);
         let block = Block::bordered()
             .border_style(bold())
@@ -106,7 +176,7 @@ impl PairView {
         let mut lines: Vec<Line<'static>> = Vec::new();
         let footer = match self.dialog.stage() {
             Stage::Form => {
-                self.form(&mut lines);
+                self.form(&mut lines, state);
                 Key::PairFormFooter
             }
             Stage::Waiting => {
@@ -233,10 +303,13 @@ impl PairView {
         draw_footer(frame, inner, Key::PairOpenedFooter);
     }
 
-    fn form(&self, lines: &mut Vec<Line<'static>>) {
+    fn form(&self, lines: &mut Vec<Line<'static>>, state: &AppState) {
+        let focus = |field: Field| {
+            if self.field == field { bold() } else { dim() }
+        };
         lines.push(Line::from(Span::styled(
             s(Key::PairWhichKindOfDevice),
-            bold(),
+            focus(Field::Kind),
         )));
         for (role, title, detail) in [
             (
@@ -251,13 +324,20 @@ impl PairView {
             lines.push(Line::from(vec![
                 Span::styled(
                     format!("{mark}{}", s(title)),
-                    if chosen { reverse() } else { Style::new() },
+                    if chosen && self.field == Field::Kind {
+                        reverse()
+                    } else {
+                        Style::new()
+                    },
                 ),
                 Span::styled(format!("  {}", s(detail)), dim()),
             ]));
         }
         lines.push(Line::from(""));
-        lines.push(Line::from(Span::styled(s(Key::DeviceNameQuestion), bold())));
+        lines.push(Line::from(Span::styled(
+            s(Key::DeviceNameQuestion),
+            focus(Field::Name),
+        )));
         let shown = if self.dialog.name.is_empty() {
             Span::styled(s(Key::DeviceNameHint).to_owned(), dim())
         } else {
@@ -266,9 +346,32 @@ impl PairView {
         lines.push(Line::from(vec![
             Span::raw("> "),
             shown,
-            Span::styled("▏", dim()),
+            Span::styled(if self.field == Field::Name { "▏" } else { "" }, dim()),
         ]));
         lines.push(Line::from(""));
+        // SRV-17: the accounts it carries.
+        let checks = self
+            .dialog
+            .account_checks(state, app_front::i18n::current());
+        if !checks.is_empty() {
+            lines.push(Line::from(Span::styled(
+                s(Key::PairWhichAccounts),
+                focus(Field::Accounts),
+            )));
+            for (i, check) in checks.iter().enumerate() {
+                let mark = if check.checked { "[x] " } else { "[ ] " };
+                let here = self.field == Field::Accounts && i == self.cursor;
+                let mut spans = vec![Span::styled(
+                    format!("{mark}{}", check.label),
+                    if here { reverse() } else { Style::new() },
+                )];
+                if let Some(detail) = &check.detail {
+                    spans.push(Span::styled(format!("  {detail}"), dim()));
+                }
+                lines.push(Line::from(spans));
+            }
+            lines.push(Line::from(""));
+        }
         lines.push(Line::from(Span::styled(
             format!("[ {} ]", s(Key::Pair)),
             if self.dialog.can_submit() {

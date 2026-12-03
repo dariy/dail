@@ -18,6 +18,7 @@ fn run(state: &AppState, cmd: Value) -> (CommandName, Value) {
         now_ms: support::NOW,
         id_seed: 7 << 64,
         origin: Origin::Cli,
+        device: None,
     };
     let receipt = Engine::new(state.clone())
         .dispatch(cmd, &ctx)

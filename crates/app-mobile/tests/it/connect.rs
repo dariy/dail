@@ -442,6 +442,7 @@ fn linked() -> (Phone, app_core::RequestId) {
             role: DeviceRole::User,
             paired_at_ms: crate::support::NOW,
             last_seen_ms: None,
+            accounts: app_core::AccountScope::All,
         },
     );
     let refused: app_core::RequestId = ids.next_id();
@@ -735,4 +736,178 @@ fn a_scanner_that_cannot_run_says_why() {
         reason: ScanFailure::Denied,
     });
     assert_eq!(snackbar(&mut phone), None);
+}
+
+/// [`linked`] with the phone named by the server: its own entry carries `phone`.
+fn named(phone_scope: app_core::AccountScope) -> (Phone, app_core::DeviceId, app_core::DeviceId) {
+    let (phone, _) = linked();
+    let mut state = phone.state().clone();
+    let laptop = *state.devices.keys().next().unwrap();
+    let me: app_core::DeviceId = IdGen::new(9).next_id();
+    state.devices.insert(
+        me,
+        Device {
+            id: me,
+            name: "Phone".into(),
+            role: DeviceRole::User,
+            paired_at_ms: crate::support::NOW,
+            last_seen_ms: None,
+            accounts: phone_scope,
+        },
+    );
+    state.link.as_mut().unwrap().device = Some(me);
+    state.link.as_mut().unwrap().rejected.clear();
+    (Phone::new(state, 360, 800), me, laptop)
+}
+
+fn group<'a>(
+    page: &'a app_mobile::frame::SettingsPage,
+    title: &str,
+) -> &'a app_mobile::frame::SettingsGroup {
+    page.groups
+        .iter()
+        .find(|g| g.title == title)
+        .unwrap_or_else(|| panic!("no group {title}: {page:?}"))
+}
+
+fn choice_of(group: &app_mobile::frame::SettingsGroup, row: &str, label: &str) -> u32 {
+    group
+        .rows
+        .iter()
+        .find(|r| r.label == row)
+        .unwrap_or_else(|| panic!("no row {row}"))
+        .choices
+        .iter()
+        .find(|c| c.label == label)
+        .unwrap_or_else(|| panic!("no {label} in {row}"))
+        .action
+}
+
+#[test]
+fn a_phone_carrying_every_account_chooses_its_own_and_the_others() {
+    let (mut phone, me, laptop) = named(app_core::AccountScope::All);
+    let alice = *phone.state().accounts.keys().next().unwrap();
+    phone.dispatch(Command::OpenSettings {
+        section: Some(app_core::SettingsSection::Accounts),
+    });
+    let page = phone.frame().settings.unwrap();
+    // The account controls act on the server, and say so.
+    assert_eq!(
+        group(&page, "Accounts").hint.as_deref(),
+        Some("These accounts live on home.example; changes apply there.")
+    );
+    // Accounts on this device: Every account and alice's, both On; Off runs the command, On
+    // (already chosen) nothing.
+    let own = group(&page, "Accounts on this device");
+    assert_eq!(own.rows[0].label, "Every account");
+    assert_eq!(own.rows[0].value, "On");
+    assert!(own.hint.as_deref().unwrap().contains("stays on the server"));
+    let off = choice_of(own, "alice@example.com", "Off");
+    let on = choice_of(own, "alice@example.com", "On");
+    assert!(phone.tap(on).is_empty());
+    let page = phone.frame().settings.unwrap();
+    let _ = page;
+    assert_eq!(
+        phone.tap(off),
+        [Command::SetDeviceAccounts {
+            device: me,
+            accounts: app_core::AccountScope::Only(Default::default()),
+        }]
+    );
+    // The laptop's accounts, a group of their own (while this phone carries every account);
+    // this device's row says it is this one.
+    let (mut phone, _, _) = named(app_core::AccountScope::All);
+    phone.dispatch(Command::OpenSettings {
+        section: Some(app_core::SettingsSection::Accounts),
+    });
+    let page = phone.frame().settings.unwrap();
+    let devices = group(&page, "Devices");
+    assert!(
+        devices
+            .rows
+            .iter()
+            .any(|r| r.label == "Phone" && r.value == "A device of yours · this device")
+    );
+    assert!(
+        devices.rows[0]
+            .hint
+            .as_deref()
+            .unwrap()
+            .ends_with("Accounts: Every account")
+    );
+    let laptops = group(&page, "Accounts on Laptop");
+    let off = choice_of(laptops, "Every account", "Off");
+    assert_eq!(
+        phone.tap(off),
+        [Command::SetDeviceAccounts {
+            device: laptop,
+            accounts: app_core::AccountScope::Only([alice].into_iter().collect()),
+        }]
+    );
+}
+
+#[test]
+fn a_scoped_phone_widens_only_itself_and_cannot_edit_rules() {
+    let (phone, _, _) = named(app_core::AccountScope::All);
+    let alice = *phone.state().accounts.keys().next().unwrap();
+    let (mut phone, me, _) = named(app_core::AccountScope::Only([alice].into_iter().collect()));
+    phone.dispatch(Command::OpenSettings {
+        section: Some(app_core::SettingsSection::Accounts),
+    });
+    let page = phone.frame().settings.unwrap();
+    let own = group(&page, "Accounts on this device");
+    assert!(
+        own.hint
+            .as_deref()
+            .unwrap()
+            .contains("other accounts do not show")
+    );
+    let all = choice_of(own, "Every account", "On");
+    // The laptop's accounts are read-only here: no group, the reason on Devices.
+    assert!(page.groups.iter().all(|g| g.title != "Accounts on Laptop"));
+    assert!(
+        group(&page, "Devices")
+            .hint
+            .as_deref()
+            .unwrap()
+            .contains("carries every account")
+    );
+    assert_eq!(
+        phone.tap(all),
+        [Command::SetDeviceAccounts {
+            device: me,
+            accounts: app_core::AccountScope::All,
+        }]
+    );
+    // Offline: no choices, and why.
+    phone.ingest(app_core::Event::LinkChanged {
+        status: LinkStatus::Offline,
+    });
+    let page = phone.frame().settings.unwrap();
+    let own = group(&page, "Accounts on this device");
+    assert!(own.rows.iter().all(|r| r.choices.is_empty()));
+    assert!(own.hint.as_deref().unwrap().contains("Offline"));
+    // Rules: shown without controls, with the reason (on a phone still scoped: the tap above
+    // widened this one).
+    let (mut phone, _, _) = named(app_core::AccountScope::Only([alice].into_iter().collect()));
+    phone.dispatch(Command::OpenSettings {
+        section: Some(app_core::SettingsSection::Rules),
+    });
+    let page = phone.frame().settings.unwrap();
+    let rules = &page.groups[0];
+    assert!(
+        rules
+            .hint
+            .as_deref()
+            .unwrap()
+            .starts_with("Rules act on every account")
+    );
+    assert!(rules.rows.iter().all(|r| r.choices.is_empty()));
+    assert!(
+        rules
+            .rows
+            .iter()
+            .flat_map(|r| &r.actions)
+            .all(|b| b.label != "Add a rule…")
+    );
 }

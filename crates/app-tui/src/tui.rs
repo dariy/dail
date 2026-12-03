@@ -329,7 +329,12 @@ impl Tui {
         }
         if let Some(pair) = &self.pair {
             let now = self.now_ms();
-            pair.draw(frame, overlay_area(body, true, 90), (now, self.no_color));
+            pair.draw(
+                frame,
+                overlay_area(body, true, 90),
+                state,
+                (now, self.no_color),
+            );
         }
         if state.view.palette_open {
             self.palette
@@ -630,7 +635,7 @@ impl Tui {
         let requests: Vec<Request> = requests
             .into_iter()
             .map(|request| match &request.cmd {
-                Command::StartPairing { role, name } if request.purpose == Purpose::User => {
+                Command::StartPairing { role, name, .. } if request.purpose == Purpose::User => {
                     self.pair = Some(PairView::submitted(*role, name, state));
                     Request {
                         purpose: Purpose::Pairing,
@@ -760,6 +765,9 @@ impl Tui {
             }
             if outcome.connect {
                 self.setup = Some(Setup::connect());
+            }
+            if let Some(account) = outcome.servers {
+                self.setup = Setup::servers(state, account);
             }
             if outcome.pair {
                 self.pair = Some(PairView::default());

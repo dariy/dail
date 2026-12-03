@@ -20,9 +20,10 @@ final class ScaleTests: XCTestCase {
         return result == KERN_SUCCESS ? info.phys_footprint : 0
     }
 
-    /// Runs the palette command `title`, answering a text step with `text` and a choice with its
-    /// first row (the inbox comes first), until the palette closes.
-    private func run(_ demo: DemoHost, _ title: String, text: String) throws {
+    /// Runs the palette command `title`, answering a text step with `answer` and a choice with
+    /// the row titled `answer` if it offers one, else its first row (the inbox comes first),
+    /// until the palette closes.
+    private func run(_ demo: DemoHost, _ title: String, answer: String) throws {
         var frame = try demo.send(.configure(
             widthPt: 1180, heightPt: 820, dark: false, fontScale: 1, locale: "en-US", keyboard: false))
         let search = try XCTUnwrap(frame.topBar.actions.first { $0.icon == "search" })
@@ -38,9 +39,10 @@ final class ScaleTests: XCTestCase {
             }
             guard let sheet = frame.palette else { break }
             if sheet.prompt != nil, sheet.hint != "Filter…" {
-                frame = try demo.send(.text(.query, text)) { $0.palette?.query.text == text }
+                frame = try demo.send(.text(.query, answer)) { $0.palette?.query.text == answer }
             }
-            row = frame.palette?.sections.first?.rows.first
+            let rows = frame.palette?.sections.flatMap(\.rows) ?? []
+            row = rows.first { $0.title == answer } ?? rows.first
         }
         XCTAssertNil(frame.palette, "\(title) ran")
     }
@@ -56,7 +58,8 @@ final class ScaleTests: XCTestCase {
         let early = footprint()
 
         // Keep the whole inbox offline: the rest is fetched in the background, 200 at a time.
-        try run(demo, "Set how much mail to keep offline", text: "0")
+        // The window is a list (PAR-3): *All messages*.
+        try run(demo, "Set how much mail to keep offline", answer: "All messages")
         start = Date()
         let full = Int(LARGE_THREADS)
         let frame = try demo.send(.tick, timeout: 300) { ($0.list?.total ?? 0) >= full }

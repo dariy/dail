@@ -123,6 +123,22 @@ impl MemoryBackend {
         self.keyring.lock().contains_key(secret)
     }
 
+    /// Whether the in-memory keyring holds `value` for `secret`. The value itself is not exposed.
+    pub fn secret_is(&self, secret: &SecretRef, value: &str) -> bool {
+        self.keyring
+            .lock()
+            .get(secret)
+            .is_some_and(|stored| stored.expose() == value)
+    }
+
+    /// Whether the in-memory keyring holds `value` under any entry.
+    pub fn holds_secret_value(&self, value: &str) -> bool {
+        self.keyring
+            .lock()
+            .values()
+            .any(|stored| stored.expose() == value)
+    }
+
     /// Puts a file into the fake local file system (for attachments).
     pub fn add_file(&self, path: impl Into<String>, bytes: impl Into<Vec<u8>>) {
         self.files.lock().insert(path.into(), bytes.into());
@@ -180,6 +196,7 @@ impl MemoryBackend {
                 | Effect::SearchIndex { .. }
                 | Effect::OpenPairing { .. }
                 | Effect::RevokeDevice { .. }
+                | Effect::SetDeviceAccounts { .. }
                 | Effect::DisconnectServer { .. }
         );
         if networked && *self.offline.lock() {
@@ -608,9 +625,12 @@ impl MemoryBackend {
             Effect::InstallUpdate { version, path, .. } => {
                 Ok(vec![self.updates.lock().install(version, &path)])
             }
-            // The fake dail server (ADR 0017): a code opens and a device is revoked silently
-            // (devices pair through `Event::DevicePaired`, which tests ingest).
-            Effect::OpenPairing { .. } | Effect::RevokeDevice { .. } => Ok(Vec::new()),
+            // The fake dail server (ADR 0017): a code opens, a device is revoked and its account
+            // scope is stored silently (devices pair through `Event::DevicePaired`, which tests
+            // ingest).
+            Effect::OpenPairing { .. }
+            | Effect::RevokeDevice { .. }
+            | Effect::SetDeviceAccounts { .. } => Ok(Vec::new()),
             // Every server presents `FAKE_SERVER_FINGERPRINT`.
             Effect::ProbeServer { host, port } => Ok(vec![Event::ServerOffered {
                 host,

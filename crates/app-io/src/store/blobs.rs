@@ -113,6 +113,16 @@ impl BlobDir {
         Ok(done)
     }
 
+    /// Deletes the blob `id`; a missing one is already gone.
+    pub fn remove(&self, id: &str) -> Result<(), IoError> {
+        let path = self.path(id)?;
+        match std::fs::remove_file(&path) {
+            Ok(()) => Ok(()),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(err) => Err(IoError::fs(&path, err)),
+        }
+    }
+
     /// Reads a blob; `None` if missing.
     pub fn get(&self, id: &str) -> Result<Option<Vec<u8>>, IoError> {
         let path = self.path(id)?;

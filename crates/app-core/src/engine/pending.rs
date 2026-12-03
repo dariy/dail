@@ -37,6 +37,7 @@ impl Engine {
     pub(super) fn retry_pending_ops(
         &mut self,
         id: Option<OpId>,
+        carried: &crate::link::AccountScope,
         ctx: &Ctx,
         receipt: CommandReceipt,
     ) -> Result<Outcome, CoreError> {
@@ -51,7 +52,8 @@ impl Engine {
         for op in self.state.outbox.values_mut() {
             let waiting = op.state == OpState::Failed
                 || (op.state == OpState::Queued && op.next_attempt_ms.is_some());
-            if id.is_some_and(|id| id != op.id) || !waiting {
+            // Without an ID, the ops of the accounts the submitting device carries.
+            if id.is_some_and(|id| id != op.id) || !waiting || !carried.includes(op.account) {
                 continue;
             }
             // A failed op gets one more attempt; its failures so far still count.

@@ -568,6 +568,7 @@ fn a_finished_server_search_is_reused_for_a_minute() {
                     now_ms: ms,
                     id_seed: 1 << 100,
                     origin: Origin::Mcp,
+                    device: None,
                 },
             )
             .unwrap()

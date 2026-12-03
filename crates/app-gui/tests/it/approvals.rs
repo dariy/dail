@@ -24,6 +24,7 @@ fn requested(attach: bool) -> (AppState, DraftId, ApprovalId) {
             now_ms: fixed_now(),
             id_seed: seed << 64,
             origin: Origin::Mcp,
+            device: None,
         };
         engine.dispatch(cmd, &ctx).unwrap().receipt
     };
@@ -58,6 +59,7 @@ fn requested(attach: bool) -> (AppState, DraftId, ApprovalId) {
             now_ms: fixed_now(),
             id_seed: 990 << 64,
             origin: Origin::Runtime,
+            device: None,
         };
         engine
             .ingest(

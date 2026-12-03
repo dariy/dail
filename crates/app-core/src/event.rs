@@ -519,6 +519,12 @@ pub enum Event {
         /// The device.
         device: crate::link::Device,
     },
+    /// The dail server answered this device's `hello` (ADR 0017, Amendment 1): `device` is the
+    /// ID it knows this device by, recorded in `link.device`. Ignored without a link.
+    LinkIdentified {
+        /// This device's ID on the server.
+        device: DeviceId,
+    },
     /// A paired device connected to the dail server (ADR 0017). An unknown device is ignored.
     DeviceSeen {
         /// The device.
@@ -610,6 +616,7 @@ impl Event {
             Self::RemoteSynced { .. } => "remote_synced",
             Self::DevicePaired { .. } => "device_paired",
             Self::DeviceSeen { .. } => "device_seen",
+            Self::LinkIdentified { .. } => "link_identified",
             Self::ServerOffered { .. } => "server_offered",
             Self::QueuedDelivered { .. } => "queued_delivered",
             Self::QueuedRejected { .. } => "queued_rejected",
@@ -1044,11 +1051,22 @@ pub enum Effect {
         name: String,
         /// When the code expires, in Unix milliseconds.
         expires_at_ms: i64,
+        /// The accounts the device will carry (`all` is left out).
+        #[serde(default, skip_serializing_if = "crate::link::AccountScope::is_all")]
+        accounts: crate::link::AccountScope,
     },
     /// On a dail server (ADR 0017): forget the device's token hash and close its connections.
     RevokeDevice {
         /// The device.
         id: DeviceId,
+    },
+    /// On a dail server (ADR 0017, Amendment 1): store the device's account scope with its
+    /// `[[serve.devices]]` row (`accounts`).
+    SetDeviceAccounts {
+        /// The device.
+        id: DeviceId,
+        /// The accounts it carries now.
+        accounts: crate::link::AccountScope,
     },
     /// On a device (ADR 0017): connect to the dail server at `host:port` without trusting it
     /// and report the fingerprint of its certificate (`ServerOffered`), or `LinkChanged` to
@@ -1118,6 +1136,7 @@ impl Effect {
             Self::InstallUpdate { .. } => "install_update",
             Self::OpenPairing { .. } => "open_pairing",
             Self::RevokeDevice { .. } => "revoke_device",
+            Self::SetDeviceAccounts { .. } => "set_device_accounts",
             Self::ProbeServer { .. } => "probe_server",
             Self::PairWithServer { .. } => "pair_with_server",
             Self::DisconnectServer { .. } => "disconnect_server",
@@ -1131,7 +1150,8 @@ impl Effect {
     /// pairing with and disconnecting from it: the device's work, not the mail servers').
     /// Everything else talks to mail servers, the keyring of account passwords, or works on
     /// mail the server owns (its full-text index, reading a server draft) or its paired devices
-    /// (opening a pairing code, revoking a device), and only the server runs it.
+    /// (opening a pairing code, revoking a device, storing its account scope), and only the server
+    /// runs it.
     pub const fn is_device_local(&self) -> bool {
         match self {
             Self::PersistState { .. }
@@ -1166,7 +1186,8 @@ impl Effect {
             | Self::RunRemoteOp { .. }
             | Self::SearchMailbox { .. }
             | Self::OpenPairing { .. }
-            | Self::RevokeDevice { .. } => false,
+            | Self::RevokeDevice { .. }
+            | Self::SetDeviceAccounts { .. } => false,
         }
     }
 
@@ -1177,7 +1198,9 @@ impl Effect {
             Self::ProbeServer { .. }
             | Self::PairWithServer { .. }
             | Self::DisconnectServer { .. } => Event::LinkFailed { error },
-            Self::OpenPairing { .. } | Self::RevokeDevice { .. } => Event::ServeFailed { error },
+            Self::OpenPairing { .. }
+            | Self::RevokeDevice { .. }
+            | Self::SetDeviceAccounts { .. } => Event::ServeFailed { error },
             Self::CheckForUpdates { .. }
             | Self::DownloadUpdate { .. }
             | Self::InstallUpdate { .. } => Event::UpdateFailed { reason: error },
@@ -1363,6 +1386,10 @@ pub enum PersistDelta {
     /// replay (`link.queued`, `link.rejected`; the `link` table of `state.redb`, SRV-5b),
     /// written whenever either changes.
     OfflineQueue(crate::link::OfflineQueue),
+    /// Raw message bodies (blob IDs) a mirror no longer carries: an account left it (its scope
+    /// on the dail server changed, or the server removed the account; ADR 0017, Amendment 1).
+    /// The store deletes them from its blobs; a snapshot store has nothing to do.
+    BlobsDropped(Vec<String>),
 }
 
 /// Upserts and removals in the local mail cache. Removals are applied before upserts.
@@ -1483,6 +1510,7 @@ impl PersistDelta {
             }
             Self::Remote(None) => state.link = None,
             Self::OfflineQueue(queue) => queue.apply_to(state),
+            Self::BlobsDropped(_) => {}
         }
     }
 }

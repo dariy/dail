@@ -559,7 +559,7 @@ fn save_attachments_stays_on_the_device() {
 // --- SRV-5b: the offline policy, refusals, the queue's events and its persistence. ---
 
 /// The commands refused while the link is down (`OfflinePolicy::Refuse`), pinned.
-const REFUSED_OFFLINE: [CommandName; 19] = [
+const REFUSED_OFFLINE: [CommandName; 20] = [
     // Destructive commands the server runs.
     CommandName::RemoveAccount,
     CommandName::DeleteFolder,
@@ -581,6 +581,7 @@ const REFUSED_OFFLINE: [CommandName; 19] = [
     CommandName::SyncNow,
     // Devices and approvals.
     CommandName::StartPairing,
+    CommandName::SetDeviceAccounts,
     CommandName::ApproveRequest,
     CommandName::RejectRequest,
 ];

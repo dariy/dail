@@ -183,8 +183,10 @@ pub struct DeviceRow {
     pub id: DeviceId,
     /// Its name, cleaned.
     pub name: String,
-    /// Its role in words.
+    /// Its role in words; ` · this device` added on this device's own row (SRV-17).
     pub role: String,
+    /// The accounts it carries: `Accounts: Every account` (`crate::scope::summary`).
+    pub accounts: String,
     /// `paired Nov 14`.
     pub paired: String,
     /// `last seen 5m ago`, or `never connected`.
@@ -211,7 +213,20 @@ pub fn devices(state: &AppState, lang: Lang, now_ms: i64, zone: Zone) -> Vec<Dev
         .map(|d| DeviceRow {
             id: d.id,
             name: clean(&d.name),
-            role: role_text(d.role, lang).to_owned(),
+            role: if crate::scope::this_device(state) == Some(d.id) {
+                format!(
+                    "{} · {}",
+                    role_text(d.role, lang),
+                    i18n::text(lang, Key::ThisDeviceSuffix)
+                )
+            } else {
+                role_text(d.role, lang).to_owned()
+            },
+            accounts: tr(
+                lang,
+                Key::DeviceAccounts,
+                &[("accounts", &crate::scope::summary(state, &d.accounts, lang))],
+            ),
             paired: tr(
                 lang,
                 Key::DevicePaired,

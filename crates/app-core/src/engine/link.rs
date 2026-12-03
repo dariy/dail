@@ -546,19 +546,38 @@ impl Engine {
             return Outcome::new(receipt.with_data(serde_json::json!({ "stale": true })));
         }
         link.revision = revision;
-        let (mail, accounts) = if snapshot {
+        let (mail, accounts, dropped) = if snapshot {
             let old = MirroredMail::take(&mut self.state);
             let old_accounts = self.state.accounts.clone();
             StateDiff::clear(&mut self.state);
             diff.apply(&mut self.state);
             let (upsert, removed) = changed(&old_accounts, &self.state.accounts);
-            (old.delta_to(&self.state), account_deltas(upsert, removed))
+            let dropped = dropped_bodies(old.messages.values(), &removed, &self.state);
+            (
+                old.delta_to(&self.state),
+                account_deltas(upsert, removed),
+                dropped,
+            )
         } else {
+            let removed = &diff.accounts.remove;
+            // The bodies of the accounts the diff takes away, read before it applies.
+            let before: Vec<crate::message::Envelope> = if removed.is_empty() {
+                Vec::new()
+            } else {
+                self.state
+                    .messages
+                    .values()
+                    .filter(|message| removed.contains(&message.account))
+                    .cloned()
+                    .collect()
+            };
             diff.apply(&mut self.state);
+            let dropped = dropped_bodies(before.iter(), removed, &self.state);
             let upsert = diff.accounts.upsert.values().cloned().collect();
             (
                 mail_delta(diff),
-                account_deltas(upsert, diff.accounts.remove.clone()),
+                account_deltas(upsert, removed.clone()),
+                dropped,
             )
         };
         if snapshot || diff.touches_messages() {
@@ -570,14 +589,46 @@ impl Engine {
         for delta in accounts {
             outcome = outcome.with_effect(Effect::PersistState { delta });
         }
-        if mail.is_empty() {
-            outcome
-        } else {
-            outcome.with_effect(Effect::PersistState {
+        if !mail.is_empty() {
+            outcome = outcome.with_effect(Effect::PersistState {
                 delta: PersistDelta::Mail(mail),
-            })
+            });
+        }
+        // An account that left the mirror (out of this device's scope, or removed on the
+        // server) leaves no cached body behind (ADR 0017, Amendment 1).
+        if !dropped.is_empty() {
+            outcome = outcome.with_effect(Effect::PersistState {
+                delta: PersistDelta::BlobsDropped(dropped),
+            });
+        }
+        outcome
+    }
+}
+
+/// The cached bodies of `messages` of the `removed` accounts that no message left in `state`
+/// still names, sorted.
+fn dropped_bodies<'a>(
+    messages: impl Iterator<Item = &'a crate::message::Envelope>,
+    removed: &[crate::ids::AccountId],
+    state: &crate::state::AppState,
+) -> Vec<String> {
+    if removed.is_empty() {
+        return Vec::new();
+    }
+    let body = |message: &crate::message::Envelope| match &message.body {
+        crate::message::BodyState::Fetched { blob } => Some(blob.clone()),
+        _ => None,
+    };
+    let mut dropped: std::collections::BTreeSet<String> = messages
+        .filter(|message| removed.contains(&message.account))
+        .filter_map(body)
+        .collect();
+    if !dropped.is_empty() {
+        for blob in state.messages.values().filter_map(body) {
+            dropped.remove(&blob);
         }
     }
+    dropped.into_iter().collect()
 }
 
 /// The store changes of the mirrored accounts: removals, then upserts.

@@ -3653,14 +3653,6 @@ strings! {
         "Qual tema?",
         "Qual tema?",
         "Quod thema?";
-    SystemLightOrDarkThenATheme:
-        "system, light or dark, then a theme for that mode: dark dail-dark-hc",
-        "system, light ou dark, puis un thème pour ce mode : dark dail-dark-hc",
-        "system, light o dark, y luego un tema para ese modo: dark dail-dark-hc",
-        "system, light sau dark, apoi o temă pentru acel mod: dark dail-dark-hc",
-        "system, light ou dark e depois um tema para esse modo: dark dail-dark-hc",
-        "system, light ou dark e depois um tema para esse modo: dark dail-dark-hc",
-        "system, light aut dark, deinde thema pro illo modo: dark dail-dark-hc";
     WhichCommand:
         "Which command?",
         "Quelle commande ?",
@@ -3669,14 +3661,6 @@ strings! {
         "Qual comando?",
         "Qual comando?",
         "Quod mandatum?";
-    ItsNameEGArchiveThreads:
-        "its name, e.g. archive_threads",
-        "son nom, p. ex. archive_threads",
-        "su nombre, p. ej. archive_threads",
-        "numele ei, de ex. archive_threads",
-        "o nome, p. ex. archive_threads",
-        "o nome, p. ex. archive_threads",
-        "nomen eius, e.g. archive_threads";
     WhichKeysCommaSeparatedEmptyThePreset:
         "Which keys? (comma-separated; empty: the preset's)",
         "Quelles touches ? (séparées par des virgules ; vide : celles du préréglage)",
@@ -3717,14 +3701,6 @@ strings! {
         "Manter offline quantas das mensagens mais recentes?",
         "Manter offline quantas das mensagens mais recentes?",
         "Quot recentissimas epistulas sine conexione servare?";
-    ANumber0KeepsAllOfIt:
-        "a number; 0 keeps all of it",
-        "un nombre ; 0 garde tout",
-        "un número; 0 lo conserva todo",
-        "un număr; 0 le păstrează pe toate",
-        "um número; 0 mantém tudo",
-        "um número; 0 mantém tudo",
-        "numerus; 0 omnia servat";
     GoToMailbox:
         "Go to mailbox",
         "Aller au dossier",
@@ -3853,14 +3829,6 @@ strings! {
         "SHA-256 {sha256}",
         "SHA-256 {sha256}",
         "SHA-256 {sha256}";
-    SendFromWhichAddressEmptyTheAccount:
-        "Send from which address? (empty: the account's own)",
-        "Envoyer depuis quelle adresse ? (vide : celle du compte)",
-        "¿Enviar desde qué dirección? (vacío: la de la cuenta)",
-        "Trimiteți de la ce adresă? (gol: cea a contului)",
-        "Enviar de qual endereço? (vazio: o da conta)",
-        "Enviar de qual endereço? (vazio: o da conta)",
-        "A qua inscriptione mittere? (vacuum: rationis ipsius)";
     SendFromWhichAddress:
         "Send from which address?",
         "Envoyer depuis quelle adresse ?",
@@ -4101,14 +4069,6 @@ strings! {
         "Mostrar só quais conversas?",
         "Mostrar só quais conversas?",
         "Quae colloquia sola monstrare?";
-    All:
-        "all",
-        "toutes",
-        "todas",
-        "toate",
-        "todas",
-        "todas",
-        "omnia";
     CheckForUpdates:
         "Check for updates?",
         "Rechercher des mises à jour ?",
@@ -4117,14 +4077,6 @@ strings! {
         "Procurar atualizações?",
         "Procurar atualizações?",
         "Renovationes quaerere?";
-    OnOrOffThenHoursBetweenChecks:
-        "on or off, then hours between checks: on 24",
-        "on ou off, puis les heures entre deux vérifications : on 24",
-        "on u off, y luego las horas entre búsquedas: on 24",
-        "on sau off, apoi orele dintre verificări: on 24",
-        "on ou off e depois as horas entre verificações: on 24",
-        "on ou off e depois as horas entre verificações: on 24",
-        "on aut off, deinde horae inter inspectiones: on 24";
     ApproveWhichSendRequest:
         "Approve which send request?",
         "Approuver quelle demande d’envoi ?",
@@ -5845,22 +5797,6 @@ strings! {
         "Quais atalhos?",
         "Quais atalhos?",
         "Quae compendia?";
-    GmailOrVim:
-        "gmail or vim",
-        "gmail ou vim",
-        "gmail o vim",
-        "gmail sau vim",
-        "gmail ou vim",
-        "gmail ou vim",
-        "gmail aut vim";
-    FilterHint:
-        "unread, starred, attachments (empty: all); now: {now}",
-        "non lu, suivi, pièces jointes (vide : tout) ; actuellement : {now}",
-        "no leído, destacado, adjuntos (vacío: todo); ahora: {now}",
-        "necitit, cu stea, atașamente (gol: tot); acum: {now}",
-        "não lida, com estrela, anexos (vazio: tudo); agora: {now}",
-        "não lida, com estrela, anexos (vazio: tudo); atualmente: {now}",
-        "non lectum, stellatum, adiuncta (vacuum: omnia); nunc: {now}";
     AttachmentsX:
         "attachments",
         "pièces jointes",
@@ -6909,6 +6845,54 @@ strings! {
         "Revogar {name}",
         "Revogar {name}",
         "Revoca {name}";
+    AccountsOfWhichDevice:
+        "Choose the accounts of which device?",
+        "Choisir les comptes de quel appareil ?",
+        "¿Elegir las cuentas de qué dispositivo?",
+        "Alegeți conturile cărui dispozitiv?",
+        "Escolher as contas de qual dispositivo?",
+        "Escolher as contas de que dispositivo?",
+        "Cuius instrumenti rationes eligere?";
+    AccountsOnName:
+        "Accounts on {name}",
+        "Comptes sur {name}",
+        "Cuentas en {name}",
+        "Conturi pe {name}",
+        "Contas em {name}",
+        "Contas em {name}",
+        "Rationes in {name}";
+    EveryAccount:
+        "Every account",
+        "Tous les comptes",
+        "Todas las cuentas",
+        "Toate conturile",
+        "Todas as contas",
+        "Todas as contas",
+        "Omnes rationes";
+    EveryAccountDetail:
+        "Also the ones added later",
+        "Y compris ceux ajoutés plus tard",
+        "También las que se añadan más tarde",
+        "Inclusiv cele adăugate mai târziu",
+        "Inclusive as adicionadas depois",
+        "Incluindo as adicionadas mais tarde",
+        "Etiam quae postea adduntur";
+    OnThisDeviceChooseToRemove:
+        "On this device: choose to remove it",
+        "Sur cet appareil : choisir pour le retirer",
+        "En este dispositivo: elegir para quitarla",
+        "Pe acest dispozitiv: alegeți pentru a-l elimina",
+        "Neste dispositivo: escolha para removê-la",
+        "Neste dispositivo: escolha para a remover",
+        "In hoc instrumento: elige ut removeas";
+    NotOnThisDeviceChooseToAdd:
+        "Not on this device: choose to add it",
+        "Pas sur cet appareil : choisir pour l’ajouter",
+        "No está en este dispositivo: elegir para añadirla",
+        "Nu este pe acest dispozitiv: alegeți pentru a-l adăuga",
+        "Não está neste dispositivo: escolha para adicioná-la",
+        "Não está neste dispositivo: escolha para a adicionar",
+        "Non in hoc instrumento: elige ut addas";
     WhichDailServer:
         "Which dail server?",
         "Quel serveur dail ?",
@@ -7086,13 +7070,13 @@ strings! {
         "Código copiado.",
         "Nota exscripta.";
     PairFormFooter:
-        "Tab: kind of device · Enter: pair · Esc: close",
-        "Tab : type d’appareil · Entrée : associer · Échap : fermer",
-        "Tab: tipo de dispositivo · Intro: vincular · Esc: cerrar",
-        "Tab: tip de dispozitiv · Enter: asociați · Esc: închideți",
-        "Tab: tipo de dispositivo · Enter: parear · Esc: fechar",
-        "Tab: tipo de dispositivo · Enter: emparelhar · Esc: fechar",
-        "Tab: genus instrumenti · Enter: copula · Esc: claude";
+        "Tab: next field · ↑↓ Space: choose · Enter: pair · Esc: close",
+        "Tab : champ suivant · ↑↓ Espace : choisir · Entrée : associer · Échap : fermer",
+        "Tab: campo siguiente · ↑↓ Espacio: elegir · Intro: vincular · Esc: cerrar",
+        "Tab: câmpul următor · ↑↓ Spațiu: alegeți · Enter: asociați · Esc: închideți",
+        "Tab: próximo campo · ↑↓ Espaço: escolher · Enter: parear · Esc: fechar",
+        "Tab: campo seguinte · ↑↓ Espaço: escolher · Enter: emparelhar · Esc: fechar",
+        "Tab: campus sequens · ↑↓ Spatium: elige · Enter: copula · Esc: claude";
     PairOpenedFooter:
         "n: pair another device · Esc: close",
         "n : associer un autre appareil · Échap : fermer",
@@ -7621,4 +7605,212 @@ strings! {
         "Ligado a {server}. Os e-mails dele aparecem aqui quando este dispositivo se conectar.",
         "Ligado a {server}. O correio dele aparece aqui quando este dispositivo se ligar.",
         "Cum {server} coniunctum. Epistulae eius hic apparent cum hoc instrumentum conexum erit.";
+    AccountsOnThisDevice:
+        "Accounts on this device",
+        "Comptes sur cet appareil",
+        "Cuentas en este dispositivo",
+        "Conturi pe acest dispozitiv",
+        "Contas neste dispositivo",
+        "Contas neste dispositivo",
+        "Rationes in hoc instrumento";
+    ThisDeviceSuffix:
+        "this device",
+        "cet appareil",
+        "este dispositivo",
+        "acest dispozitiv",
+        "este dispositivo",
+        "este dispositivo",
+        "hoc instrumentum";
+    ScopeCount:
+        "{n} of {total} accounts",
+        "{n} comptes sur {total}",
+        "{n} de {total} cuentas",
+        "{n} din {total} conturi",
+        "{n} de {total} contas",
+        "{n} de {total} contas",
+        "{n} ex {total} rationibus";
+    ScopeChosen:
+        "Chosen accounts",
+        "Comptes choisis",
+        "Cuentas elegidas",
+        "Conturi alese",
+        "Contas escolhidas",
+        "Contas escolhidas",
+        "Rationes electae";
+    ScopeOffline:
+        "Offline: the accounts of a device can be changed once this device is connected to its server.",
+        "Hors ligne : les comptes d’un appareil peuvent être changés une fois cet appareil connecté à son serveur.",
+        "Sin conexión: las cuentas de un dispositivo se pueden cambiar cuando este dispositivo esté conectado a su servidor.",
+        "Offline: conturile unui dispozitiv pot fi schimbate după ce acest dispozitiv se conectează la serverul său.",
+        "Offline: as contas de um dispositivo podem ser alteradas quando este dispositivo estiver conectado ao servidor.",
+        "Offline: as contas de um dispositivo podem ser alteradas quando este dispositivo estiver ligado ao servidor.",
+        "Sine conexione: rationes instrumenti mutari possunt cum hoc instrumentum servitori suo conexum erit.";
+    ScopeReadOnly:
+        "Change this on the dail server or on a device that carries every account: this device does not see them all.",
+        "Modifiez-les sur le serveur dail ou sur un appareil qui contient tous les comptes : cet appareil ne les voit pas tous.",
+        "Cámbialas en el servidor dail o en un dispositivo que lleve todas las cuentas: este dispositivo no las ve todas.",
+        "Schimbați-le pe serverul dail sau pe un dispozitiv care are toate conturile: acest dispozitiv nu le vede pe toate.",
+        "Altere isso no servidor dail ou num dispositivo que tenha todas as contas: este dispositivo não vê todas.",
+        "Altere isto no servidor dail ou num dispositivo que tenha todas as contas: este dispositivo não as vê todas.",
+        "Hoc in servitore dail muta, aut in instrumento quod omnes rationes habet: hoc instrumentum non omnes videt.";
+    ScopeOwnHint:
+        "The mail of an unticked account leaves this device; it stays on the server.",
+        "Le courrier d’un compte décoché quitte cet appareil ; il reste sur le serveur.",
+        "El correo de una cuenta desmarcada sale de este dispositivo; se queda en el servidor.",
+        "E-mailurile unui cont debifat pleacă de pe acest dispozitiv; rămân pe server.",
+        "Os e-mails de uma conta desmarcada saem deste dispositivo; ficam no servidor.",
+        "O correio de uma conta desmarcada sai deste dispositivo; fica no servidor.",
+        "Epistulae rationis non notatae ab hoc instrumento abeunt; in servitore manent.";
+    ScopeOwnScopedHint:
+        "The server's other accounts do not show here. Every account brings them all to this device.",
+        "Les autres comptes du serveur n’apparaissent pas ici. Tous les comptes les amène tous sur cet appareil.",
+        "Las demás cuentas del servidor no aparecen aquí. Todas las cuentas las trae todas a este dispositivo.",
+        "Celelalte conturi ale serverului nu apar aici. Toate conturile le aduce pe toate pe acest dispozitiv.",
+        "As outras contas do servidor não aparecem aqui. Todas as contas traz todas para este dispositivo.",
+        "As outras contas do servidor não aparecem aqui. Todas as contas traz todas para este dispositivo.",
+        "Ceterae servitoris rationes hic non apparent. Omnes rationes eas omnes in hoc instrumentum affert.";
+    AccountsOnServer:
+        "These accounts live on {server}; changes apply there.",
+        "Ces comptes sont sur {server} ; les modifications s’y appliquent.",
+        "Estas cuentas están en {server}; los cambios se aplican allí.",
+        "Aceste conturi sunt pe {server}; modificările se aplică acolo.",
+        "Estas contas ficam em {server}; as alterações valem lá.",
+        "Estas contas estão em {server}; as alterações aplicam-se lá.",
+        "Hae rationes in {server} sunt; mutationes ibi valent.";
+    RulesNeedEveryAccount:
+        "Rules act on every account: change them on the dail server or on a device that carries every account.",
+        "Les règles agissent sur tous les comptes : modifiez-les sur le serveur dail ou sur un appareil qui contient tous les comptes.",
+        "Las reglas actúan sobre todas las cuentas: cámbialas en el servidor dail o en un dispositivo que lleve todas las cuentas.",
+        "Regulile acționează asupra tuturor conturilor: schimbați-le pe serverul dail sau pe un dispozitiv care are toate conturile.",
+        "As regras agem sobre todas as contas: altere-as no servidor dail ou num dispositivo que tenha todas as contas.",
+        "As regras agem sobre todas as contas: altere-as no servidor dail ou num dispositivo que tenha todas as contas.",
+        "Regulae in omnes rationes agunt: eas in servitore dail muta, aut in instrumento quod omnes rationes habet.";
+    PairWhichAccounts:
+        "Which accounts does it carry?",
+        "Quels comptes contient-il ?",
+        "¿Qué cuentas lleva?",
+        "Ce conturi are?",
+        "Quais contas ele tem?",
+        "Que contas tem?",
+        "Quas rationes habet?";
+    DeviceAccounts:
+        "Accounts: {accounts}",
+        "Comptes : {accounts}",
+        "Cuentas: {accounts}",
+        "Conturi: {accounts}",
+        "Contas: {accounts}",
+        "Contas: {accounts}",
+        "Rationes: {accounts}";
+    Current:
+        "current",
+        "actuel",
+        "actual",
+        "actual",
+        "atual",
+        "atual",
+        "praesens";
+    DefaultN:
+        "Default ({n})",
+        "Par défaut ({n})",
+        "Predeterminado ({n})",
+        "Implicit ({n})",
+        "Padrão ({n})",
+        "Predefinição ({n})",
+        "Praefinitum ({n})";
+    AllMessages:
+        "All messages",
+        "Tous les messages",
+        "Todos los mensajes",
+        "Toate mesajele",
+        "Todas as mensagens",
+        "Todas as mensagens",
+        "Omnes epistulae";
+    TheAccountsOwnAddress:
+        "the account's own address",
+        "l’adresse du compte lui-même",
+        "la dirección de la propia cuenta",
+        "adresa contului însuși",
+        "o endereço da própria conta",
+        "o endereço da própria conta",
+        "inscriptio ipsius rationis";
+    TheTerminalsOwnColours:
+        "The terminal's own colours",
+        "Les couleurs du terminal",
+        "Los colores del terminal",
+        "Culorile terminalului",
+        "As cores do terminal",
+        "As cores do terminal",
+        "Colores terminalis ipsius";
+    TheThemesColours:
+        "The theme's colours",
+        "Les couleurs du thème",
+        "Los colores del tema",
+        "Culorile temei",
+        "As cores do tema",
+        "As cores do tema",
+        "Colores thematis";
+    BackToTheList:
+        "Back to the list",
+        "Retour à la liste",
+        "Volver a la lista",
+        "Înapoi la listă",
+        "Voltar à lista",
+        "Voltar à lista",
+        "Ad indicem redire";
+    AllConversations:
+        "All conversations",
+        "Toutes les conversations",
+        "Todas las conversaciones",
+        "Toate conversațiile",
+        "Todas as conversas",
+        "Todas as conversas",
+        "Omnia colloquia";
+    EditServers:
+        "Edit servers",
+        "Modifier les serveurs",
+        "Editar servidores",
+        "Editați serverele",
+        "Editar servidores",
+        "Editar servidores",
+        "Servitores muta";
+    EditServersDots:
+        "Edit servers…",
+        "Modifier les serveurs…",
+        "Editar servidores…",
+        "Editați serverele…",
+        "Editar servidores…",
+        "Editar servidores…",
+        "Servitores muta…";
+    EditAgain:
+        "Edit again",
+        "Modifier à nouveau",
+        "Editar de nuevo",
+        "Editați din nou",
+        "Editar de novo",
+        "Editar de novo",
+        "Iterum muta";
+    ServersFooter:
+        "Tab field · Enter save and test · Esc cancel",
+        "Tab champ · Entrée enregistrer et tester · Échap annuler",
+        "Tab campo · Intro guardar y probar · Esc cancelar",
+        "Tab câmp · Enter salvați și testați · Esc anulați",
+        "Tab campo · Enter salvar e testar · Esc cancelar",
+        "Tab campo · Enter guardar e testar · Esc cancelar",
+        "Tab campus · Enter serva et proba · Esc rescinde";
+    EditCloseFooter:
+        "e edit again · Esc close",
+        "e modifier à nouveau · Échap fermer",
+        "e editar de nuevo · Esc cerrar",
+        "e editați din nou · Esc închideți",
+        "e editar de novo · Esc fechar",
+        "e editar de novo · Esc fechar",
+        "e iterum muta · Esc claude";
+    Servers:
+        "Servers",
+        "Serveurs",
+        "Servidores",
+        "Servere",
+        "Servidores",
+        "Servidores",
+        "Servitores";
 }

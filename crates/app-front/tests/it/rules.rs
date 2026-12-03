@@ -65,6 +65,7 @@ fn rule_text_is_cleaned() {
         now_ms: 1,
         id_seed: 9 << 64,
         origin: app_core::Origin::Gui,
+        device: None,
     };
     engine
         .dispatch(
@@ -206,6 +207,7 @@ fn a_complex_rule_offers_only_rename_toggle_and_delete() {
         now_ms: 1,
         id_seed: 9 << 64,
         origin: app_core::Origin::Gui,
+        device: None,
     };
     let leaf = Condition::From {
         contains: "a@".into(),

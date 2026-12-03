@@ -56,6 +56,7 @@ fn identities_are_kept_with_the_account_and_undone() {
     // Agents can't add addresses to send from.
     let agent = app_core::Ctx {
         origin: Origin::Mcp,
+        device: None,
         ..ctx(90)
     };
     let err = m

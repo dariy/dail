@@ -1198,14 +1198,29 @@ stays green as above. All new text ships in English and French.
   the desktop, in the TUI and on Android.
 - Frame times on a mid-range phone are measured and recorded, not assumed.
 
-- [ ] PAR-3 (M) [front]: closed sets become `AskKind::Options` or a list of the existing values: `set_key_preset`,
+- [x] PAR-3 (M) [front]: closed sets become `AskKind::Options` or a list of the existing values: `set_key_preset`,
   `set_theme`, `remove_identity`, `set_draft_from`, `set_mailbox_identity`, `set_update_policy`, and `set_sync_window`
   as presets (200, 500, 1000, 5000, all). The test fails on an `AskKind::Text` whose command takes an enum or an existing
-  entity
-- [ ] PAR-4 (S) [front][mobile]: on mobile, `save_attachments` and `attach_file` lead to `External::SaveFiles` and
+  entity *(also `set_list_filter`, the command of `set_keybinding`, and `set_setting` for the settings that are not
+  numbers (`palette::setting_choices`, shared with the phone's settings); the current value is marked *current*.
+  `set_theme` lists `app_theme::builtin::all()`: `app-front ← app-theme`, ADR 0004 amendment. Reach unchanged: the
+  palette's steps, drawn by every front end. Tests: `app-front/tests/it/palette.rs`
+  (`text_is_asked_only_for_open_answers` pins the open text steps). ARCHITECTURE §7.1)*
+- [x] PAR-4 (S) [front][mobile]: on mobile, `save_attachments` and `attach_file` lead to `External::SaveFiles` and
   `External::PickFiles` instead of asking for an absolute path; the mobile parity walk fails on any path prompt
-- [ ] PAR-5 (M) [front][gui][tui][mobile][kt]: edit an account's servers: the wizard's server step reused as an *Edit
+  *(`palette::Ask::files` (`Files::Attach(draft)`, `Files::Save(message)`) marks the two path steps, and
+  `Chosen::files` reports it; the GUI and the TUI still type a path, touch closes the palette and asks the host. A
+  message not downloaded yet says so. No Kotlin or Swift change. Tests: `app-front/tests/it/palette.rs`
+  (`path_steps_name_their_files`), `app-mobile/tests/it/palette.rs`. ARCHITECTURE §7.5)*
+- [x] PAR-5 (M) [front][gui][tui][mobile][kt]: edit an account's servers: the wizard's server step reused as an *Edit
   servers* form that sends `update_account`'s `imap` and `smtp`, then runs `test_account`. Today only the CLI can
+  *(`app_front::servers::Form`: the two servers, what is wrong with them, only the changed ones sent, the test's answer
+  as a change of status; `Flow::Servers` / `Run::Servers`. GUI: *Edit servers…* in the account's card, a step of the
+  account wizard; TUI: a row under each account in the Accounts settings opens a step of the setup (Tab, Enter saves
+  and tests, `e` edits again); touch: *Servers* beside *Test* and *Password*, drawn in the setup sheet (no Kotlin or
+  Swift change, the contract fixture refreshed). Reach: `update_account` is `Control` on every front end. Tests:
+  `app-front/tests/it/servers.rs`, `app-gui/tests/it/wizard.rs`, `app-tui/tests/it/setup.rs`,
+  `app-mobile/tests/it/settings.rs`. ARCHITECTURE §3 (`app-front`), §7.1)*
 - [ ] PAR-6 (M) [front][gui][tui][mobile][kt]: a form for sending addresses: name, address and a multi-line signature. A
   folder's sending address becomes a picker of the account's addresses
 - [ ] PAR-7 (L) [front][gui][tui][mobile][kt]: a rule editor as a form, with its model in `app-front` (a `RuleDraft`:
@@ -1362,9 +1377,10 @@ Design in ADR 0017. All new text ships in the 7 languages.
   (`<name>-local`), paired with the local server over loopback on its first start (a code through the profile socket,
   the fingerprint from `serve/listening.json`), instead of refusing to start *(GUI only: the TUI, exec, batch and mcp
   already attach to the socket. ARCHITECTURE §5.4)*
-- [ ] SRV-8 [user]: live check: `dail serve` under systemd on the home server with the `ai@darii.net` profile, the
+- [x] SRV-8 [user]: live check: `dail serve` under systemd on the home server with the `ai@darii.net` profile, the
   desktop over Tailscale, then the phone. Covers triage offline and reconnect, an MCP send approved from the phone,
-  and rules sorting overnight with every device closed
+  and rules sorting overnight with every device closed *(2026-12-01: an Android client against a Linux
+  server works as expected)*
 
 ---
 
@@ -1380,20 +1396,42 @@ server's 5, the desktop all of them. Design in ADR 0017, *Amendment 1*. All new 
   refused by the server.
 - Changing a device's scope takes effect at once on that device, online or at its next connection.
 
-- [ ] SRV-9 (S) [sync][tk]: every `Secret` of a command on the wire (an exhaustive match over the commands that hold
-  one; fixes `set_password` reaching the server and the local profile socket as `<redacted>`), and device-path tests
-  of every account command through `RemoteSession` that check what the server stores
-- [ ] SRV-10 (M) [core][io]: `AccountScope` on `Device` and `[[serve.devices]]` (`accounts`, missing = all),
+- [x] SRV-14 (S) [sync][tk]: every `Secret` of a command on the wire from a client to a server (an exhaustive match
+  over the commands that hold one; fixes `set_password` reaching the server and the local profile socket as
+  `<redacted>`), and device-path tests of every account command through `RemoteSession` that check what the server
+  stores. One way only: nothing a server sends to a device (receipts, `state`, `watch`, approvals, errors) ever carries
+  a secret, by design and pinned by a test; only the server's own connections to mail servers use them
+  *(`app_sync::wire`: `add_account`, `set_password`, `trust_server`; a test checks the match against the schema's
+  `writeOnly` fields. Tests: `app-testkit/tests/it/remote_accounts.rs`, the frames of `serve.rs` and `ipc.rs`.
+  ARCHITECTURE §5.4)*
+- [x] SRV-15 (M) [core][io]: `AccountScope` on `Device` and `[[serve.devices]]` (`accounts`, missing = all),
   `set_device_accounts` (UserOnly, Server, refused offline), `start_pairing {accounts?}`, `state.link.device` from
   `hello`, an account added from a scoped device joins its scope; agent access, placement, offline policy, reach;
-  a replay fixture `device_scope.jsonl`
-- [ ] SRV-11 (M) [sync][tk]: the server enforces the scope: per-scope `state`, `watch` diffs, `blob` and search
+  a replay fixture `device_scope.jsonl` *(the adding device is `Ctx.device`, set by the server per submission;
+  not in the undo history; a removed account leaves every scope; `hello` and `pair` answer the scope. Reach:
+  palette only on every front end (device, then *Every account* or one account to toggle) until SRV-17.
+  ARCHITECTURE §4.7, §5.6, catalogue)*
+- [x] SRV-16 (M) [sync][tk]: the server enforces the scope: per-scope `state`, `watch` diffs, `blob` and search
   answers, `resync` on a change of scope, out-of-scope commands refused (a new error code); the device drops the
-  mirror and cached bodies of an account that leaves its scope
-- [ ] SRV-12 (M) [front][gui][tui][mobile][kt][ios]: the account checklist per device in *Devices*, *Accounts on this
+  mirror and cached bodies of an account that leaves its scope *(`app_core::scoping`: `scope_state` decides every
+  field, `Command::account_reach` is an exhaustive match; `ERR015` `error_015_outside_device_scope` for an account
+  not carried and for an unknown ID alike; rule edits need every account; queries and `client` commands of a scoped
+  device run on its projection; one `watch` feed per scope; `PersistDelta::BlobsDropped`; a queued command for an
+  account that left is refused on replay. Tests: `app-core/tests/it/scoped.rs`, `serve.rs`,
+  `app-testkit/tests/it/remote_scope.rs`. ARCHITECTURE §4.7, §5.4, §5.6, §10)*
+- [x] SRV-17 (M) [front][gui][tui][mobile][kt][ios]: the account checklist per device in *Devices*, *Accounts on this
   device* on a linked device, the choice in *Pair a device…*, account controls on a linked device labelled as acting
-  on the server
-- [ ] SRV-13 [user]: live check with the `ai@darii.net` server: a phone scoped to a subset, an account added and its
+  on the server *(`app_front::scope`: the checklist rows, the scope a tap gives, who may change it and why not.
+  GUI: checkboxes under each device in the Accounts settings' *Devices*, an *Accounts on this device* card under the
+  accounts, *Which accounts does it carry?* in the *Pair a device…* dialog, the note above the account cards; TUI:
+  `[x]` rows under each device and under *Accounts on this device* (Enter ticks), the same choice in the pairing
+  form (Tab to it, Space ticks), the note as the Accounts section's first row; touch: an *Accounts on this device*
+  group and an *Accounts on <device>* group per device with *On* / *Off*, the note as the Accounts group's hint,
+  drawn by the existing settings frames (no Kotlin or Swift change); phones pair no devices, so their `start_pairing`
+  stays the palette's, with every account. Other devices' boxes only on the server and on a device that carries every
+  account (read-only with the reason elsewhere); disabled offline. A scoped device shows the rules without their edit
+  controls. ARCHITECTURE §5.6, §7.1, §7.4, §7.5; ADR 0017 Amendment 1)*
+- [ ] SRV-18 [user]: live check with the `ai@darii.net` server: a phone scoped to a subset, an account added and its
   password changed from the phone, a scope change while the phone is offline
 
 ---
