@@ -3,6 +3,7 @@ package net.darii.dail
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Uri
+import android.os.Build
 import android.provider.OpenableColumns
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -71,6 +72,7 @@ class Host(
                             .toLanguageTag(),
                     )
                     put("version", BuildConfig.VERSION_NAME)
+                    put("installer", installer())
                     putJsonArray("ca_certs") { caCertificates().forEach { add(it) } }
                 }
             val answer = contract.parseToJsonElement(Native.open(config.toString(), listener, context)).jsonObject
@@ -203,6 +205,18 @@ class Host(
                 store.getCertificate(alias)?.encoded?.joinToString("") { "%02x".format(it) }
             }
         }.getOrDefault(emptyList())
+
+    /** The package that installed dail, or `null` (adb, unknown): Rust decides from it whether to check for updates. */
+    private fun installer(): String? =
+        runCatching {
+            val packages = context.packageManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                packages.getInstallSourceInfo(context.packageName).installingPackageName
+            } else {
+                @Suppress("DEPRECATION")
+                packages.getInstallerPackageName(context.packageName)
+            }
+        }.getOrNull()
 
     private fun error(answer: JsonObject) = (answer["error"] as? JsonPrimitive)?.content ?: answer.toString()
 }

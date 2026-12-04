@@ -26,6 +26,11 @@ pub struct Config {
     /// The app's version name.
     #[serde(default)]
     pub version: Option<String>,
+    /// The package that installed the app (Android's install source: `com.android.vending` for Google Play, …), or
+    /// `None` (adb, unknown, iOS). An app store or Obtainium updates the app itself, so the session then checks
+    /// nothing; any other installer (a browser download from GitHub, a file manager) gets the update banner (MISC-55).
+    #[serde(default)]
+    pub installer: Option<String>,
     /// More trusted root certificates, as hex DER: Android's `AndroidCAStore`, with the CAs the user installed
     /// (ADR 0016). Empty: the Mozilla roots only.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

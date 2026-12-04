@@ -27,6 +27,7 @@ fn live(dir: &std::path::Path) -> Config {
         backend: BackendChoice::Live,
         lang: None,
         version: None,
+        installer: None,
         ca_certs: Vec::new(),
     }
 }
@@ -392,9 +393,15 @@ fn the_demo_opens_the_fixture_synced() {
         ..live(&temp_profile("demo"))
     };
     let (_, wake) = counter();
-    let host = Host::open(&config, DESKTOP, wake, alerts().1).unwrap();
+    let android = app_host::Platform {
+        install: Some(app_core::InstallKind::Android),
+        ..DESKTOP
+    };
+    let host = Host::open(&config, android, wake, alerts().1).unwrap();
     let out = host.event(configure(1280));
     assert!(out.frame.list.unwrap().total > 0);
+    // MISC-55: the demo never checks for updates, so no update question covers its screens.
+    assert!(host.state().update.host.is_none());
     host.close();
 }
 
@@ -678,4 +685,53 @@ fn push_shows_its_notification_again_when_the_service_asks() {
     });
     assert!(out.frame.revision > 0);
     host.close();
+}
+
+/// MISC-55: an Android app from GitHub (a browser, a file manager, adb) checks for updates and shows the banner; one
+/// an app store or Obtainium installed checks nothing, since they update it. A platform without an install kind never
+/// checks.
+#[test]
+fn only_an_app_no_store_updates_checks_for_updates() {
+    let android = app_host::Platform {
+        install: Some(app_core::InstallKind::Android),
+        ..DESKTOP
+    };
+    for installer in [
+        None,
+        Some("com.google.android.packageinstaller"),
+        Some("com.android.chrome"),
+    ] {
+        let host = app_host::host::update_host(android, installer).unwrap();
+        assert_eq!(host.install, app_core::InstallKind::Android);
+        assert_eq!(host.target, "android");
+        assert_eq!(host.version, env!("CARGO_PKG_VERSION"));
+    }
+    for installer in [
+        "com.android.vending",
+        "org.fdroid.fdroid",
+        "dev.imranr.obtainium",
+    ] {
+        assert!(app_host::host::update_host(android, Some(installer)).is_none());
+    }
+    assert!(app_host::host::update_host(DESKTOP, None).is_none());
+    // A live profile opened by a sideloaded app reports the running build.
+    let dir = temp_profile("update-host");
+    let (_, wake) = counter();
+    let host = Host::open(&live(&dir), android, wake, alerts().1).unwrap();
+    // The bridge's state catches up with the session's on its own thread.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while host.state().update.host.is_none() {
+        assert!(Instant::now() < deadline, "no update host");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(
+        host.state().update.host.as_ref().map(|h| h.install),
+        Some(app_core::InstallKind::Android)
+    );
+    host.close();
+    let _ = std::fs::remove_dir_all(&dir);
+    let config: Config =
+        serde_json::from_str(r#"{"profile_dir": "/p", "installer": "com.android.vending"}"#)
+            .unwrap();
+    assert_eq!(config.installer.as_deref(), Some("com.android.vending"));
 }

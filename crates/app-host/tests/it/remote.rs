@@ -49,6 +49,7 @@ fn config(dir: &Path, backend: BackendChoice) -> Config {
         backend,
         lang: None,
         version: None,
+        installer: None,
         ca_certs: Vec::new(),
     }
 }

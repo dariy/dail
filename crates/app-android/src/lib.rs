@@ -8,11 +8,12 @@ mod jni;
 pub mod logging;
 pub mod secrets;
 
-/// Android's credential store and logs, for `app_host::calls::open`. No install kind: Android never checks for
-/// updates (STORE-15, ADR 0011 amended). Google Play, F-Droid and Obtainium update the app, and Play bans updating
-/// outside its own mechanism; without an install kind there is no check and no banner.
+/// Android's credential store and logs, for `app_host::calls::open`, and the `Android` install kind: notify only,
+/// the banner opens the release page. An install by an app store or Obtainium (`Config::installer`, from Kotlin)
+/// checks nothing: they update the app, and Play bans updating outside its own mechanism (STORE-15, MISC-55; ADR
+/// 0011 amended).
 pub const PLATFORM: app_host::Platform = app_host::Platform {
     secrets: secrets::store,
     logging: logging::init,
-    install: None,
+    install: Some(app_core::InstallKind::Android),
 };

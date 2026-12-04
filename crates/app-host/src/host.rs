@@ -124,8 +124,10 @@ impl Host {
                 config.backend.clone(),
             ),
         };
-        if let Some(host) = update_host(platform) {
-            // The running build, for update checks (ADR 0011); a due periodic check starts now.
+        let demo = matches!(config.backend, BackendChoice::Memory(_));
+        if let Some(host) = update_host(platform, config.installer.as_deref()).filter(|_| !demo) {
+            // The running build, for update checks (ADR 0011); a due periodic check starts now. The demo over fake
+            // mail never checks: its screens (golden path, store screenshots) show no update question.
             runtime.block_on(session.ingest(app_core::Event::UpdateHostDetected { host }))?;
         }
         let outgoing = config
@@ -607,10 +609,31 @@ fn safe_names(external: External) -> External {
     }
 }
 
+/// The packages that install and update apps themselves (MISC-55): app stores (Google Play bans updating outside its
+/// own mechanism) and Obtainium. An app one of them installed never checks for updates; the store updates it.
+pub const UPDATING_INSTALLERS: &[&str] = &[
+    "com.android.vending",             // Google Play
+    "org.fdroid.fdroid",               // F-Droid
+    "org.fdroid.basic",                // F-Droid Basic
+    "com.looker.droidify",             // Droid-ify
+    "com.machiav3lli.fdroid",          // Neo Store
+    "app.accrescent.client",           // Accrescent
+    "com.aurora.store",                // Aurora Store
+    "dev.imranr.obtainium",            // Obtainium
+    "dev.imranr.obtainium.fdroid",     // Obtainium (F-Droid build)
+    "com.amazon.venezia",              // Amazon Appstore
+    "com.sec.android.app.samsungapps", // Galaxy Store
+    "com.huawei.appmarket",            // AppGallery
+];
+
 /// The running app as update checks see it: this crate's version (every version site is the
 /// same, `cargo xtask release bump`), the platform as the manifest's target, and its install kind.
-fn update_host(platform: Platform) -> Option<app_core::UpdateHost> {
+/// `None` for a platform without an install kind, and for an app an updating store installed.
+pub fn update_host(platform: Platform, installer: Option<&str>) -> Option<app_core::UpdateHost> {
     let install = platform.install?;
+    if installer.is_some_and(|i| UPDATING_INSTALLERS.contains(&i)) {
+        return None;
+    }
     let target = match install {
         app_core::InstallKind::Ios => "ios",
         _ => "android",
