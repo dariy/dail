@@ -3,6 +3,10 @@
 One section per release, newest first. `cargo xtask release bump <x.y.z>` adds the stub; the release notes are
 the section of the tagged version.
 
+## 0.1.16
+
+- Android update banner for sideloaded installs (MISC-55), MISC-54 plan
+
 ## 0.1.15
 
 - Wave 18.5 account scopes (SRV-14..17) and Wave 15 forms (PAR-3..5)
