@@ -393,9 +393,15 @@ fn the_demo_opens_the_fixture_synced() {
         ..live(&temp_profile("demo"))
     };
     let (_, wake) = counter();
-    let host = Host::open(&config, DESKTOP, wake, alerts().1).unwrap();
+    let android = app_host::Platform {
+        install: Some(app_core::InstallKind::Android),
+        ..DESKTOP
+    };
+    let host = Host::open(&config, android, wake, alerts().1).unwrap();
     let out = host.event(configure(1280));
     assert!(out.frame.list.unwrap().total > 0);
+    // MISC-55: the demo never checks for updates, so no update question covers its screens.
+    assert!(host.state().update.host.is_none());
     host.close();
 }
 
@@ -708,6 +714,22 @@ fn only_an_app_no_store_updates_checks_for_updates() {
         assert!(app_host::host::update_host(android, Some(installer)).is_none());
     }
     assert!(app_host::host::update_host(DESKTOP, None).is_none());
+    // A live profile opened by a sideloaded app reports the running build.
+    let dir = temp_profile("update-host");
+    let (_, wake) = counter();
+    let host = Host::open(&live(&dir), android, wake, alerts().1).unwrap();
+    // The bridge's state catches up with the session's on its own thread.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while host.state().update.host.is_none() {
+        assert!(Instant::now() < deadline, "no update host");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(
+        host.state().update.host.as_ref().map(|h| h.install),
+        Some(app_core::InstallKind::Android)
+    );
+    host.close();
+    let _ = std::fs::remove_dir_all(&dir);
     let config: Config =
         serde_json::from_str(r#"{"profile_dir": "/p", "installer": "com.android.vending"}"#)
             .unwrap();

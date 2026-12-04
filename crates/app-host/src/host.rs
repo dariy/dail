@@ -124,8 +124,10 @@ impl Host {
                 config.backend.clone(),
             ),
         };
-        if let Some(host) = update_host(platform, config.installer.as_deref()) {
-            // The running build, for update checks (ADR 0011); a due periodic check starts now.
+        let demo = matches!(config.backend, BackendChoice::Memory(_));
+        if let Some(host) = update_host(platform, config.installer.as_deref()).filter(|_| !demo) {
+            // The running build, for update checks (ADR 0011); a due periodic check starts now. The demo over fake
+            // mail never checks: its screens (golden path, store screenshots) show no update question.
             runtime.block_on(session.ingest(app_core::Event::UpdateHostDetected { host }))?;
         }
         let outgoing = config

@@ -2438,7 +2438,7 @@ is the JNI-free core that Kotlin's calls map onto; it builds and is tested on th
 install kind, `open` ingests `UpdateHostDetected` (this crate's version, target `android` or `ios`), as the CLI runtime
 does. `app_android::PLATFORM` has `Android` (notify only), but an app whose `Config::installer` is in
 `app_host::host::UPDATING_INSTALLERS` (Google Play, F-Droid clients, Obtainium, other stores) never checks for updates
-or shows the banner (STORE-15, MISC-55, ADR 0011 amended).
+or shows the banner (STORE-15, MISC-55, ADR 0011 amended), and neither does the demo (`BackendChoice::Memory`).
 
 - **`open(&Config, Platform, wake, alert)`.** `Config` = `{profile_dir, cache_dir?, outgoing_dir? (default `<profile_dir>/outgoing`), backend: "live" | {"memory": fixture}, lang?,
   version?, installer? (the package that installed the app), ca_certs?}`. Live: `ProfileDirs::at(profile_dir)`, the profile's `lock` (a second host is refused), then the session as

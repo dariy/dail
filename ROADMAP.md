@@ -1116,7 +1116,8 @@ English and French.
 - [x] MISC-55 (S) [host][kt]: an Android APK installed from outside a store (GitHub, adb) checks for updates and shows
   the notify-only banner, which opens the release page; *Check for updates* works there instead of `ERR002`. Kotlin
   reports the installing package (`Config::installer`); one in `UPDATING_INSTALLERS` (Google Play, F-Droid clients,
-  Obtainium, other stores) still checks nothing, as STORE-15. ADR 0011 amended *(requested 2026-12-03)*
+  Obtainium, other stores) still checks nothing, as STORE-15, and so does the demo (memory backend). ADR 0011 amended
+  *(requested 2026-12-03)*
 
 ---
 
