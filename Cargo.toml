@@ -170,7 +170,7 @@ webbrowser = "1.2" # opens links and "open original" in the system browser (app-
 # Desktop notifications (app-gui only): the freedesktop service over D-Bus on Linux (zbus is already in the tree for
 # the keyring), toasts through WinRT on Windows (the `windows` crate is already in the tree for accesskit).
 zbus = { version = "5.19", default-features = false, features = ["blocking-api", "async-io"] }
-windows = { version = "0.62", features = ["Data_Xml_Dom", "UI_Notifications"] }
+windows = { version = "0.101", features = ["Data_Xml_Dom", "UI_Notifications"] }
 
 # --- Terminal UI (app-tui, ADR 0004) ---
 # crossterm comes through `ratatui::crossterm` (0.29), so the two never drift.
