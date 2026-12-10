@@ -103,7 +103,7 @@ mod tests {
     #[test]
     fn images_decode_within_limits() {
         let image = decode(&png()).unwrap();
-        assert_eq!(image.size, [2, 1]);
+        assert_eq!(image.resolution(), [2, 1]);
         assert!(decode(b"<svg xmlns='http://www.w3.org/2000/svg'/>").is_err());
         assert!(decode(b"").is_err());
         let huge = image::RgbaImage::new(app_sync::images::MAX_SIDE + 1, 1);
@@ -114,7 +114,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            decode(&bytes).unwrap().size,
+            decode(&bytes).unwrap().resolution(),
             [app_sync::images::MAX_SIDE as usize, 1],
             "too wide: downscaled to fit"
         );

@@ -220,7 +220,7 @@ impl Out<'_> {
     /// One piece of a span's text, on a muted background if it is a search word.
     fn piece(&mut self, ui: &mut Ui, span: &Span, text: &str, marked: bool, size: f32) {
         if let Some(texture) = self.texture(span) {
-            let width = texture.size_vec2().x.min(ui.available_width());
+            let width = texture.resolution_vec2().x.min(ui.available_width());
             let image = egui::Image::new(&texture)
                 .max_width(width)
                 .alt_text(span.text.clone());

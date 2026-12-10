@@ -1463,7 +1463,7 @@ the language: each front-end resolves it per frame (`Lang::resolve`, the system 
 variables, or the device's locale) and calls `i18n::set_current`; code with no `Lang` at hand uses `i18n::s`/`f`.
 The GUI also carries it on `Tokens` (`t.s`, `t.f`). Kotlin and Swift compose a few texts themselves and read them
 from the frame's `labels` map. There is also a pseudo-locale (`DAIL_LANG=pseudo`): accented, a third longer and
-bracketed, so hard-coded and clipped strings show. Not translated: `app-core`'s error texts and undo labels. Right-to-left: egui 0.37 lays text out left to right with no bidi algorithm, so Hebrew or Arabic
+bracketed, so hard-coded and clipped strings show. Not translated: `app-core`'s error texts and undo labels. Right-to-left: egui 0.38 lays text out left to right with no bidi algorithm, so Hebrew or Arabic
 mail shows in logical order and the layout is not mirrored; bidi control characters from mail cannot reorder the UI
 (the TUI replaces them, `text::is_unsafe`; notifications drop them).
 
@@ -2944,7 +2944,7 @@ allowlist; bot PRs are merged like any other.
 | MCP | `rmcp` | Official Rust SDK; schemars 1.x |
 | HTTP server | `hyper` 1 + `hyper-util` (app-mcp) | `dail mcp --http` on loopback (ADR 0007); pure Rust |
 | TUI | `ratatui` 0.30 (crossterm 0.29 through `ratatui::crossterm`), `ratatui-textarea` 0.9 | Immediate-mode terminal UI with a `TestBackend` for headless tests; pure Rust (ADR 0004) |
-| GUI | `eframe`/`egui` 0.37 (MSRV 1.95; glow, accesskit, wayland, x11); `egui_kittest` for tests | Immediate mode suits a projection-of-state UI |
+| GUI | `eframe`/`egui` 0.38 (MSRV 1.95; glow, accesskit, wayland, x11); `egui_kittest` for tests | Immediate mode suits a projection-of-state UI |
 | Design tokens | `app-theme` (serde only) | Themes stay data, (de)serializable for theme files later (ADR 0008) |
 | Fuzzy | `nucleo-matcher` | Helix's matcher; fast palette |
 | IPC | `interprocess` | Cross-platform local sockets / named pipes |
