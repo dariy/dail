@@ -183,7 +183,7 @@ linux-raw-sys 0.4.15 Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
 litemap 0.8.3 Unicode-3.0
 lock_api 0.4.14 MIT OR Apache-2.0
 lock_api 0.5.0 MIT OR Apache-2.0
-log 0.4.34 MIT OR Apache-2.0
+log 0.4.35 MIT OR Apache-2.0
 lru 0.18.5 MIT
 lz4_flex 0.14.0 MIT
 mail-builder 2.0.1 Apache-2.0 OR MIT
