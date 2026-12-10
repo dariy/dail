@@ -160,7 +160,7 @@ image-webp 0.2.4 MIT OR Apache-2.0
 imap-proto 0.17.0 MIT OR Apache-2.0
 indexmap 2.14.2 Apache-2.0 OR MIT
 inout 0.2.5 MIT OR Apache-2.0
-interprocess 2.4.10 0BSD OR Apache-2.0
+interprocess 2.4.11 0BSD OR Apache-2.0
 inventory 0.3.25 MIT OR Apache-2.0
 itertools 0.14.0 MIT OR Apache-2.0
 itoa 1.0.18 MIT OR Apache-2.0
@@ -173,7 +173,7 @@ keyring 4.2.0 MIT OR Apache-2.0
 keyring-core 1.1.0 MIT OR Apache-2.0
 kurbo 0.13.1 Apache-2.0 OR MIT
 lazy_static 1.5.1 MIT OR Apache-2.0
-lettre 0.11.24 MIT
+lettre 0.11.25 MIT
 levenshtein_automata 0.2.1 MIT
 libc 0.2.191 MIT OR Apache-2.0
 libm 0.2.16 MIT
@@ -264,7 +264,7 @@ rayon 1.12.0 MIT OR Apache-2.0
 rayon-core 1.13.0 MIT OR Apache-2.0
 read-fonts 0.41.0 MIT OR Apache-2.0
 read-fonts 0.43.3 MIT OR Apache-2.0
-redb 5.0.0 MIT OR Apache-2.0
+redb 5.0.1 MIT OR Apache-2.0
 ref-cast 1.0.27 MIT OR Apache-2.0
 regex 1.13.1 MIT OR Apache-2.0
 regex-automata 0.4.18 MIT OR Apache-2.0
@@ -275,7 +275,7 @@ rsa 0.9.10 MIT OR Apache-2.0
 rustc-hash 2.1.3 Apache-2.0 OR MIT
 rustix 0.38.44 Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
 rustix 1.1.5 Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
-rustls 0.23.46 Apache-2.0 OR ISC OR MIT
+rustls 0.23.48 Apache-2.0 OR ISC OR MIT
 rustls-pki-types 1.15.1 MIT OR Apache-2.0
 rustls-webpki 0.103.16 ISC
 schemars 1.2.3 MIT
