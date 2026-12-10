@@ -202,7 +202,7 @@ qrcode = { version = "0.15", default-features = false, features = ["std"] }
 
 # --- Testing ---
 insta = { version = "1.49", features = ["json"] }
-egui_kittest = { version = "0.37", default-features = false } # headless GUI tests via the AccessKit tree
+egui_kittest = { version = "0.38", default-features = false } # headless GUI tests via the AccessKit tree
 proptest = "1.12"
 rqrr = { version = "0.11", default-features = false } # tests only: decodes the QR codes of app_front::qr (no `img`)
 
