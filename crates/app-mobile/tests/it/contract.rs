@@ -37,6 +37,13 @@ fn frames() -> Vec<(String, Frame)> {
         });
         out.push((format!("drawer_{w}x{h}"), phone.frame()));
     }
+    // No mailbox open yet: the empty list opens the drawer (`empty_action`).
+    let mut state = crate::support::synced_state();
+    state.settings.stale_secs = 86_400;
+    out.push((
+        "no_mailbox_360x800".to_owned(),
+        Phone::new(state, 360, 800).frame(),
+    ));
     let mut phone = Phone::inbox(360, 800);
     let (_, threads) = inbox_of(phone.state());
     phone.dispatch(Command::OpenThread { id: threads[0] });

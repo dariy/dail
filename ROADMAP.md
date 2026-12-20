@@ -1118,6 +1118,15 @@ English and French.
   reports the installing package (`Config::installer`); one in `UPDATING_INSTALLERS` (Google Play, F-Droid clients,
   Obtainium, other stores) still checks nothing, as STORE-15, and so does the demo (memory backend). ADR 0011 amended
   *(requested 2026-12-03)*
+- [x] MISC-56 (S) [mobile][sync][host][kt][ios]: touch fixes for a phone in a bumper case and a server over a VPN.
+  (a) A list row's swipe (archive left, trash right) arms after 72 dp (at most 30 % of the row), shows it (solid
+  colour, larger icon, a haptic tick) and acts on release however the thumb slowed; a flick acts from 24 dp. Material's
+  `SwipeToDismissBox` read a slowing thumb's lift as a flick back and cancelled. The reader's close drag needs 96 dp (at
+  most a quarter of the width) or 800 dp/s. (b) A device of a dail server dials it again at once when the app comes
+  to the front or the user pulls to refresh (`RemoteSession::dial_now`, now also over a dial that hangs), and on a new
+  default network even over a live connection (`network_changed`): a VPN switched on in another app was heard only
+  after a back-off of up to a minute, often not until the app restarted. (c) Before a mailbox is open, a tap anywhere
+  on the empty list opens the drawer (`List.empty_action`, compact windows; Android and iOS) *(requested 2026-12-20)*
 
 ---
 

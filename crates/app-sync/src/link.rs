@@ -26,7 +26,11 @@
 //! ([`RemoteOptions::preload_bodies`]). When dialing fails or the connection is lost the task
 //! reports `link_failed` (offline, with the error) and dials again after a back-off that
 //! doubles from [`RemoteOptions::backoff_min`] to [`RemoteOptions::backoff_max`] and starts
-//! over once a connection came up.
+//! over once a connection came up. [`RemoteSession::dial_now`] cuts the back-off short, and a
+//! dial that runs, when the link is down (the app came to the front, a pull to refresh);
+//! [`RemoteSession::network_changed`] dials again even over a live connection (another default
+//! network: the old connection may be dead without knowing it). A connection dropped on
+//! purpose is dialed again at once, without reporting `link_failed`.
 //!
 //! [`RemoteSession::submit`] routes each command by its placement (`Command::placement`):
 //! - `client` and `client_with_blob`: the local session only;
@@ -207,8 +211,10 @@ fn pinned(state: &AppState) -> Option<ServerEndpoint> {
 
 /// How a connected period ended.
 enum Ended {
-    /// The connection broke (or was dropped on purpose): dial again.
+    /// The connection broke: report it and dial again after the back-off.
     Lost(String),
+    /// The connection was dropped on purpose (`Control::Reconnect`): dial again at once.
+    Redial,
     /// The link was removed or now names another server.
     Unlinked,
     /// The session is gone.
@@ -217,7 +223,11 @@ enum Ended {
 
 /// How a pause before dialing again ended.
 enum Pause {
+    /// The back-off is over: dial again, and wait longer after the next failure.
     Retry,
+    /// Asked to dial now (the network came back, the app came to the front): dial again, and
+    /// start the back-off over.
+    Nudged,
     Unlinked,
     Gone,
 }
@@ -262,7 +272,19 @@ async fn run(link: Arc<RemoteLink>, mut control: mpsc::UnboundedReceiver<Control
         {
             return;
         }
-        let error = match dial(&server, secrets).await {
+        // A dial that hangs on a network that is gone (a VPN that came up meanwhile) gives way
+        // to a nudge: dial again at once, on the network there is now.
+        let dialed = tokio::select! {
+            dialed = dial(&server, secrets) => dialed,
+            nudged = nudge(&mut control) => {
+                if !nudged {
+                    return;
+                }
+                backoff = link.options.backoff_min;
+                continue;
+            }
+        };
+        let error = match dialed {
             Ok(client) => {
                 let ended = online(&link, &mut control, &task, &mut states, &server, client).await;
                 link.set_client(None);
@@ -270,6 +292,10 @@ async fn run(link: Arc<RemoteLink>, mut control: mpsc::UnboundedReceiver<Control
                     Ended::Lost(error) => {
                         backoff = link.options.backoff_min;
                         error
+                    }
+                    Ended::Redial => {
+                        backoff = link.options.backoff_min;
+                        continue;
                     }
                     Ended::Unlinked => continue,
                     Ended::Gone => return,
@@ -284,8 +310,20 @@ async fn run(link: Arc<RemoteLink>, mut control: mpsc::UnboundedReceiver<Control
         }
         match pause(backoff, &mut control, &mut states, &server).await {
             Pause::Retry => backoff = (backoff * 2).min(link.options.backoff_max),
-            Pause::Unlinked => backoff = link.options.backoff_min,
+            Pause::Nudged | Pause::Unlinked => backoff = link.options.backoff_min,
             Pause::Gone => return,
+        }
+    }
+}
+
+/// Waits for a [`Control::Reconnect`] while a dial runs: `true` then, `false` once the session
+/// is gone. A sync is answered by the drop: there is nothing to sync with yet.
+async fn nudge(control: &mut mpsc::UnboundedReceiver<Control>) -> bool {
+    loop {
+        match control.recv().await {
+            Some(Control::Reconnect) => return true,
+            Some(Control::Sync(_)) => {}
+            None => return false,
         }
     }
 }
@@ -423,9 +461,7 @@ async fn online(
                     }
                     let _ = ack.send(());
                 }
-                Some(Control::Reconnect) => {
-                    return Ended::Lost("the connection was dropped to dial again".to_owned());
-                }
+                Some(Control::Reconnect) => return Ended::Redial,
                 None => return Ended::Gone,
             },
             changed = states.changed() => {
@@ -739,7 +775,7 @@ async fn pause(
         tokio::select! {
             () = &mut sleep => return Pause::Retry,
             ctl = control.recv() => match ctl {
-                Some(Control::Reconnect) => return Pause::Retry,
+                Some(Control::Reconnect) => return Pause::Nudged,
                 // Offline: there is nothing to sync with; the waiter is answered by the drop.
                 Some(Control::Sync(_)) => {}
                 None => return Pause::Gone,
@@ -875,17 +911,25 @@ impl RemoteSession {
         &self.link
     }
 
-    /// Dials the server now instead of waiting out the back-off, when the link is down (a
-    /// phone's network came back). Does nothing while it connects or is connected, or without
-    /// a pinned server.
+    /// Dials the server now instead of waiting out the back-off, when the link is down (the
+    /// app came to the front, the user pulled to refresh). A dial that is running is given up
+    /// for a new one: it may hang on a network that is gone (a VPN that came up meanwhile).
+    /// Does nothing while connected, or without a pinned server.
     pub fn dial_now(&self) {
-        let offline = self
-            .local
-            .state()
-            .link
-            .as_ref()
-            .is_some_and(|link| link.status == LinkStatus::Offline);
-        if offline && self.linked() && !self.link.is_online() {
+        let down = self.local.state().link.as_ref().is_some_and(|link| {
+            matches!(link.status, LinkStatus::Offline | LinkStatus::Connecting)
+        });
+        if down && self.linked() && !self.link.is_online() {
+            self.link.reconnect();
+        }
+    }
+
+    /// The device's network changed (another default network: a VPN came up, Wi-Fi gave way
+    /// to mobile data): dials the server again now, connected or not. A connection made over
+    /// the old network may never hear that it is gone (no keep-alive): it would stay *online*
+    /// and silent until the app restarts.
+    pub fn network_changed(&self) {
+        if self.linked() {
             self.link.reconnect();
         }
     }

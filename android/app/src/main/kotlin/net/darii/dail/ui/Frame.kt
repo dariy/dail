@@ -183,6 +183,7 @@ data class ThreadList(
     val rows: List<Row>,
     val server: String? = null,
     val empty: String? = null,
+    @SerialName("empty_action") val emptyAction: ActionId? = null,
 )
 
 @Serializable

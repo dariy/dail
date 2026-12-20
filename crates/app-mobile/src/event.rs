@@ -102,8 +102,9 @@ pub enum UiEvent {
     Back,
     /// Pull to refresh.
     Refresh,
-    /// A network came back while the app is visible: syncs, as a pull would (nothing while the
-    /// app is off screen or has no account).
+    /// A network came back, or another one became the default (a VPN came up), while the app
+    /// is visible: syncs, as a pull would (nothing while the app is off screen or has no
+    /// account). A device of a dail server dials it again, even over a live connection.
     Online,
     /// The default network's metered state, at start and on every change (STORE-8). The host
     /// passes it to the engine as `Event::NetworkChanged`; the presenter ignores it.

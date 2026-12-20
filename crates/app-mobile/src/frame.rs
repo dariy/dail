@@ -291,6 +291,10 @@ pub struct List {
     /// What to say when the list is empty.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub empty: Option<String>,
+    /// A tap on the empty list opens the mailboxes (the drawer): no mailbox is open yet, and the
+    /// drawer is not already on screen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub empty_action: Option<ActionId>,
 }
 
 /// One thread in the list.

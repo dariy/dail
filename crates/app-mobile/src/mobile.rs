@@ -1172,7 +1172,7 @@ impl Mobile {
             .then(|| self.drawer(state, modal, rail, side, chosen.tags.len()));
         let list = kinds
             .contains(&PaneKind::List)
-            .then(|| self.list(state, chosen.tags.len()));
+            .then(|| self.list(state, chosen.tags.len(), drawer.is_some()));
         let mut reader = if kinds.contains(&PaneKind::Reader) || page.is_some() {
             // TCH-1: the reader carries the palette only where the top bar's search is not on
             // screen: a phone's page covers the top bar, a maximized message clears its actions.
@@ -1614,7 +1614,8 @@ impl Mobile {
         }
     }
 
-    fn list(&mut self, state: &AppState, tags: usize) -> List {
+    /// The thread list; `drawer` is on screen already (a pane, or the modal drawer open).
+    fn list(&mut self, state: &AppState, tags: usize, drawer: bool) -> List {
         let title = list_title(state);
         let density = density_of(state);
         if state.accounts.is_empty() {
@@ -1628,6 +1629,7 @@ impl Mobile {
                 rows: Vec::new(),
                 server: None,
                 empty: Some(i18n::s(Text::NoAccountsYetAddOneToRead).to_owned()),
+                empty_action: None,
             };
         }
         let ids = self.rows.get(state).to_vec();
@@ -1734,6 +1736,15 @@ impl Mobile {
             }
             .to_owned()
         });
+        // Nothing is open yet: the whole empty list is the way to the mailboxes, as the top bar's
+        // menu button (a phone held in a bumper case reaches the middle sooner than a corner).
+        let empty_action =
+            (total == 0 && state.view.search.is_none() && state.view.mailbox.is_none() && !drawer)
+                .then(|| {
+                    self.add(Act::Run(Command::FocusPane {
+                        pane: Pane::Sidebar,
+                    }))
+                });
         List {
             title,
             total,
@@ -1744,6 +1755,7 @@ impl Mobile {
             rows,
             server: sheet::server_state(state),
             empty,
+            empty_action,
         }
     }
 

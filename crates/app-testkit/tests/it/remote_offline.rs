@@ -1,7 +1,8 @@
 //! Remote profiles offline (ADR 0017, SRV-5b): the persisted queue and its replay in order,
 //! refusals on replay and `retry_offline`, commands submitted during a replay, idempotent
 //! resends across a server restart (persisted answers), `attach_file` uploaded at replay,
-//! pre-loaded bodies read offline, and the offline refusals.
+//! pre-loaded bodies read offline, the offline refusals, and dialing again at once (`dial_now`,
+//! `network_changed`).
 
 // reason: helpers outside `#[test]` fns may panic; clippy.toml only exempts `#[test]` bodies.
 #![allow(clippy::unwrap_used, clippy::panic)]
@@ -596,5 +597,66 @@ async fn an_offline_draft_stays_in_the_mirror_across_the_reconnect() {
             .state()
             .drafts
             .contains_key(&draft)
+    );
+}
+
+/// Options whose back-off outlasts any test: only a nudge dials again.
+fn patient() -> app_sync::RemoteOptions {
+    app_sync::RemoteOptions {
+        backoff_min: std::time::Duration::from_secs(600),
+        backoff_max: std::time::Duration::from_secs(600),
+        ..options()
+    }
+}
+
+#[tokio::test]
+async fn dial_now_reconnects_without_waiting_out_the_back_off() {
+    let mut server = server("dial-now", Fixture::builtin("basic").unwrap()).await;
+    let device = online_device(&server, patient()).await;
+    server.stop_listening();
+    offline(&device).await;
+    // The server is back (a VPN came up), but the back-off has minutes to go.
+    server.listen_again().await.unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    let status = |device: &TestDevice| device.session.state().link.as_ref().unwrap().status;
+    assert_eq!(status(&device), LinkStatus::Offline);
+    // The app comes to the front.
+    device.session.remote().unwrap().dial_now();
+    until(&device.session, "the link is online again", |state| {
+        state.link.as_ref().unwrap().status == LinkStatus::Online
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_network_change_dials_again_over_a_live_connection() {
+    let server = server("network-changed", Fixture::builtin("basic").unwrap()).await;
+    let device = online_device(&server, patient()).await;
+    let mut states = device.session.subscribe();
+    states.borrow_and_update();
+    device.session.remote().unwrap().network_changed();
+    // The link leaves `online` (it dials again) and comes back without the back-off, and
+    // without reporting a failure.
+    let mut left = false;
+    let wait = async {
+        loop {
+            states.changed().await.unwrap();
+            let link = states.borrow_and_update().link.clone().unwrap();
+            assert_ne!(link.status, LinkStatus::Offline, "no failure: {link:?}");
+            left |= link.status != LinkStatus::Online;
+            if left && link.status == LinkStatus::Online {
+                return;
+            }
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(10), wait)
+        .await
+        .expect("the link dials again and comes back");
+    // dial_now while online does nothing.
+    device.session.remote().unwrap().dial_now();
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert_eq!(
+        device.session.state().link.as_ref().unwrap().status,
+        LinkStatus::Online
     );
 }

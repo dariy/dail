@@ -1,7 +1,14 @@
 package net.darii.dail.ui
 
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,29 +31,37 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.sign
 
 /**
  * The thread list: `total` items, of which the frame carries a window (`offset`, `rows`); the
@@ -64,7 +80,7 @@ fun ListPane(
         modifier = Modifier.fillMaxSize(),
     ) {
         if (list.total == 0) {
-            EmptyList(list.server ?: list.empty)
+            EmptyList(list.server ?: list.empty, list.emptyAction?.let { action -> { send(UiEvent.Tap(action)) } })
             return@PullToRefreshBox
         }
         val state = rememberLazyListState()
@@ -114,12 +130,20 @@ private fun ReportScrolling(
     }
 }
 
-/** The list's empty state, scrollable so that pull to refresh still works. */
+/**
+ * The list's empty state, scrollable so that pull to refresh still works. With [onTap] (no
+ * mailbox open yet) a tap anywhere on it opens the mailboxes.
+ */
 @Composable
-private fun EmptyList(text: String?) {
+private fun EmptyList(
+    text: String?,
+    onTap: (() -> Unit)?,
+) {
+    val tap = onTap?.let { Modifier.clickable(onClick = it) } ?: Modifier
     Column(
         Modifier
             .fillMaxSize()
+            .then(tap)
             .verticalScroll(rememberScrollState())
             .padding(start = Keylines.TEXT_START, end = Keylines.TEXT_START, top = 32.dp, bottom = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -217,11 +241,15 @@ fun ThreadRow(
 
 /**
  * A row that swipes: towards the start edge (left) archives, towards the end edge (right)
- * trashes. The action runs only once the finger is lifted past half the row and the row has
- * settled off-screen (`onDismiss`); dragging back under half before lifting cancels it. The row
- * then springs back; the next frame drops it.
+ * trashes. The row follows the finger; once it is [SWIPE_DISTANCE] away (at most
+ * [SWIPE_FRACTION] of the row) the action is armed: the background turns solid, its icon grows
+ * and the phone ticks. Lifted while armed, the row slides out and the action runs, however the
+ * finger slowed or twitched as it left the glass; dragged back under the line, it is disarmed.
+ * A quick flick acts from [FLICK_DISTANCE] on. A short drag, as a thumb in a bumper case makes,
+ * does: the swipe never needs the screen's edge (MISC-1 had the row's half and Material's
+ * release velocity, which a slowing thumb read as a flick back and cancelled).
  *
- * The swipe state is remembered across frames, but action IDs are per frame (the presenter
+ * The drag state is remembered across frames, but action IDs are per frame (the presenter
  * forgets the old ones), so the callback reads the row of the current frame (MISC-1): with the
  * row captured at the first composition, every swipe after the first new frame sent a stale ID
  * and did nothing.
@@ -234,34 +262,94 @@ private fun SwipeRow(
 ) {
     val current by rememberUpdatedState(row)
     val sendNow by rememberUpdatedState(send)
-    val scope = rememberCoroutineScope()
-    val state = rememberSwipeToDismissBoxState()
-    SwipeToDismissBox(
-        state = state,
-        backgroundContent = { SwipeBackground(state.dismissDirection) },
-        onDismiss = { value ->
-            when (value) {
-                SwipeToDismissBoxValue.EndToStart -> sendNow(UiEvent.Swipe(current.swipeStart))
-                SwipeToDismissBoxValue.StartToEnd -> sendNow(UiEvent.Swipe(current.swipeEnd))
-                SwipeToDismissBoxValue.Settled -> Unit
-            }
-            scope.launch { state.reset() }
-        },
-        content = { content() },
-    )
+    val haptics = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val still = rememberStill()
+    // Set by the drag as it moves (release reads where the finger left it), then by the animations.
+    var offset by remember { mutableFloatStateOf(0f) }
+    var width by remember { mutableFloatStateOf(0f) }
+    val threshold = with(density) { SWIPE_DISTANCE.toPx() }.coerceAtMost(width * SWIPE_FRACTION).coerceAtLeast(1f)
+    val flick = with(density) { FLICK_DISTANCE.toPx() }
+    val flickSpeed = with(density) { FLICK_SPEED.toPx() }
+    val armed = abs(offset) >= threshold
+    LaunchedEffect(armed) { if (armed) haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) }
+
+    suspend fun slide(to: Float) {
+        if (still) {
+            offset = to
+        } else {
+            animate(
+                offset,
+                to,
+                animationSpec =
+                    if (to ==
+                        0f
+                    ) {
+                        spring()
+                    } else {
+                        tween(SLIDE_MS)
+                    },
+            ) { value, _ -> offset = value }
+        }
+    }
+
+    suspend fun release(velocity: Float) {
+        val x = offset
+        val direction = sign(x)
+        val acts = abs(x) >= threshold || (abs(x) >= flick && velocity * direction >= flickSpeed)
+        if (!acts || x == 0f) {
+            slide(0f)
+            return
+        }
+        slide(direction * width)
+        sendNow(UiEvent.Swipe(if (direction < 0) current.swipeStart else current.swipeEnd))
+        // The next frame drops the row (and this coroutine with it); one that keeps it (a
+        // refusal, a frame already replaced) brings it back.
+        delay(STUCK_MS)
+        slide(0f)
+    }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .onSizeChanged { width = it.width.toFloat() }
+            .draggable(
+                orientation = Orientation.Horizontal,
+                state = rememberDraggableState { dx -> offset += dx },
+                onDragStopped = { velocity -> release(velocity) },
+            ),
+    ) {
+        SwipeBackground(offset, armed, Modifier.matchParentSize())
+        Box(Modifier.offset { IntOffset(offset.roundToInt(), 0) }) { content() }
+    }
 }
 
+/** What a swipe does, under the row: its colour and icon, solid and larger once armed. */
 @Composable
-private fun SwipeBackground(direction: SwipeToDismissBoxValue) {
+private fun SwipeBackground(
+    offset: Float,
+    armed: Boolean,
+    modifier: Modifier,
+) {
     val colors = MaterialTheme.colorScheme
     val (icon, color, alignment) =
-        when (direction) {
-            SwipeToDismissBoxValue.EndToStart -> Triple("archive", colors.secondaryContainer, Alignment.CenterEnd)
-            SwipeToDismissBoxValue.StartToEnd -> Triple("delete", colors.errorContainer, Alignment.CenterStart)
-            SwipeToDismissBoxValue.Settled -> Triple(null, Color.Transparent, Alignment.Center)
+        when {
+            offset < 0f -> Triple("archive", colors.secondaryContainer, Alignment.CenterEnd)
+            offset > 0f -> Triple("delete", colors.errorContainer, Alignment.CenterStart)
+            else -> return
         }
-    Box(Modifier.fillMaxSize().background(color).padding(horizontal = 24.dp), contentAlignment = alignment) {
-        icon?.let { Glyph(it) }
+    Box(
+        modifier
+            .background(if (armed) color else color.copy(alpha = 0.45f))
+            .padding(horizontal = 24.dp),
+        contentAlignment = alignment,
+    ) {
+        val scale = if (armed) ARMED_SCALE else 1f
+        Box(
+            Modifier.graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            },
+        ) { Glyph(icon) }
     }
 }
 
@@ -295,6 +383,26 @@ private fun Placeholder(density: Density) {
         }
     Box(Modifier.fillMaxWidth().height(height).background(MaterialTheme.colorScheme.surface))
 }
+
+/** How far a row is dragged before its swipe is armed. */
+private val SWIPE_DISTANCE = 72.dp
+
+/** At most this share of the row's width arms it (a narrow pane). */
+private const val SWIPE_FRACTION = 0.3f
+
+/** A flick acts from this far... */
+private val FLICK_DISTANCE = 24.dp
+
+/** ...at this speed or faster, towards where it was going. */
+private val FLICK_SPEED = 600.dp
+
+private const val SLIDE_MS = 150
+
+/** How long a row that acted waits off screen for the frame that drops it. */
+private const val STUCK_MS = 1000L
+
+/** The armed icon's size, against the resting one. */
+private const val ARMED_SCALE = 1.25f
 
 private val TAG_WIDTH = 3.dp
 private val TAG_HEIGHT = 32.dp

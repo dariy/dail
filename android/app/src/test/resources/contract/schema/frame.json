@@ -1253,6 +1253,15 @@
             "null"
           ]
         },
+        "empty_action": {
+          "description": "A tap on the empty list opens the mailboxes (the drawer): no mailbox is open yet, and the\ndrawer is not already on screen.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "offset": {
           "description": "The index of `rows[0]`; rows outside the window are placeholders.",
           "format": "uint",

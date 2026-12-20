@@ -46,7 +46,8 @@ import kotlin.math.roundToInt
  * starts: in the left edge zone (the system's back-gesture inset, or [EDGE]) always, elsewhere
  * unless the content takes it first (a wide block's own horizontal scroll). It is the page's only
  * swipe: a message card has none. A vertical drag is the body's scroll. Released past
- * a third of the width, or flung right, it slides away and sends the reader's close
+ * [CLOSE_DISTANCE] (at most a quarter of the width, so a thumb in a bumper case gets there), or
+ * flung right, it slides away and sends the reader's close
  * (`close_thread`); otherwise it springs back. A frame that drops it over the list (the ×, Back, a
  * thread that goes away) slides it out too; one that puts something else there removes it at once.
  * While a screen that takes the panes' place is up ([covered]: a preview, the palette, a result),
@@ -69,6 +70,7 @@ fun ReaderPage(
     val sendNow by rememberUpdatedState(send)
     val opened by rememberUpdatedState(reader != null)
     val fling = with(LocalDensity.current) { FLING.toPx() }
+    val far = with(LocalDensity.current) { CLOSE_DISTANCE.toPx() }
     BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding()) {
         val width = constraints.maxWidth.toFloat()
         val slide = remember { Animatable(if (still) 0f else width) }
@@ -89,7 +91,7 @@ fun ReaderPage(
 
         fun release(velocity: Float) {
             scope.launch {
-                if (slide.value > width / 3 || velocity > fling) {
+                if (slide.value > minOf(far, width / 4) || velocity > fling) {
                     if (!still) slide.animateTo(width, tween(CLOSE_MS))
                     sendNow(UiEvent.Tap(current.close.action))
                     // A close the presenter ignored (from a frame already replaced) must not leave
@@ -169,7 +171,10 @@ fun ReaderPage(
 private const val OPEN_MS = 250
 private const val CLOSE_MS = 200
 private const val STUCK_MS = 1000L
-private val FLING = 1200.dp
+private val FLING = 800.dp
+
+/** How far the page is dragged to close it (or a quarter of the width, if less). */
+private val CLOSE_DISTANCE = 96.dp
 
 /** The close drag's start zone without a system back-gesture inset (three-button navigation). */
 private val EDGE = 32.dp

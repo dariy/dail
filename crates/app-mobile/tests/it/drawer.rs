@@ -309,3 +309,41 @@ fn a_mailbox_from_the_drawer_leaves_the_settings_page() {
         assert_eq!(frame.list.unwrap().title, "Sent");
     }
 }
+
+#[test]
+fn a_tap_on_the_empty_list_opens_the_drawer_before_a_mailbox_is_open() {
+    let mut state = crate::support::synced_state();
+    state.settings.stale_secs = 86_400;
+    let mut phone = Phone::new(state, 360, 800);
+    let list = phone.frame().list.unwrap();
+    assert_eq!(list.total, 0);
+    let tap = list
+        .empty_action
+        .expect("the empty list opens the mailboxes");
+    assert_eq!(
+        phone.tap(tap),
+        [Command::FocusPane {
+            pane: Pane::Sidebar
+        }]
+    );
+    let frame = phone.frame();
+    assert!(frame.drawer.unwrap().modal);
+    assert!(
+        frame.list.unwrap().empty_action.is_none(),
+        "the drawer is open already"
+    );
+}
+
+#[test]
+fn an_empty_mailbox_or_a_wide_window_has_no_empty_tap() {
+    // The drawer is a pane: it is on screen.
+    let mut state = crate::support::synced_state();
+    state.settings.stale_secs = 86_400;
+    let mut wide = Phone::new(state, 1280, 800);
+    if let Some(list) = wide.frame().list {
+        assert!(list.empty_action.is_none());
+    }
+    // A mailbox is open: the list is its own, the menu stays in the top bar.
+    let mut phone = Phone::inbox(360, 800);
+    assert!(phone.frame().list.unwrap().empty_action.is_none());
+}

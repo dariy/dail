@@ -212,9 +212,16 @@ impl Host {
         if let UiEvent::Visible { visible } = event {
             self.visible.store(visible, Ordering::Relaxed);
         }
-        // A network came back: a device dials its server now, not after the back-off.
-        if let (UiEvent::Online, Connection::Remote(remote)) = (&event, &self.conn) {
-            remote.dial_now();
+        // A device dials its server now, not after the back-off: when another network came up
+        // (a VPN, Wi-Fi back) even over a live connection, which may be dead on the old one; when
+        // the app comes to the front (the network may have come back while another app was in
+        // front, with no callback to hear it) or the user pulls to refresh, if it is down.
+        if let Connection::Remote(remote) = &self.conn {
+            match event {
+                UiEvent::Online => remote.network_changed(),
+                UiEvent::Visible { visible: true } | UiEvent::Refresh => remote.dial_now(),
+                _ => {}
+            }
         }
         if let UiEvent::Network { metered } = event {
             // A fact about the world, so an `Event`, not a command (STORE-8).

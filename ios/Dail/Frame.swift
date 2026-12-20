@@ -204,6 +204,13 @@ struct ThreadList: Codable {
     let rows: [Row]
     let server: String?
     let empty: String?
+    /// A tap on the empty list opens the mailboxes (no mailbox open yet).
+    let emptyAction: ActionId?
+
+    enum CodingKeys: String, CodingKey {
+        case title, total, offset, density, checked, refreshing, rows, server, empty
+        case emptyAction = "empty_action"
+    }
 }
 
 struct Row: Codable {
