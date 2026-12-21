@@ -706,7 +706,10 @@ impl Lanes {
 
 /// Runs one lane's effects one at a time, in order, except that a body fetch the user waits on
 /// (`FetchBody { background: false }`, FLOW-1) goes before everything else queued, and a
-/// background one (`FetchBody { background: true }`, MISC-29) waits until nothing else is.
+/// background one (`FetchBody { background: true }`, MISC-29) waits until nothing else is. It
+/// takes new effects while one runs, so that a duplicate of the body fetch that runs is dropped
+/// (FLOW-2). Every effect it takes reports to `done` exactly once, a dropped one with no events,
+/// or the engine loop's `in_flight` count and `flush` go wrong.
 async fn worker(
     backend: Arc<dyn Backend>,
     clock: Arc<dyn Clock>,
@@ -714,21 +717,103 @@ async fn worker(
     done: mpsc::UnboundedSender<Vec<Event>>,
 ) {
     let mut queue = LaneQueue::default();
+    let mut open = true;
     loop {
+        let mut dropped = 0;
         while let Ok(effect) = work.try_recv() {
-            queue.push(effect);
+            dropped += queue.push(effect);
+        }
+        if !report_dropped(&done, dropped) {
+            break;
         }
         let effect = match queue.pop() {
             Some(effect) => effect,
-            None => match work.recv().await {
-                Some(effect) => effect,
+            None if open => match work.recv().await {
+                Some(effect) => {
+                    if !report_dropped(&done, queue.push(effect)) {
+                        break;
+                    }
+                    continue;
+                }
                 None => break,
             },
+            None => break,
         };
-        let events = run_effect(backend.as_ref(), clock.as_ref(), effect).await;
+        let run = run_effect(backend.as_ref(), clock.as_ref(), effect);
+        tokio::pin!(run);
+        let events = loop {
+            tokio::select! {
+                events = &mut run => break events,
+                next = work.recv(), if open => match next {
+                    Some(effect) => {
+                        if !report_dropped(&done, queue.push(effect)) {
+                            return;
+                        }
+                    }
+                    None => open = false,
+                },
+            }
+        };
+        queue.finish();
         if done.send(events).is_err() {
             break;
         }
+    }
+}
+
+/// Reports `count` dropped effects to `done`, each as an empty result; `false` if the engine
+/// loop is gone.
+fn report_dropped(done: &mpsc::UnboundedSender<Vec<Event>>, count: usize) -> bool {
+    (0..count).all(|_| done.send(Vec::new()).is_ok())
+}
+
+/// Which message a `FetchBody` downloads, for the lane's one-fetch-per-message rule (FLOW-2):
+/// the engine's message and where it lives on the server. Two fetches of one message from
+/// different places (it moved in between) are not duplicates: both run, as before.
+#[derive(Clone, PartialEq, Eq)]
+struct BodyKey {
+    account: AccountId,
+    message: app_core::MessageId,
+    path: String,
+    uid_validity: u32,
+    uid: u32,
+}
+
+impl BodyKey {
+    fn of(effect: &Effect) -> Option<Self> {
+        match effect {
+            Effect::FetchBody {
+                account,
+                message,
+                path,
+                uid_validity,
+                uid,
+                ..
+            } => Some(Self {
+                account: *account,
+                message: *message,
+                path: path.clone(),
+                uid_validity: *uid_validity,
+                uid: *uid,
+            }),
+            _ => None,
+        }
+    }
+
+    /// Whether `effect` fetches this message (without building its key).
+    fn fetched_by(&self, effect: &Effect) -> bool {
+        matches!(effect, Effect::FetchBody {
+            account,
+            message,
+            path,
+            uid_validity,
+            uid,
+            ..
+        } if *account == self.account
+            && *message == self.message
+            && *path == self.path
+            && *uid_validity == self.uid_validity
+            && *uid == self.uid)
     }
 }
 
@@ -737,31 +822,61 @@ async fn worker(
 /// (MISC-29). Only `FetchBody` changes place: it is read-only (`BODY.PEEK[]`, UIDVALIDITY
 /// checked) and its result merges the same in any order, whereas draft deletes, the op queue and
 /// the modseq rule rely on the order of everything else.
+///
+/// It keeps one `FetchBody` per message, queued or running, in the higher tier (FLOW-2): a
+/// foreground fetch replaces a queued background one, and a fetch of a message that is already
+/// queued in the foreground or runs is dropped, as its `BodyFetched` answers both.
 #[derive(Default)]
 struct LaneQueue {
     foreground: std::collections::VecDeque<Effect>,
     ordered: std::collections::VecDeque<Effect>,
     background: std::collections::VecDeque<Effect>,
+    /// The body fetch that runs, taken by [`Self::pop`] and ended by [`Self::finish`].
+    running: Option<BodyKey>,
 }
 
 impl LaneQueue {
-    fn push(&mut self, effect: Effect) {
-        match effect {
-            Effect::FetchBody {
-                background: false, ..
-            } => self.foreground.push_back(effect),
-            Effect::FetchBody {
-                background: true, ..
-            } => self.background.push_back(effect),
-            _ => self.ordered.push_back(effect),
+    /// Queues `effect`; returns how many effects it dropped (the new one, or a queued background
+    /// fetch it replaces), each of which owes the engine loop an empty result.
+    fn push(&mut self, effect: Effect) -> usize {
+        let Some(key) = BodyKey::of(&effect) else {
+            self.ordered.push_back(effect);
+            return 0;
+        };
+        let same = |queued: &Effect| key.fetched_by(queued);
+        if self.running.as_ref() == Some(&key) || self.foreground.iter().any(same) {
+            return 1;
         }
+        if let Effect::FetchBody {
+            background: true, ..
+        } = effect
+        {
+            if self.background.iter().any(same) {
+                return 1;
+            }
+            self.background.push_back(effect);
+            return 0;
+        }
+        let before = self.background.len();
+        self.background.retain(|queued| !same(queued));
+        self.foreground.push_back(effect);
+        before - self.background.len()
     }
 
+    /// The next effect to run, recorded as running until [`Self::finish`].
     fn pop(&mut self) -> Option<Effect> {
-        self.foreground
+        let effect = self
+            .foreground
             .pop_front()
             .or_else(|| self.ordered.pop_front())
-            .or_else(|| self.background.pop_front())
+            .or_else(|| self.background.pop_front())?;
+        self.running = BodyKey::of(&effect);
+        Some(effect)
+    }
+
+    /// The effect [`Self::pop`] gave has run.
+    fn finish(&mut self) {
+        self.running = None;
     }
 }
 
@@ -802,10 +917,9 @@ mod tests {
     #[test]
     fn background_fetches_wait_behind_every_other_effect_in_order() {
         let mut queue = LaneQueue::default();
-        queue.push(body(1, true));
-        queue.push(body(2, false));
-        queue.push(body(3, true));
-        queue.push(body(4, false));
+        for effect in [body(1, true), body(2, false), body(3, true), body(4, false)] {
+            assert_eq!(queue.push(effect), 0);
+        }
         let order: Vec<_> = std::iter::from_fn(|| uid(queue.pop())).collect();
         assert_eq!(order, vec![2, 4, 1, 3]);
     }
@@ -837,5 +951,80 @@ mod tests {
             order,
             vec!["fg2", "fg3", "tick10", "tick20", "tick30", "bg1", "bg4"]
         );
+    }
+
+    fn label(effect: Option<Effect>) -> Option<String> {
+        match effect? {
+            Effect::FetchBody {
+                uid, background, ..
+            } => Some(format!("{}{uid}", if background { "bg" } else { "fg" })),
+            other => Some(format!("{other:?}")),
+        }
+    }
+
+    #[test]
+    fn a_user_fetch_promotes_the_queued_pre_load_of_its_message() {
+        let mut queue = LaneQueue::default();
+        assert_eq!(queue.push(body(1, true)), 0);
+        assert_eq!(queue.push(tick(10)), 0);
+        assert_eq!(queue.push(body(2, true)), 0);
+        // The pre-load of UID 2 is dropped (it owes an empty result) and the fetch goes first.
+        assert_eq!(queue.push(body(2, false)), 1);
+        let order: Vec<_> = std::iter::from_fn(|| label(queue.pop())).collect();
+        assert_eq!(order, vec!["fg2", "ScheduleTick { at_ms: 10 }", "bg1"]);
+    }
+
+    #[test]
+    fn a_lane_keeps_one_fetch_per_message() {
+        let mut queue = LaneQueue::default();
+        assert_eq!(queue.push(body(1, false)), 0);
+        // A second fetch of a message queued in the foreground, in either tier, is dropped.
+        assert_eq!(queue.push(body(1, false)), 1);
+        assert_eq!(queue.push(body(1, true)), 1);
+        assert_eq!(queue.push(body(2, true)), 0);
+        assert_eq!(queue.push(body(2, true)), 1);
+        assert_eq!(label(queue.pop()).as_deref(), Some("fg1"));
+        // UID 1 runs: its `BodyFetched` answers a fetch of it pushed meanwhile.
+        assert_eq!(queue.push(body(1, false)), 1);
+        assert_eq!(queue.push(body(1, true)), 1);
+        queue.finish();
+        // Once it has run, a new fetch of it is queued again.
+        assert_eq!(queue.push(body(1, false)), 0);
+        assert_eq!(label(queue.pop()).as_deref(), Some("fg1"));
+        queue.finish();
+        assert_eq!(label(queue.pop()).as_deref(), Some("bg2"));
+        // The pre-load that runs answers the user's fetch too.
+        assert_eq!(queue.push(body(2, false)), 1);
+        queue.finish();
+        assert_eq!(label(queue.pop()), None);
+    }
+
+    #[test]
+    fn fetches_of_one_message_from_two_places_are_not_duplicates() {
+        let mut queue = LaneQueue::default();
+        assert_eq!(queue.push(body(1, true)), 0);
+        let moved = match body(1, false) {
+            Effect::FetchBody {
+                account,
+                message,
+                imap,
+                uid_validity,
+                uid,
+                background,
+                ..
+            } => Effect::FetchBody {
+                account,
+                message,
+                path: "Archive".into(),
+                imap,
+                uid_validity,
+                uid,
+                background,
+            },
+            other => other,
+        };
+        assert_eq!(queue.push(moved), 0);
+        let order: Vec<_> = std::iter::from_fn(|| label(queue.pop())).collect();
+        assert_eq!(order, vec!["fg1", "bg1"]);
     }
 }

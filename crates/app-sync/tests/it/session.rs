@@ -301,3 +301,96 @@ async fn a_slow_server_delays_only_its_own_account() {
     assert!(verified(&session, ids[0]));
     session.shutdown().await.unwrap();
 }
+
+/// FLOW-2: the user opens a message whose pre-load waits in the lane. The open promotes it, the
+/// lane downloads each body once, and `flush` still returns (each dropped duplicate reported an
+/// empty result).
+#[tokio::test(start_paused = true)]
+async fn an_open_promotes_a_queued_pre_load_and_each_body_is_fetched_once() {
+    let backend = Arc::new(RecordingBackend::default());
+    let session = open(Arc::clone(&backend)).await;
+    let receipt = session
+        .submit(
+            Command::AddAccount {
+                preset: app_core::ProviderPreset::Custom,
+                email: "me@example.org".into(),
+                display_name: None,
+                password: None,
+                imap: Some(app_core::Endpoint::parse("imap.example.org:993").unwrap()),
+                smtp: Some(app_core::Endpoint::parse("smtp.example.org:465").unwrap()),
+            },
+            Origin::Cli,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    let account: app_core::AccountId = serde_json::from_value(receipt.data["id"].clone()).unwrap();
+    session.flush().await.unwrap();
+    let event = |value: serde_json::Value| serde_json::from_value::<Event>(value).unwrap();
+    session
+        .ingest(event(
+            json!({"event": "mailboxes_listed", "args": {"account": account,
+            "mailboxes": [{"path": "INBOX", "delimiter": "/", "selectable": true}]}}),
+        ))
+        .await
+        .unwrap();
+    session.flush().await.unwrap();
+    let inbox = session.state().mailboxes.values().next().unwrap().id;
+    let envelopes: Vec<_> = (1..=3)
+        .map(|uid| {
+            json!({"uid": uid, "message_id_hdr": format!("{uid}@x"), "subject": format!("M{uid}"),
+                "date_ms": 1_699_000_000_000_i64 + i64::from(uid)})
+        })
+        .collect();
+    // The INBOX pre-loads its three unread bodies, newest (UID 3) first, in the background.
+    session
+        .ingest(event(
+            json!({"event": "envelopes_fetched", "args": {"account": account,
+            "mailbox": inbox, "uid_validity": 1, "uid_next": 4, "total": 3, "unread": 3,
+            "envelopes": envelopes}}),
+        ))
+        .await
+        .unwrap();
+    // A query: once it is answered, the engine has taken the envelopes.
+    session
+        .submit(Command::GetSettings {}, Origin::Gui)
+        .await
+        .unwrap()
+        .unwrap();
+    // Before the lane gets to it, the user opens the oldest.
+    let state = session.state();
+    let oldest = state.messages.values().find(|m| m.uid == 1).unwrap().thread;
+    session
+        .submit(Command::OpenThread { id: oldest }, Origin::Gui)
+        .await
+        .unwrap()
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(60), session.flush())
+        .await
+        .expect("flush waits for a dropped duplicate")
+        .unwrap();
+
+    let fetches: Vec<(u32, bool)> = backend
+        .executed()
+        .into_iter()
+        .filter_map(|effect| match effect {
+            Effect::FetchBody {
+                uid, background, ..
+            } => Some((uid, background)),
+            _ => None,
+        })
+        .collect();
+    let mut uids: Vec<u32> = fetches.iter().map(|(uid, _)| *uid).collect();
+    let position = |wanted| uids.iter().position(|uid| *uid == wanted).unwrap();
+    assert!(
+        fetches.contains(&(1, false)),
+        "the open is in the foreground: {fetches:?}"
+    );
+    assert!(
+        position(1) < position(2),
+        "the opened body goes before the other pre-loads: {fetches:?}"
+    );
+    uids.sort_unstable();
+    assert_eq!(uids, vec![1, 2, 3], "one fetch per body: {fetches:?}");
+    session.shutdown().await.unwrap();
+}

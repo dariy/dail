@@ -1486,7 +1486,7 @@ the desktop and the TUI share the session and gain too. All new text ships in th
 - [x] FLOW-1 (S) [sync]: a lane runs the user's body fetches first: `LaneQueue` gets a first tier for
   `FetchBody {background: false}`. Only `FetchBody` moves (read-only, UIDVALIDITY checked); every other effect keeps
   the lane's order, which draft deletes, the op queue and the modseq rule rely on
-- [ ] FLOW-2 (S) [core][sync]: a pre-load the user opens is promoted: the engine emits a foreground `FetchBody` even
+- [x] FLOW-2 (S) [core][sync]: a pre-load the user opens is promoted: the engine emits a foreground `FetchBody` even
   while the body is in flight; the lane keeps one fetch per message in the higher tier, and a dropped duplicate still
   reports an empty result to `done` (`in_flight`, `flush`). A replay fixture: the INBOX pre-load, then an open of the
   newest unread message

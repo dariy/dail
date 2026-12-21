@@ -869,6 +869,13 @@ impl Engine {
         let Some(envelope) = self.state.messages.get_mut(&message) else {
             return Outcome::new(receipt.affecting(EntityRef::Status));
         };
+        // A second fetch of a body that arrived meanwhile (FLOW-2) cannot unmake it: its failure
+        // leaves the cached body as it is.
+        if matches!(body, BodyState::Failed { .. })
+            && matches!(envelope.body, BodyState::Fetched { .. })
+        {
+            return Outcome::new(receipt.affecting(EntityRef::Status));
+        }
         envelope.body = body;
         if let Some((has_attachments, snippet)) = parsed {
             envelope.has_attachments = has_attachments;
@@ -922,6 +929,16 @@ impl Engine {
         if self.state.status.bodies_in_flight.contains(&message) {
             return None;
         }
+        let effect = self.body_fetch_effect(message)?;
+        self.state.status.bodies_in_flight.insert(message);
+        Some(effect)
+    }
+
+    /// The foreground `FetchBody` effect for a body the user wants to read (`open_thread`),
+    /// emitted even while the body is in flight (FLOW-2): a background pre-load of it may still
+    /// wait in its lane behind other work, and the lane promotes it. The lane keeps one fetch per
+    /// message, so a duplicate of a fetch it has queued or runs is dropped there.
+    pub(super) fn start_wanted_fetch(&mut self, message: MessageId) -> Option<Effect> {
         let effect = self.body_fetch_effect(message)?;
         self.state.status.bodies_in_flight.insert(message);
         Some(effect)

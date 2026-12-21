@@ -703,7 +703,12 @@ the lane's worker keeps running. Within a lane only `FetchBody` changes place (`
 each first in, first out): a body the user waits on (`background: false`, FLOW-1) runs before everything else queued,
 a pre-load (`background: true`, MISC-29) after it. A body fetch is read-only (`BODY.PEEK[]`, UIDVALIDITY checked) and
 its result merges the same in any order; every other effect keeps the lane's order, which draft deletes, the op queue
-and the modseq rule (§5.2 step 3) rely on. `Session::flush()` waits until all
+and the modseq rule (§5.2 step 3) rely on. A lane keeps one `FetchBody` per message (FLOW-2; the same account, message,
+path, UIDVALIDITY and UID), queued or running, in the higher tier: a foreground fetch replaces a queued pre-load of its
+message, and a fetch of a message already queued in the foreground or running is dropped, as that one's `BodyFetched`
+answers both. The worker takes new effects while one runs, so it sees a duplicate of the running fetch. Every effect a
+lane takes reports to the engine loop once, a dropped one with no events, so the loop's count of effects in flight
+stays right. `Session::flush()` waits until all
 effects but timers and watches (and the effects they cause) have been ingested; `shutdown()` ingests `Closing` (unsaved drafts are saved
 now), flushes, then stops the engine task.
 `Ctx` is built from injected `Clock` (`SystemClock`, `VirtualClock` on tokio's paused time for tests) and `SeedSource`
@@ -744,7 +749,8 @@ first value is the engine's state after `Engine::new` (which re-queues running o
    the resync's `SELECT` and merged after the resync was emitted, and a change in between would lie below the new modseq
    forever (a stale flag, with QRESYNC a message that never goes). Then the old modseq stays; a failed resync never skips
    changes; a new UIDVALIDITY forgets it.
-4. Bodies are lazy: `FetchBody` runs when a thread is opened (`open_thread`, which records it in `status.bodies_in_flight`), for
+4. Bodies are lazy: `FetchBody` runs when a thread is opened (`open_thread`, which records it in `status.bodies_in_flight`
+   and asks for a body in flight again, in the foreground: FLOW-2), for
    `get_thread`/`get_message` with `include_body` (a Query: the download is not recorded, but one already in flight is not
    repeated) and as a prefetch of the newest 20 unread INBOX messages
    without a body after each INBOX `EnvelopesFetched`. Navigation pre-loads too (MISC-29, `engine/preload.rs`): after
@@ -753,10 +759,14 @@ first value is the engine's state after `Engine::new` (which re-queues running o
    message of a thread first. Prefetch and pre-load effects carry `background: true`: each account's worker in
    `app-sync` runs them only when nothing else is queued on its lane. A body the user waits on (`background: false`)
    goes the other way (FLOW-1): the worker runs it before every other effect queued on the lane, behind only the one
-   already running, so an open thread's body never waits for a sync's fetches and ops (§5.1, *Effect execution*). The prefetch skips bodies over 1 MiB (`PREFETCH_MAX_BYTES`, by
+   already running, so an open thread's body never waits for a sync's fetches and ops (§5.1, *Effect execution*). An
+   open of a message whose pre-load still waits promotes it (FLOW-2): `open_thread` emits the foreground fetch even
+   while the body is in flight, and the lane keeps one fetch per message, the foreground one. A second answer for a
+   body is harmless: the same blob (content-addressed) and the index entry replaced, and a failure after the body
+   arrived leaves the body as it is. The prefetch skips bodies over 1 MiB (`PREFETCH_MAX_BYTES`, by
    `RFC822.SIZE`), and neither it nor history backfill runs while `status.metered` (STORE-8): Android reports the
    default network's metered state as `UiEvent::Network`, which the host ingests as `Event::NetworkChanged`, and
-   before each background job; the next fetch after the network is unmetered catches up. `status.bodies_in_flight` prevents duplicate requests. The runtime
+   before each background job; the next fetch after the network is unmetered catches up. `status.bodies_in_flight` prevents duplicate requests from the prefetch, pre-loads, replies and queries; the lane drops `open_thread`'s duplicates. The runtime
    fetches `BODY.PEEK[]` (stays unread), checks UIDVALIDITY, stores the raw RFC 822 with `Store::put_blob` and reports
    `BodyFetched` (the envelope's `body` becomes `fetched{blob}` and `has_attachments` is corrected from the full parse,
    `app_io::mime::has_attachments`, and `snippet` set from `app_io::mime::snippet`; the engine cleans it again with

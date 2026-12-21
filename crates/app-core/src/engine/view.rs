@@ -176,7 +176,7 @@ impl Engine {
         let mut effects = Vec::new();
         let mut fetching = Vec::new();
         for message in missing {
-            if let Some(effect) = self.start_body_fetch(message) {
+            if let Some(effect) = self.start_wanted_fetch(message) {
                 effects.push(effect);
                 fetching.push(message);
             }
