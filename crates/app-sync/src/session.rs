@@ -704,8 +704,9 @@ impl Lanes {
     }
 }
 
-/// Runs one lane's effects one at a time, in order, except that a background body fetch
-/// (`FetchBody { background: true }`, MISC-29) waits until nothing else is queued.
+/// Runs one lane's effects one at a time, in order, except that a body fetch the user waits on
+/// (`FetchBody { background: false }`, FLOW-1) goes before everything else queued, and a
+/// background one (`FetchBody { background: true }`, MISC-29) waits until nothing else is.
 async fn worker(
     backend: Arc<dyn Backend>,
     clock: Arc<dyn Clock>,
@@ -731,31 +732,35 @@ async fn worker(
     }
 }
 
-/// A lane's waiting effects: background body fetches behind everything else.
+/// A lane's waiting effects in three tiers, each first in, first out: body fetches the user
+/// waits on (FLOW-1), then every other effect in the lane's order, then background body fetches
+/// (MISC-29). Only `FetchBody` changes place: it is read-only (`BODY.PEEK[]`, UIDVALIDITY
+/// checked) and its result merges the same in any order, whereas draft deletes, the op queue and
+/// the modseq rule rely on the order of everything else.
 #[derive(Default)]
 struct LaneQueue {
-    urgent: std::collections::VecDeque<Effect>,
+    foreground: std::collections::VecDeque<Effect>,
+    ordered: std::collections::VecDeque<Effect>,
     background: std::collections::VecDeque<Effect>,
 }
 
 impl LaneQueue {
     fn push(&mut self, effect: Effect) {
-        if matches!(
-            effect,
+        match effect {
             Effect::FetchBody {
-                background: true,
-                ..
-            }
-        ) {
-            self.background.push_back(effect);
-        } else {
-            self.urgent.push_back(effect);
+                background: false, ..
+            } => self.foreground.push_back(effect),
+            Effect::FetchBody {
+                background: true, ..
+            } => self.background.push_back(effect),
+            _ => self.ordered.push_back(effect),
         }
     }
 
     fn pop(&mut self) -> Option<Effect> {
-        self.urgent
+        self.foreground
             .pop_front()
+            .or_else(|| self.ordered.pop_front())
             .or_else(|| self.background.pop_front())
     }
 }
@@ -803,5 +808,34 @@ mod tests {
         queue.push(body(4, false));
         let order: Vec<_> = std::iter::from_fn(|| uid(queue.pop())).collect();
         assert_eq!(order, vec![2, 4, 1, 3]);
+    }
+
+    fn tick(at_ms: i64) -> Effect {
+        Effect::ScheduleTick { at_ms }
+    }
+
+    #[test]
+    fn user_fetches_go_first_and_other_effects_keep_their_order() {
+        let mut queue = LaneQueue::default();
+        queue.push(tick(10));
+        queue.push(body(1, true));
+        queue.push(tick(20));
+        queue.push(body(2, false));
+        queue.push(tick(30));
+        queue.push(body(3, false));
+        queue.push(body(4, true));
+        let order: Vec<_> = std::iter::from_fn(|| queue.pop())
+            .map(|effect| match effect {
+                Effect::FetchBody {
+                    uid, background, ..
+                } => format!("{}{uid}", if background { "bg" } else { "fg" }),
+                Effect::ScheduleTick { at_ms } => format!("tick{at_ms}"),
+                other => format!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(
+            order,
+            vec!["fg2", "fg3", "tick10", "tick20", "tick30", "bg1", "bg4"]
+        );
     }
 }

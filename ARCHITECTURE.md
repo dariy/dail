@@ -699,7 +699,11 @@ shutdown waits for all of them. `ScheduleTick` and `WatchMailbox` effects run co
 watches wait for the world). A failed
 effect becomes `Effect::failure_event(error)` and is ingested like any other event. So does an effect whose backend
 panics (STORE-4): `run_effect` catches the unwind, logs the panic's text and reports `ERR201` with a fixed reason, and
-the lane's worker keeps running. `Session::flush()` waits until all
+the lane's worker keeps running. Within a lane only `FetchBody` changes place (`session::LaneQueue`, three tiers,
+each first in, first out): a body the user waits on (`background: false`, FLOW-1) runs before everything else queued,
+a pre-load (`background: true`, MISC-29) after it. A body fetch is read-only (`BODY.PEEK[]`, UIDVALIDITY checked) and
+its result merges the same in any order; every other effect keeps the lane's order, which draft deletes, the op queue
+and the modseq rule (§5.2 step 3) rely on. `Session::flush()` waits until all
 effects but timers and watches (and the effects they cause) have been ingested; `shutdown()` ingests `Closing` (unsaved drafts are saved
 now), flushes, then stops the engine task.
 `Ctx` is built from injected `Clock` (`SystemClock`, `VirtualClock` on tokio's paused time for tests) and `SeedSource`
@@ -747,7 +751,9 @@ first value is the engine's state after `Engine::new` (which re-queues running o
    `select_threads` and `open_thread`, the selected thread, the 3 rows ahead in the direction of travel and the 1 row
    behind; after `open_mailbox` and `open_unified_inbox`, the first 3 rows; at most 8 messages per navigation, newest
    message of a thread first. Prefetch and pre-load effects carry `background: true`: each account's worker in
-   `app-sync` runs them only when nothing else is queued on its lane, so a body the user opens goes first. The prefetch skips bodies over 1 MiB (`PREFETCH_MAX_BYTES`, by
+   `app-sync` runs them only when nothing else is queued on its lane. A body the user waits on (`background: false`)
+   goes the other way (FLOW-1): the worker runs it before every other effect queued on the lane, behind only the one
+   already running, so an open thread's body never waits for a sync's fetches and ops (§5.1, *Effect execution*). The prefetch skips bodies over 1 MiB (`PREFETCH_MAX_BYTES`, by
    `RFC822.SIZE`), and neither it nor history backfill runs while `status.metered` (STORE-8): Android reports the
    default network's metered state as `UiEvent::Network`, which the host ingests as `Event::NetworkChanged`, and
    before each background job; the next fetch after the network is unmetered catches up. `status.bodies_in_flight` prevents duplicate requests. The runtime

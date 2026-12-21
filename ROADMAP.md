@@ -1483,7 +1483,7 @@ the desktop and the TUI share the session and gain too. All new text ships in th
 - FLOW-21's budgets are green, and FLOW-22's numbers before and after are in ARCHITECTURE §7.5.
 
 ### A — The user's action first
-- [ ] FLOW-1 (S) [sync]: a lane runs the user's body fetches first: `LaneQueue` gets a first tier for
+- [x] FLOW-1 (S) [sync]: a lane runs the user's body fetches first: `LaneQueue` gets a first tier for
   `FetchBody {background: false}`. Only `FetchBody` moves (read-only, UIDVALIDITY checked); every other effect keeps
   the lane's order, which draft deletes, the op queue and the modseq rule rely on
 - [ ] FLOW-2 (S) [core][sync]: a pre-load the user opens is promoted: the engine emits a foreground `FetchBody` even
