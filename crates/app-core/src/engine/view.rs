@@ -1,7 +1,7 @@
 //! View commands: `open_mailbox`, `select_threads`, `open_thread`, `close_thread`,
 //! `expand_messages`, `collapse_messages`, `open_composer`, `close_composer`, `focus_pane`,
 //! `toggle_sidebar`. They change only
-//! `ViewState` (opening a thread also starts body downloads, tracked in
+//! `ViewState` (opening a thread or expanding a message also starts body downloads, tracked in
 //! `status.bodies_in_flight`).
 
 use crate::error::CoreError;
@@ -157,29 +157,8 @@ impl Engine {
         id: ThreadId,
         receipt: CommandReceipt,
     ) -> Result<Outcome, CoreError> {
-        let thread = self
-            .state
-            .threads
-            .get(&id)
-            .ok_or_else(|| not_found("thread", id))?;
-        let missing: Vec<_> = thread
-            .messages
-            .iter()
-            .filter(|m| {
-                self.state
-                    .messages
-                    .get(*m)
-                    .is_some_and(|e| !matches!(e.body, BodyState::Fetched { .. }))
-            })
-            .copied()
-            .collect();
-        let mut effects = Vec::new();
-        let mut fetching = Vec::new();
-        for message in missing {
-            if let Some(effect) = self.start_wanted_fetch(message) {
-                effects.push(effect);
-                fetching.push(message);
-            }
+        if !self.state.threads.contains_key(&id) {
+            return Err(not_found("thread", id));
         }
         let view = &mut self.state.view;
         let previous = view.thread.or_else(|| view.selected.first().copied());
@@ -189,6 +168,23 @@ impl Engine {
         view.thread = Some(id);
         if !view.selected.contains(&id) {
             view.selected = vec![id];
+        }
+        // What shows first is fetched first (FLOW-3): the expanded messages, newest first, in
+        // the foreground; then the collapsed ones as background pre-loads, newest first.
+        let (shown, collapsed) = self.missing_bodies(id);
+        let mut effects = Vec::new();
+        let mut fetching = Vec::new();
+        for message in shown {
+            if let Some(effect) = self.start_wanted_fetch(message) {
+                effects.push(effect);
+                fetching.push(message);
+            }
+        }
+        for message in collapsed {
+            if let Some(effect) = self.start_background_fetch(message) {
+                effects.push(effect);
+                fetching.push(message);
+            }
         }
         effects.extend(self.preload_around(previous));
         let mut receipt = receipt
@@ -241,12 +237,48 @@ impl Engine {
         for id in &ids {
             self.state.view.expanded.insert(*id, expanded);
         }
-        Ok(Outcome::new(
-            receipt
-                .affecting(EntityRef::View)
-                .affecting(EntityRef::Thread(thread))
+        // A message the reader now shows is fetched in the foreground when its body is missing
+        // (FLOW-3; FLOW-2 promotes a pre-load of it).
+        let mut effects = Vec::new();
+        if expanded {
+            let (shown, _) = self.missing_bodies(thread);
+            for message in shown.into_iter().filter(|m| ids.contains(m)) {
+                effects.extend(self.start_wanted_fetch(message));
+            }
+        }
+        let mut receipt = receipt
+            .affecting(EntityRef::View)
+            .affecting(EntityRef::Thread(thread));
+        if !effects.is_empty() {
+            receipt = receipt.affecting(EntityRef::Status);
+        }
+        Ok(Outcome {
+            receipt: receipt
                 .with_data(serde_json::json!({ "messages": ids, "expanded": expanded })),
-        ))
+            effects,
+        })
+    }
+
+    /// The messages of `thread` without a body, newest first, split as the reader shows them
+    /// (`listing::is_expanded`): the expanded ones, then the collapsed ones.
+    fn missing_bodies(&self, thread: ThreadId) -> (Vec<MessageId>, Vec<MessageId>) {
+        let Some(thread) = self.state.threads.get(&thread) else {
+            return (Vec::new(), Vec::new());
+        };
+        thread
+            .messages
+            .iter()
+            .rev()
+            .filter_map(|m| self.state.messages.get(m))
+            .filter(|e| !matches!(e.body, BodyState::Fetched { .. }))
+            .map(|e| (e.id, crate::listing::is_expanded(&self.state, thread, e)))
+            .fold(
+                (Vec::new(), Vec::new()),
+                |(mut shown, mut collapsed), (id, open)| {
+                    if open { &mut shown } else { &mut collapsed }.push(id);
+                    (shown, collapsed)
+                },
+            )
     }
 
     pub(super) fn open_composer(

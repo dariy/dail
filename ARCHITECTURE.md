@@ -749,8 +749,11 @@ first value is the engine's state after `Engine::new` (which re-queues running o
    the resync's `SELECT` and merged after the resync was emitted, and a change in between would lie below the new modseq
    forever (a stale flag, with QRESYNC a message that never goes). Then the old modseq stays; a failed resync never skips
    changes; a new UIDVALIDITY forgets it.
-4. Bodies are lazy: `FetchBody` runs when a thread is opened (`open_thread`, which records it in `status.bodies_in_flight`
-   and asks for a body in flight again, in the foreground: FLOW-2), for
+4. Bodies are lazy: `FetchBody` runs when a thread is opened (`open_thread`, which records it in `status.bodies_in_flight`;
+   FLOW-3: what shows first is fetched first, by the reader's own rule, `listing::is_expanded`: the expanded messages'
+   missing bodies newest first in the foreground, asked again while in flight (FLOW-2), then the collapsed ones newest
+   first as background pre-loads, which skip a body in flight), when `expand_messages` shows a message without a body
+   (a foreground fetch, also while in flight), for
    `get_thread`/`get_message` with `include_body` (a Query: the download is not recorded, but one already in flight is not
    repeated) and as a prefetch of the newest 20 unread INBOX messages
    without a body after each INBOX `EnvelopesFetched`. Navigation pre-loads too (MISC-29, `engine/preload.rs`): after
@@ -760,13 +763,14 @@ first value is the engine's state after `Engine::new` (which re-queues running o
    `app-sync` runs them only when nothing else is queued on its lane. A body the user waits on (`background: false`)
    goes the other way (FLOW-1): the worker runs it before every other effect queued on the lane, behind only the one
    already running, so an open thread's body never waits for a sync's fetches and ops (§5.1, *Effect execution*). An
-   open of a message whose pre-load still waits promotes it (FLOW-2): `open_thread` emits the foreground fetch even
+   open of a message whose pre-load still waits promotes it (FLOW-2): `open_thread` (for an expanded message) and
+   `expand_messages` emit the foreground fetch even
    while the body is in flight, and the lane keeps one fetch per message, the foreground one. A second answer for a
    body is harmless: the same blob (content-addressed) and the index entry replaced, and a failure after the body
    arrived leaves the body as it is. The prefetch skips bodies over 1 MiB (`PREFETCH_MAX_BYTES`, by
    `RFC822.SIZE`), and neither it nor history backfill runs while `status.metered` (STORE-8): Android reports the
    default network's metered state as `UiEvent::Network`, which the host ingests as `Event::NetworkChanged`, and
-   before each background job; the next fetch after the network is unmetered catches up. `status.bodies_in_flight` prevents duplicate requests from the prefetch, pre-loads, replies and queries; the lane drops `open_thread`'s duplicates. The runtime
+   before each background job; the next fetch after the network is unmetered catches up. `status.bodies_in_flight` prevents duplicate requests from the prefetch, pre-loads, replies and queries; the lane drops the duplicates of `open_thread` and `expand_messages`. The runtime
    fetches `BODY.PEEK[]` (stays unread), checks UIDVALIDITY, stores the raw RFC 822 with `Store::put_blob` and reports
    `BodyFetched` (the envelope's `body` becomes `fetched{blob}` and `has_attachments` is corrected from the full parse,
    `app_io::mime::has_attachments`, and `snippet` set from `app_io::mime::snippet`; the engine cleans it again with
@@ -2759,7 +2763,7 @@ credential store and the logs. It builds and is tested on every host; the iOS-on
 | `set_mailbox_identity` | Mutation | `mailbox, email?`: the From of new drafts written from it | Wave 2 |
 | `set_draft_from` | Mutation | `id, email` (an identity of any connected account, the draft's own account first; the own address clears `draft.from`; another account's address moves the draft there with its threading and quote, and its server copy moves too, MISC-36); an agent's change withdraws its send request | Wave 2 |
 | `check_threads` / `uncheck_threads` | View | `ids?` (none: every thread the list shows / all) → `{checked}`; `view.checked`, cleared when the list shows another mailbox or search; triage from the GUI and the TUI acts on it when not empty (`palette::targets`) | Wave 2 |
-| `expand_messages` / `collapse_messages` | View | `ids?: [MessageId]` of the open thread (none: all) → `{messages, expanded}`; sets `view.expanded`, cleared when another thread opens or the reader closes; error without an open thread | Wave 2 |
+| `expand_messages` / `collapse_messages` | View | `ids?: [MessageId]` of the open thread (none: all) → `{messages, expanded}`; sets `view.expanded`, cleared when another thread opens or the reader closes; `expand_messages` fetches a missing body it shows in the foreground (FLOW-3); error without an open thread | Wave 2 |
 | `search` (Wave 2 additions) | Query | `order = newest | relevance` (full-text hits first, best first) | Wave 2 |
 | `set_sync_window` | Mutation | `mailbox, window?` (newest messages to keep cached; 0 = all; none = `initial_window`) → `{mailbox, window, previous}`; starts the history backfill (§5.2); undo restores the previous window | Wave 2 |
 | `compact_store` | Mutation (no history) | — → `{bodies_kept}`; emits `CompactStore` (§6); outcome in `status.compaction` | Wave 2 |
@@ -2769,7 +2773,7 @@ credential store and the logs. It builds and is tested on every host; the iOS-on
 | `skip_update_version` | Mutation | `version` (`x.y.z`, or null to offer every version again) → `settings.updates.skipped_version`; an `available` of that version becomes `idle`; undoable | Wave 7 |
 | `set_update_policy` | Mutation | `checks?: unset | on | off, interval_hours?` (1–720, default 24) → `settings.updates`; undoable. With `on`, a check is due `interval_hours` after `update.last_check_ms` (at once if none): it starts on `update_host_detected`, on a tick or on this command, otherwise a `ScheduleTick` is emitted once for the due time (`update.next_check_ms`) | Wave 7 |
 | `open_unified_inbox` | View | — (`g u`) → `{threads}`: `view.unified`, the list shows every account's inbox newest first (`listing::unified_threads`); `open_mailbox` leaves it, a search shows instead of it | Wave 2 |
-| `open_mailbox` / `select_threads` / `open_thread` / `close_thread` | View | `id` / `ids` / `id` / — (`open_mailbox` clears selection and reader; `open_thread` selects the thread unless it is already selected and downloads missing bodies; nothing is marked read) | M3 |
+| `open_mailbox` / `select_threads` / `open_thread` / `close_thread` | View | `id` / `ids` / `id` / — (`open_mailbox` clears selection and reader; `open_thread` selects the thread unless it is already selected and downloads missing bodies: the expanded ones newest first in the foreground, the collapsed ones newest first in the background, FLOW-3; nothing is marked read) | M3 |
 | `mark_mailbox_read` | Mutation | `id` → the `mark_read` receipt for the cached unread messages located in the mailbox plus `mailbox`, `uncached_affected`; when the server counts more unread than are cached, a second op `flag_mailbox{mailbox, flag, value}` runs `RemoteStep::StoreAll` (`UID STORE 1:* +FLAGS.SILENT (\\Seen)`); the mailbox's `unread` drops to 0 until the next fetch; undo (*Mark all read (n messages)*) restores only the cached ones; no default key; the palette and the GUI toolbar ask first above 50 unread (`palette::MARK_ALL_CONFIRM_ABOVE`); agents allowed | UX-7 |
 | `set_list_filter` | View | `unread?, starred?, attachments?: bool` (given ones replace) → `{filter, threads}`; `view.filter`, saved in `[view]` as `list_filter`; `listing::visible_threads` keeps the threads passing every filter that is on (`list_threads`/`search` are not filtered); checked threads it hides are unchecked; the palette asks for words (`unread starred attachments`) | UX-7 |
 | `mark_read` / `mark_unread` | Mutation | `ids?: [ThreadId], messages?: [MessageId]` (at least one; a thread means all its messages, a message includes its copies in other folders) → `{changed, ops, cancelled}`; undo restores exactly `changed` | M3 |

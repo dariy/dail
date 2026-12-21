@@ -1490,7 +1490,7 @@ the desktop and the TUI share the session and gain too. All new text ships in th
   while the body is in flight; the lane keeps one fetch per message in the higher tier, and a dropped duplicate still
   reports an empty result to `done` (`in_flight`, `flush`). A replay fixture: the INBOX pre-load, then an open of the
   newest unread message
-- [ ] FLOW-3 (S) [core]: an open fetches what shows first: the expanded messages newest first in the foreground, the
+- [x] FLOW-3 (S) [core]: an open fetches what shows first: the expanded messages newest first in the foreground, the
   collapsed read ones as background pre-loads; `expand_messages` fetches a body it shows in the foreground
 - [ ] FLOW-4 (S) [sync]: the engine loop takes inputs before effect results (`biased;`, with a fairness bound of one
   result after at most 8 inputs in a row)

@@ -85,16 +85,18 @@ fn select_threads_rejects_unknown_ids_atomically() {
 }
 
 #[test]
-fn open_thread_downloads_missing_bodies_in_the_foreground() {
+fn open_thread_downloads_what_shows_first() {
     let mut m = inbox();
     let first = m.message("INBOX", 1);
     let thread = m.thread_of(first);
     // The unread reply is pre-loaded by the INBOX fetch, in the background.
     let reply = m.message("INBOX", 2);
     assert!(m.engine.state().status.bodies_in_flight.contains(&reply));
+    assert!(!m.engine.state().status.bodies_in_flight.contains(&first));
     let outcome = m.run(Command::OpenThread { id: thread }).unwrap();
-    // The open asks for it again in the foreground (FLOW-2): the lane promotes the pre-load,
-    // which may still wait behind other work, and keeps one fetch per message.
+    // The reader expands the unread reply (the newest): the open asks for it again in the
+    // foreground (FLOW-2), and the lane promotes the pre-load. The read message above it shows
+    // collapsed, so it is a background pre-load (FLOW-3).
     assert_eq!(names(&outcome.effects), ["fetch_body", "fetch_body"]);
     let fetched: Vec<_> = outcome
         .effects
@@ -108,19 +110,20 @@ fn open_thread_downloads_missing_bodies_in_the_foreground() {
             _ => None,
         })
         .collect();
-    assert_eq!(fetched, [(first, false), (reply, false)]);
+    assert_eq!(fetched, [(reply, false), (first, true)]);
     assert_eq!(
         outcome.receipt.data["fetching_bodies"],
-        json!([first, reply])
+        json!([reply, first])
     );
     let status = &m.engine.state().status;
     assert!(status.bodies_in_flight.contains(&first) && status.bodies_in_flight.contains(&reply));
     let view = &m.engine.state().view;
     assert_eq!(view.thread, Some(thread));
     assert_eq!(view.selected, vec![thread]);
-    // Opening again asks again; the lane drops the duplicates.
+    // Opening again asks again for the expanded one; the lane drops the duplicate. The
+    // collapsed one is in flight, and a pre-load is not asked twice.
     let again = m.run(Command::OpenThread { id: thread }).unwrap();
-    assert_eq!(names(&again.effects), ["fetch_body", "fetch_body"]);
+    assert_eq!(names(&again.effects), ["fetch_body"]);
     // Bodies in the cache are not fetched.
     for message in [first, reply] {
         m.feed(Event::BodyFetched {
@@ -132,6 +135,53 @@ fn open_thread_downloads_missing_bodies_in_the_foreground() {
     }
     let cached = m.run(Command::OpenThread { id: thread }).unwrap();
     assert!(cached.effects.is_empty());
+}
+
+#[test]
+fn open_thread_fetches_the_newest_expanded_message_first() {
+    let mut m = Mail::hostinger();
+    // Five messages in one thread: two read, one unread, one read, the newest read.
+    m.fetch(
+        "INBOX",
+        vec![
+            mail(1, "a@x", None, "Plans", true),
+            mail(2, "b@x", Some("a@x"), "Re: Plans", true),
+            mail(3, "c@x", Some("b@x"), "Re: Plans", false),
+            mail(4, "d@x", Some("c@x"), "Re: Plans", true),
+            mail(5, "e@x", Some("d@x"), "Re: Plans", true),
+        ],
+    );
+    let [one, two, three, four, five] = [1, 2, 3, 4, 5].map(|uid| m.message("INBOX", uid));
+    let thread = m.thread_of(one);
+    // The unread one's pre-load (by the INBOX fetch) arrives before the open; one body failed.
+    m.feed(Event::BodyFetched {
+        message: three,
+        blob: "b".repeat(64),
+        has_attachments: false,
+        snippet: None,
+    });
+    m.feed(Event::BodyFetchFailed {
+        message: four,
+        error: "connection reset".into(),
+    });
+    let outcome = m.run(Command::OpenThread { id: thread }).unwrap();
+    let fetched: Vec<_> = outcome
+        .effects
+        .iter()
+        .filter_map(|effect| match effect {
+            Effect::FetchBody {
+                message,
+                background,
+                ..
+            } => Some((*message, *background)),
+            _ => None,
+        })
+        .collect();
+    // The newest (expanded) in the foreground, then the collapsed ones, newest first.
+    assert_eq!(
+        fetched,
+        [(five, false), (four, true), (two, true), (one, true)]
+    );
 }
 
 #[test]
@@ -185,11 +235,11 @@ fn open_thread_retries_failed_bodies_and_rejects_unknown_threads() {
     });
     let thread = m.thread_of(first);
     let outcome = m.run(Command::OpenThread { id: thread }).unwrap();
-    // The failed body again, and the reply's pre-load promoted (FLOW-2).
+    // The reply's pre-load promoted (FLOW-2), and the failed body again, collapsed (FLOW-3).
     let reply = m.message("INBOX", 2);
     assert_eq!(
         outcome.receipt.data["fetching_bodies"],
-        json!([first, reply])
+        json!([reply, first])
     );
     let err = m
         .run(Command::OpenThread {

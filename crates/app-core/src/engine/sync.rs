@@ -934,10 +934,11 @@ impl Engine {
         Some(effect)
     }
 
-    /// The foreground `FetchBody` effect for a body the user wants to read (`open_thread`),
-    /// emitted even while the body is in flight (FLOW-2): a background pre-load of it may still
-    /// wait in its lane behind other work, and the lane promotes it. The lane keeps one fetch per
-    /// message, so a duplicate of a fetch it has queued or runs is dropped there.
+    /// The foreground `FetchBody` effect for a body the user wants to read (`open_thread`,
+    /// `expand_messages`), emitted even while the body is in flight (FLOW-2): a background
+    /// pre-load of it may still wait in its lane behind other work, and the lane promotes it. The
+    /// lane keeps one fetch per message, so a duplicate of a fetch it has queued or runs is
+    /// dropped there.
     pub(super) fn start_wanted_fetch(&mut self, message: MessageId) -> Option<Effect> {
         let effect = self.body_fetch_effect(message)?;
         self.state.status.bodies_in_flight.insert(message);

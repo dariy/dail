@@ -5,7 +5,7 @@
 #![allow(clippy::unwrap_used)]
 
 use crate::support::{Mail, mail};
-use app_core::{Command, CoreError, listing};
+use app_core::{Command, CoreError, Effect, Event, listing};
 use serde_json::json;
 
 /// INBOX: a read message and its unread reply (one thread), and a read single.
@@ -25,6 +25,21 @@ fn opened() -> (Mail, [app_core::MessageId; 2]) {
     })
     .unwrap();
     (m, [first, reply])
+}
+
+/// The `FetchBody` effects: message and background flag.
+fn fetches(effects: &[Effect]) -> Vec<(app_core::MessageId, bool)> {
+    effects
+        .iter()
+        .filter_map(|effect| match effect {
+            Effect::FetchBody {
+                message,
+                background,
+                ..
+            } => Some((*message, *background)),
+            _ => None,
+        })
+        .collect()
 }
 
 fn expanded(m: &Mail, message: app_core::MessageId) -> bool {
@@ -54,21 +69,39 @@ fn messages_expand_and_collapse_one_by_one_or_all_at_once() {
         outcome.receipt.data,
         json!({"messages": [first], "expanded": true})
     );
-    assert!(outcome.effects.is_empty());
+    // Its body, pre-loaded by the open, is now wanted in the foreground (FLOW-3).
+    assert_eq!(fetches(&outcome.effects), [(first, false)]);
     assert!(expanded(&m, first));
-    m.run(Command::CollapseMessages { ids: vec![] }).unwrap();
+    let collapsed = m.run(Command::CollapseMessages { ids: vec![] }).unwrap();
+    assert!(collapsed.effects.is_empty(), "collapsing fetches nothing");
     assert!(
         !expanded(&m, first) && !expanded(&m, reply),
         "all collapsed"
     );
-    m.run(Command::ExpandMessages { ids: vec![] }).unwrap();
+    let all = m.run(Command::ExpandMessages { ids: vec![] }).unwrap();
     assert!(expanded(&m, first) && expanded(&m, reply));
+    // Every missing body, newest first.
+    assert_eq!(fetches(&all.effects), [(reply, false), (first, false)]);
     // View commands: not recorded in history.
     assert_eq!(
         app_core::CommandName::ExpandMessages.kind(),
         app_core::CommandKind::View
     );
     assert!(outcome.receipt.undo_label.is_none());
+}
+
+#[test]
+fn expanding_a_message_with_its_body_fetches_nothing() {
+    let (mut m, [first, _]) = opened();
+    m.feed(Event::BodyFetched {
+        message: first,
+        blob: "b".repeat(64),
+        has_attachments: false,
+        snippet: None,
+    });
+    let outcome = m.run(Command::ExpandMessages { ids: vec![first] }).unwrap();
+    assert!(outcome.effects.is_empty());
+    assert!(expanded(&m, first));
 }
 
 #[test]
