@@ -242,6 +242,9 @@ data class Reader(
     val overflow: List<Button>,
     val previous: Neighbour? = null,
     val next: Neighbour? = null,
+    /** A short pull past the top: syncs and reads the bodies again (MISC-57). */
+    val refresh: Button,
+    val refreshing: Boolean = false,
     val position: String? = null,
     val messages: List<ReaderMessage>,
 )

@@ -66,6 +66,8 @@ enum Act {
     AboutPage(usize),
     /// Maximize the message pane, or restore the panes (MISC-14).
     Maximize,
+    /// Reload the open message (MISC-57): sync its account and read its bodies again.
+    Reload(AccountId),
     /// Add a suggested contact to a recipient field.
     Suggest(Field, Addr),
     /// Expand or fold the composer's quote.
@@ -762,6 +764,12 @@ impl Mobile {
             }
             Act::Many(cmds) => cmds.into_iter().map(Request::user).collect(),
             Act::Back => self.back(state),
+            Act::Reload(account) => {
+                self.bodies.reload();
+                vec![Request::user(Command::SyncNow {
+                    account: Some(account),
+                })]
+            }
             Act::Maximize => {
                 // The largest pinch step (MISC-6), or back to none; it stays across threads.
                 self.pane_step = if self.pane_step >= 2 { 0 } else { 2 };

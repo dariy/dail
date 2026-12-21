@@ -116,6 +116,13 @@ impl Bodies {
         ))
     }
 
+    /// Forgets which bodies were fetched, keeping them on screen: the next
+    /// [`Bodies::refresh`] asks for the open thread's again (the user reloads the message).
+    pub fn reload(&mut self) {
+        self.shown = None;
+        self.requested = None;
+    }
+
     /// Takes the bodies out of the reply to the request for `thread` (`None` if it was rejected
     /// or the session failed).
     pub fn accept(&mut self, thread: ThreadId, receipt: Option<&CommandReceipt>) {

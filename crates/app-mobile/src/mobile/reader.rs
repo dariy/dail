@@ -491,8 +491,11 @@ impl Mobile {
             i18n::s(Key::CloseMessage),
             Act::Run(Command::CloseThread {}),
         );
+        let refresh = self.button("sync", i18n::s(Key::Refresh), Act::Reload(thread.account));
         Some(Reader {
             close,
+            refresh,
+            refreshing: !app_front::status::can_sync(state),
             maximize: None,
             thread: thread.id,
             subject: match thread.subject.trim() {

@@ -1752,6 +1752,14 @@
           ],
           "description": "The conversation above it in the list, if any: a pull past the top of the body turns to\nit (MISC-18; no button)."
         },
+        "refresh": {
+          "$ref": "#/$defs/Button",
+          "description": "A short pull past the top of the body (MISC-57): syncs the thread's account and reads\nits bodies again. A longer pull turns to [`Reader::previous`]. TalkBack's custom action."
+        },
+        "refreshing": {
+          "description": "A sync is running (the pull's spinner).",
+          "type": "boolean"
+        },
         "subject": {
           "description": "Its subject.",
           "type": "string"
@@ -1767,6 +1775,8 @@
         "close",
         "actions",
         "overflow",
+        "refresh",
+        "refreshing",
         "messages"
       ],
       "type": "object"

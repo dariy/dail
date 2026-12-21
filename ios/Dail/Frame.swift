@@ -273,6 +273,9 @@ struct Reader: Codable {
     let overflow: [ActionButton]
     let previous: Neighbour?
     let next: Neighbour?
+    /// MISC-57: a short pull past the top syncs and reads the bodies again.
+    let refresh: ActionButton
+    let refreshing: Bool
     let position: String?
     let messages: [ReaderMessage]
 }

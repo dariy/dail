@@ -85,7 +85,7 @@
     }
   },
   "fab": {
-    "action": 67,
+    "action": 68,
     "icon": "edit",
     "label": "Compose"
   },
@@ -182,7 +182,7 @@
       "label": "Close message"
     },
     "maximize": {
-      "action": 66,
+      "action": 67,
       "icon": "open_in_full",
       "label": "Maximize message"
     },
@@ -270,6 +270,12 @@
       }
     ],
     "position": "1 of 2",
+    "refresh": {
+      "action": 66,
+      "icon": "sync",
+      "label": "Refresh"
+    },
+    "refreshing": false,
     "subject": "Lunch?",
     "thread": "00000000-0000-0007-0000-000000000002"
   },

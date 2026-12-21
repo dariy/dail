@@ -328,3 +328,29 @@ fn back_closes_the_thread() {
     let got = crate::support::requests_of(&phone.event(UiEvent::Back));
     assert_eq!(got, [Command::CloseThread {}]);
 }
+
+#[test]
+fn a_short_pull_reloads_the_message() {
+    let mut phone = Phone::inbox(360, 800);
+    let (_, threads) = inbox_of(phone.state());
+    phone.dispatch(Command::OpenThread { id: threads[0] });
+    let reader = phone.frame().reader.unwrap();
+    assert_eq!(reader.refresh.label, "Refresh");
+    let account = phone.state().threads[&threads[0]].account;
+    assert_eq!(
+        phone.tap(reader.refresh.action),
+        [Command::SyncNow {
+            account: Some(account)
+        }]
+    );
+    // The bodies are read again with the next frame.
+    let state = phone.state().clone();
+    let again = phone.mobile.refresh(&state);
+    assert!(
+        again.iter().any(|r| matches!(
+            r.cmd,
+            Command::GetThread { id, include_body: true, .. } if id == threads[0]
+        )),
+        "{again:?}"
+    );
+}

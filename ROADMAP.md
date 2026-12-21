@@ -1127,6 +1127,11 @@ English and French.
   default network even over a live connection (`network_changed`): a VPN switched on in another app was heard only
   after a back-off of up to a minute, often not until the app restarted. (c) Before a mailbox is open, a tap anywhere
   on the empty list opens the drawer (`List.empty_action`, compact windows; Android and iOS) *(requested 2026-12-20)*
+- [x] MISC-57 (S) [mobile][front][kt][ios]: a pull past the top of the open message has two stages. Beyond 48 dp
+  it reloads the message (`Reader.refresh`: `sync_now` for its account, then its bodies read again; a thin bar
+  while the sync runs); beyond 140 dp, when there is a conversation above, its peek shows and a release turns to it,
+  as MISC-18 did from 80 dp. The pull past the end (next conversation) is unchanged. TalkBack and VoiceOver offer
+  *Refresh* as a custom action *(requested 2026-12-20)*
 
 ---
 

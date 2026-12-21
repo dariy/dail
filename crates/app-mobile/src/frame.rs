@@ -408,6 +408,11 @@ pub struct Reader {
     /// it (MISC-18; no button).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<Neighbour>,
+    /// A short pull past the top of the body (MISC-57): syncs the thread's account and reads
+    /// its bodies again. A longer pull turns to [`Reader::previous`]. TalkBack's custom action.
+    pub refresh: Button,
+    /// A sync is running (the pull's spinner).
+    pub refreshing: bool,
     /// Where it is in the list (`2 of 14`); not drawn since the pager went (MISC-5).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub position: Option<String>,

@@ -30,10 +30,13 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -85,11 +88,15 @@ import kotlin.math.sign
  * body's blocks, attachments, *Links (N)*). A link's tap only sends its action: the presenter
  * shows the full target first ([LinkDialog]).
  *
- * Pulling past the end of the body shows the next conversation's peek, and past its top the
- * previous one's (MISC-18). Only a drag pulls, at half resistance, never a fling's momentum.
- * Released beyond [TURN], the body slides out, the peek slides in, and the conversation's frame
- * replaces it; short of it, the body springs back. TalkBack offers both conversations as custom
- * actions.
+ * Pulling past the end of the body shows the next conversation's peek (MISC-18). Only a drag
+ * pulls, at half resistance, never a fling's momentum. Released beyond [TURN], the body slides
+ * out, the peek slides in, and the conversation's frame replaces it; short of it, the body
+ * springs back.
+ *
+ * Past the top the pull has two stages (MISC-57): beyond [RELOAD] it reloads the message
+ * (`refresh`: a sync, then the bodies again) and springs back; beyond [TURN_UP], when there is a
+ * conversation above, it shows that one's peek instead and turns to it, as below. TalkBack offers
+ * the reload and both conversations as custom actions.
  */
 @Composable
 fun ReaderPane(
@@ -100,17 +107,35 @@ fun ReaderPane(
     val sendNow by rememberUpdatedState(send)
     val still = rememberStill()
     val turnAt = with(LocalDensity.current) { TURN.toPx() }
+    val reloadAt = with(LocalDensity.current) { RELOAD.toPx() }
+    val turnUpAt = with(LocalDensity.current) { TURN_UP.toPx() }
     val scope = rememberCoroutineScope()
     // How far the body is pulled past its top (> 0) or its end (< 0), in pixels.
     var pull by remember { mutableFloatStateOf(0f) }
     // The conversation a released pull turns to, while its peek slides in.
     var turning by remember { mutableStateOf<Neighbour?>(null) }
     var height by remember { mutableFloatStateOf(0f) }
+    // A reload the user asked for, until the sync it started is over.
+    var reloading by remember { mutableStateOf(false) }
+    var reloadSeen by remember { mutableStateOf(false) }
+    LaunchedEffect(reader.refreshing, reloading) {
+        if (!reloading) return@LaunchedEffect
+        if (reader.refreshing) {
+            reloadSeen = true
+        } else if (reloadSeen) {
+            reloading = false
+        } else {
+            // A sync too quick to be seen, or none (a device of a dail server): the bar goes.
+            delay(RELOAD_SHOWN_MS)
+            reloading = false
+        }
+    }
     // A new conversation starts at its top.
     val list = remember(reader.thread) { LazyListState() }
     LaunchedEffect(reader.thread) {
         turning = null
         pull = 0f
+        reloading = false
     }
 
     fun settle() {
@@ -119,8 +144,16 @@ fun ReaderPane(
 
     fun release() {
         if (turning != null || pull == 0f) return
+        val far = if (pull < 0f) turnAt else turnUpAt
         val target = if (pull < 0f) current.next else current.previous
-        if (target == null || abs(pull) <= turnAt) return settle()
+        if (target == null || abs(pull) <= far) {
+            if (pull >= reloadAt) {
+                reloadSeen = false
+                reloading = true
+                sendNow(UiEvent.Tap(current.refresh.action))
+            }
+            return settle()
+        }
         turning = target
         scope.launch {
             if (!still) animate(pull, sign(pull) * height, animationSpec = tween(TURN_MS)) { value, _ -> pull = value }
@@ -156,14 +189,11 @@ fun ReaderPane(
                     source: NestedScrollSource,
                 ): Offset {
                     if (source != NestedScrollSource.UserInput || turning != null) return Offset.Zero
-                    val there =
-                        when {
-                            available.y < 0f -> current.next
-                            available.y > 0f -> current.previous
-                            else -> null
-                        }
+                    // Past the end, towards the next conversation; past the top there is always
+                    // the reload.
+                    val there = (available.y < 0f && current.next != null) || available.y > 0f
                     val against = (pull < 0f && available.y > 0f) || (pull > 0f && available.y < 0f)
-                    if (there == null || against) return Offset.Zero
+                    if (!there || against) return Offset.Zero
                     pull += available.y / 2
                     return Offset(0f, available.y)
                 }
@@ -194,9 +224,9 @@ fun ReaderPane(
             }
         }
     val actions =
-        listOfNotNull(reader.previous, reader.next).map { neighbour ->
-            CustomAccessibilityAction(neighbour.open.label) {
-                send(UiEvent.Tap(neighbour.open.action))
+        listOfNotNull(reader.refresh, reader.previous?.open, reader.next?.open).map { button ->
+            CustomAccessibilityAction(button.label) {
+                send(UiEvent.Tap(button.action))
                 true
             }
         }
@@ -230,23 +260,50 @@ fun ReaderPane(
                 HorizontalDivider()
             }
         }
-        // The gap a pull opens shows who is there; while turning it grows into the whole pane.
+        // The gap a pull opens shows what a release does: the reload, or who is there; while
+        // turning it grows into the whole pane.
         val shown =
             turning ?: when {
                 pull < 0f -> reader.next
-                pull > 0f -> reader.previous
+                pull > turnUpAt -> reader.previous
                 else -> null
             }
-        shown?.let { neighbour ->
-            val gap = with(LocalDensity.current) { abs(pull).toDp() }
-            Box(
-                Modifier
-                    .align(if (pull < 0f) Alignment.BottomCenter else Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .height(gap)
-                    .clipToBounds(),
-                contentAlignment = Alignment.Center,
-            ) { Peek(neighbour, ready = turning == null && abs(pull) > turnAt) }
+        val gap = with(LocalDensity.current) { abs(pull).toDp() }
+        val gapBox =
+            Modifier
+                .align(if (pull < 0f) Alignment.BottomCenter else Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(gap)
+                .clipToBounds()
+        if (shown != null) {
+            val ready = turning == null && abs(pull) > (if (pull < 0f) turnAt else turnUpAt)
+            Box(gapBox, contentAlignment = Alignment.Center) { Peek(shown, ready) }
+        } else if (pull > 0f) {
+            Box(gapBox, contentAlignment = Alignment.Center) { ReloadPeek(reader.refresh, ready = pull >= reloadAt) }
+        }
+        if (reloading) {
+            LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
+        }
+    }
+}
+
+/**
+ * The reload's peek (MISC-57): its icon and name, faint until a release would reload. A longer
+ * pull gives way to the previous conversation's peek.
+ */
+@Composable
+private fun ReloadPeek(
+    refresh: Button,
+    ready: Boolean,
+) {
+    val color = if (ready) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        Modifier.clearAndSetSemantics {},
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CompositionLocalProvider(LocalContentColor provides color) {
+            refresh.icon?.let { Glyph(it) }
+            Text(refresh.label, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelMedium)
         }
     }
 }
@@ -579,8 +636,17 @@ fun LinkDialog(
     )
 }
 
-/** How far a pull past an end must go to turn the conversation (MISC-18). */
+/** How far a pull past the end must go to turn to the next conversation (MISC-18). */
 private val TURN = 80.dp
+
+/** How far a pull past the top must go to reload the message (MISC-57). */
+private val RELOAD = 48.dp
+
+/** How far a pull past the top must go to turn to the previous conversation instead (MISC-57). */
+private val TURN_UP = 140.dp
+
+/** How long the reload's bar stays when no sync shows (a quick one, or a device of a server). */
+private const val RELOAD_SHOWN_MS = 800L
 
 /** How long the body takes to slide out when it turns. */
 private const val TURN_MS = 250
