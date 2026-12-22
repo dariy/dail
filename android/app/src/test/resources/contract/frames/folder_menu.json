@@ -238,6 +238,7 @@
     ],
     "title": "Work"
   },
+  "next_tick_ms": 57600000,
   "revision": 2,
   "top_bar": {
     "actions": [
@@ -255,6 +256,5 @@
     "overflow": [],
     "subtitle": "⟳ loading new mail · Inbox (+6)",
     "title": "Inbox"
-  },
-  "wants_tick": true
+  }
 }

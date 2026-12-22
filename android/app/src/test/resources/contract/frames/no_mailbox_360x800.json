@@ -22,6 +22,7 @@
     "title": "Conversations",
     "total": 0
   },
+  "next_tick_ms": 800000,
   "revision": 1,
   "theme": {
     "chrome": {
@@ -290,6 +291,5 @@
     "overflow": [],
     "subtitle": "synced 9h ago",
     "title": "Conversations"
-  },
-  "wants_tick": true
+  }
 }

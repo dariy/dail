@@ -16,6 +16,7 @@
     "title": "Conversations",
     "total": 0
   },
+  "next_tick_ms": null,
   "revision": 1,
   "setup": {
     "actions": [
@@ -316,6 +317,5 @@
     ],
     "overflow": [],
     "title": "Conversations"
-  },
-  "wants_tick": false
+  }
 }

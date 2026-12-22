@@ -53,6 +53,7 @@
     "title": "Inbox",
     "total": 2
   },
+  "next_tick_ms": 60000,
   "reader": {
     "actions": [
       {
@@ -249,6 +250,5 @@
     "overflow": [],
     "subtitle": "synced 9h ago",
     "title": "Inbox"
-  },
-  "wants_tick": true
+  }
 }

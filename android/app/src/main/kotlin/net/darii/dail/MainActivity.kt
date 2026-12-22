@@ -345,12 +345,15 @@ class MainActivity : ComponentActivity() {
                 )
             }
             val screen by host.frame.collectAsStateWithLifecycle()
-            val ticking = (screen as? Screen.Ready)?.frame?.wantsTick == true
-            val hasAccount = (screen as? Screen.Ready)?.frame?.fab != null
+            val ready = (screen as? Screen.Ready)?.frame
+            val hasAccount = ready?.fab != null
             LaunchedEffect(hasAccount) { if (hasAccount) askForNotifications() }
-            LaunchedEffect(ticking) {
-                while (ticking) {
-                    delay(TICK_MS)
+            // FLOW-7: one tick when the frame says something on screen changes with the clock;
+            // each frame cancels the wait the last one armed and arms its own.
+            val tickIn = ready?.nextTickMs
+            LaunchedEffect(ready?.revision, tickIn) {
+                if (tickIn != null) {
+                    delay(tickIn)
                     host.send(UiEvent.Tick)
                 }
             }
@@ -475,7 +478,6 @@ class MainActivity : ComponentActivity() {
                 ).apply { isDaemon = true }
             }
 
-        const val TICK_MS = 1_000L
         const val PICKING = "picking"
 
         /** [scanning] for the next activity of this process (never saved in a bundle). */

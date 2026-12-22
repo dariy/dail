@@ -13,7 +13,8 @@ enum Screen {
 /// The session as Swift sees it, as Kotlin's `Host.kt`: every `open`, `event` and `frame` call
 /// runs on one serial queue, "dail-ui", and the frames they return are published on the main
 /// actor for SwiftUI to draw. `FramePump` keeps one frame job queued at most and lets events go
-/// first; only the newest screen is posted to main. Swift decides nothing: it sends what the user did.
+/// first; only the newest screen is posted to main. Each frame arms the one `tick` it asks for
+/// (`next_tick_ms`, FLOW-7). Swift decides nothing: it sends what the user did.
 final class Host: ObservableObject {
     @Published private(set) var screen: Screen = .opening
     /// The QR code scanner is on screen (SRV-QR3): `RootView` covers the frame with it.
@@ -34,6 +35,8 @@ final class Host: ObservableObject {
     private var listener: Listener?
     /// The theme of the last frame that carried one (frames carry it only when it changes).
     private var theme: FrameTheme?
+    /// The `tick` the newest frame armed (FLOW-7). Touched on `ui` only.
+    private var tick: DispatchWorkItem?
 
     #if DEMO
     /// The memory backend over the `media` fixture: `basic` plus a photo and PDFs (app-ios's `demo` feature).
@@ -133,11 +136,24 @@ final class Host: ObservableObject {
         }
         frameLabels = answer.frame.labels ?? [:]
         if let theme = answer.frame.theme { self.theme = theme }
+        arm(answer.frame.nextTickMs)
         publish(.ready(answer.frame, theme))
         let externals = answer.externals ?? []
         if !externals.isEmpty {
             DispatchQueue.main.async { externals.forEach(self.perform) }
         }
+    }
+
+    /// FLOW-7: one `tick` once the frame's `next_tick_ms` has passed, when something on screen
+    /// changes with the clock (a countdown, the snackbar's end, an age). Each frame cancels the
+    /// wait the last one armed. On `ui`, like `take`, so a cancelled tick never runs.
+    private func arm(_ ms: Int?) {
+        tick?.cancel()
+        tick = nil
+        guard let ms else { return }
+        let item = DispatchWorkItem { [weak self] in self?.send(.tick) }
+        tick = item
+        ui.asyncAfter(deadline: .now() + .milliseconds(ms), execute: item)
     }
 
     private func publish(_ screen: Screen) {

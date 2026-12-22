@@ -2116,8 +2116,25 @@ with `Origin::Gui` and hands its frames to Compose as JSON.
   first `app_front::status` problem and its fix (for a dail server's refusal, `Fix::Refused`, *Retry all* and a `dismiss` = *Dismiss* from `actions::rejection_actions`, SRV-7); with no problem, news with `info: true` and a second `dismiss` button:
   the first-run question about update checks, or a new version with *Open* = the release page and *Skip*), `snackbar` (a send counting down with Undo = `cancel_send`, a
   rejection, or the latest undoable action with Undo for 6 s), `theme`, `about`, `palette`, `result` (below), `menu`
-  (below), `back` and `wants_tick`. Two frames over one state are equal but for `revision`: an action on screen keeps
+  (below), `back` and `next_tick_ms`. Two frames over one state are equal but for `revision`: an action on screen keeps
   its ID (FLOW-6, *Actions* below), and `theme` comes only with the first frame and after a change.
+- **Ticks** (FLOW-7). `next_tick_ms` (`Mobile::next_tick_ms`) is the milliseconds until something on screen changes
+  with the clock alone, at least 50 (a due time already past never spins), or `null` when nothing does: a change of
+  state comes with a frame of its own. The host waits that long, re-armed by each frame (the newer frame cancels the
+  older wait), then sends `tick`. The causes, each at its own due time: a scheduled send's countdown at its next whole
+  second; the snackbar's notice or undo offer at its end; typed composer text at the pause that writes it back
+  (`Buffers::idle_at`); *Connect to a dail server*'s grace before an unchanged error counts
+  (`ConnectFlow::grace_ends`); the open message's mark-as-read timer (a probe of a copy of `AutoRead`; none once it
+  fired, or while hidden); the top bar's `synced 2m ago · next in 45s` when its age or its countdown moves on
+  (`status::sync_text_changes_at`: the next whole minute, hour or day since the sync, `format::age_changes_at`; the
+  poll's next second, minute or hour, `format::until_changes_at`); and the list's dates and date groups at local
+  midnight (`format::next_local_midnight`, early rather than late when the offset changes that night). One fallback
+  has no due time of its own: while the settings or a query's result is open, the next minute of the clock (the
+  synced settings' and the devices' ages, *checked 5m ago*, the Appearance preview's times). A quiet inbox so makes
+  no frame until its age next moves on, and an open message none once it is marked read. A frame reads the clock
+  once (`Mobile::frame`): what it shows and its `next_tick_ms` count from the same moment, so a due time cannot fall
+  between two reads and be lost. Since polls are now rare, `AutoRead` counts the time between two polls only when both
+  saw the message on screen: time covered (a preview, the palette, the drawer, Settings) never counts.
 - **Folder actions** (TCH-4). A long press on a folder in the drawer (`DrawerItem.long_press`, an optional action id,
   omitted when absent) opens `menu`, an `ActionSheet { title, items: [Button], close }`: a generic list of actions on
   one thing, today a folder's. `title` is the folder's name (`mailbox_name`, cleaned plain text), `items` are
@@ -2558,7 +2575,8 @@ lifecycle that Dependabot keeps current. compileSdk 37.2 (Compose 1.12 needs it)
   newer frame, so a tap waits at most for the job that runs. `blob` and `background` (and so `import` and `save`) read
   the handle from a volatile field and never wait on dail-ui, but for `background`'s open of a session not open yet;
   `MainActivity` draws it edge to edge, sends `configure` on every configuration change, `visible` on start and stop,
-  `tick` every second while `wants_tick`, and Back through `BackHandler(frame.back)` (predictive back is on in the
+  one `tick` after each frame's `next_tick_ms` (a `LaunchedEffect` keyed on the frame's revision and the wait, so a
+  newer frame cancels it), and Back through `BackHandler(frame.back)` (predictive back is on in the
   manifest). `ui/Frame.kt` holds the frame types (kotlinx.serialization), `ui/UiEvent.kt` the events, `ui/DrawerScreen.kt`
   the drawer (Material's `ModalNavigationDrawer` while `modal`, whose swipe or scrim closes it by sending Back; a
   `PermanentDrawerSheet` pane, or a `NavigationRail` while `rail`; an item with `long_press` sends `LongPress`,
@@ -2682,7 +2700,9 @@ credential store and the logs. It builds and is tested on every host; the iOS-on
   as Android's thread, and publishes `Screen` (opening / ready / failed) on the main actor; a wake takes the frame.
   `FramePump.swift` mirrors Kotlin's pump (FLOW-5): one frame job queued at most, cleared when it starts, and events
   before it; `Newest` posts only the newest screen to the main queue (a screen put while one waits replaces it), and
-  `blob` and the picked files' `import` read the handle from a `Locked` value, not through dail-ui.
+  `blob` and the picked files' `import` read the handle from a `Locked` value, not through dail-ui. Each frame `take`s
+  on dail-ui arms one `tick` after its `next_tick_ms` (a `DispatchWorkItem` on dail-ui, `asyncAfter`) and cancels the
+  one the last frame armed (FLOW-7); before, iOS never ticked.
   `RootView` sends `configure` (points as dp; the Dynamic Type size as the font scale) on every size or look change,
   and the app `visible` on scene changes. `FrameView` draws the top or bulk bar, the banner, the layout's panes in a
   row (drawer, list, reader, composer: `ComposerView.swift`, MISC-30, whose fields reload only on a new `version`,
@@ -2754,7 +2774,7 @@ credential store and the logs. It builds and is tested on every host; the iOS-on
 |---|---|---|---|
 | `get_settings` | Query | — | M0 |
 | `set_keybinding` / `set_key_preset` | Mutation | `command, keys?` (none: back to the preset's; `[]`: unbound) / `preset: gmail | vim`; in `settings` (`config.toml`), undoable | Wave 2 |
-| `set_setting` | Mutation | `key: SettingKey, value` (`language`, `undo_send_ms`, `poll_secs`, `initial_window`, `history_cap`, `theme`: 0 system / 1 light / 2 dark (3 and 4 still accepted: they set dark mode with `dail-dark-hc` or light mode with `dail-light-hc`), `text_scale`: 50–300 %, `notifications`: 0 off / 1 on, `list_density`: 0 cozy / 1 compact / 2 preview, `tui_colors`: 0 terminal / 1 theme truecolor, `background_sync` (Android only): 0 while open / 1 periodic (default) / 2 push, `background_interval_mins` (Android only): 15–720, default 30, `stale_secs`: 0–86400, default 60 — `open_mailbox` fetches a mailbox whose `last_fetch_ms` is older (UX-6), `full_sync_secs`: 0 off or 60–86400, default 900 — the poll's full rounds, `after_triage`: 0 next (default) / 1 previous / 2 list — after the open thread is archived, trashed or moved, the GUI and the TUI submit `app_front::advance::after`'s `open_thread` of the neighbour (rows triaged with it skipped; the other side at the ends) or `close_thread` right after it (UX-12), `mark_read_after_ms`: 0 never or 250–60000, default 2000 — the GUI and the TUI run the timer (`app_front::autoread::AutoRead`, UX-5): once the open thread has been open that long (counted only while the GUI window has the focus) its unread expanded messages get one ordinary, undoable `mark_read` from the user; leaving the thread cancels it, the user's `mark_unread` disarms it until another thread opens; agents' `open_thread` never marks anything read; the TUI checks once a second; the phone's presenter (`Mobile`) polls it before each frame and on each `tick`, counting only while the app is `visible` and the message on screen (its pane or page shown, no modal drawer, About, setup, palette, result or preview over it; `visible` brings the timer up to date first, so background time never counts), and keeps `wants_tick` on while a thread is open and the setting is not 0, MISC-47) | M0 |
+| `set_setting` | Mutation | `key: SettingKey, value` (`language`, `undo_send_ms`, `poll_secs`, `initial_window`, `history_cap`, `theme`: 0 system / 1 light / 2 dark (3 and 4 still accepted: they set dark mode with `dail-dark-hc` or light mode with `dail-light-hc`), `text_scale`: 50–300 %, `notifications`: 0 off / 1 on, `list_density`: 0 cozy / 1 compact / 2 preview, `tui_colors`: 0 terminal / 1 theme truecolor, `background_sync` (Android only): 0 while open / 1 periodic (default) / 2 push, `background_interval_mins` (Android only): 15–720, default 30, `stale_secs`: 0–86400, default 60 — `open_mailbox` fetches a mailbox whose `last_fetch_ms` is older (UX-6), `full_sync_secs`: 0 off or 60–86400, default 900 — the poll's full rounds, `after_triage`: 0 next (default) / 1 previous / 2 list — after the open thread is archived, trashed or moved, the GUI and the TUI submit `app_front::advance::after`'s `open_thread` of the neighbour (rows triaged with it skipped; the other side at the ends) or `close_thread` right after it (UX-12), `mark_read_after_ms`: 0 never or 250–60000, default 2000 — the GUI and the TUI run the timer (`app_front::autoread::AutoRead`, UX-5): once the open thread has been open that long (counted only while the GUI window has the focus) its unread expanded messages get one ordinary, undoable `mark_read` from the user; leaving the thread cancels it, the user's `mark_unread` disarms it until another thread opens; agents' `open_thread` never marks anything read; the TUI checks once a second; the phone's presenter (`Mobile`) polls it before each frame and on each `tick`, counting only while the app is `visible` and the message on screen (its pane or page shown, no modal drawer, About, setup, palette, result or preview over it; `visible` brings the timer up to date first, so background time never counts), and its frame's `next_tick_ms` counts down to the timer while it runs, FLOW-7, MISC-47) | M0 |
 | `set_theme` | Mutation | `mode?: system | light | dark, light?, dark?` (theme names, slugs; at least one field); sets `theme`, `theme_light`, `theme_dark` in one undo step; agents allowed (only the look changes); an unknown name falls back to the mode's default in the GUI with a notice | UI-11 |
 | `undo` / `redo` | Mutation (not recorded) | — | M0 |
 | `open_palette` / `close_palette` | View | — | M0 |

@@ -24,6 +24,7 @@ enum UiEvent {
     case text(Field, String)
     case blur(Field)
     case key(chord: String)
+    /// FLOW-7: the newest frame's `next_tick_ms` has passed (`Host` arms it).
     case tick
     /// A `mailto:` link or a share from another app; Rust decides what the draft gets.
     case share(mailto: String?, to: [String], subject: String?, text: String?, files: [String])

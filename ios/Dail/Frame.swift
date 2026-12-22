@@ -91,13 +91,14 @@ struct Frame: Codable {
     /// TCH-4: a list of actions on one thing (a folder's, after a long press in the drawer); drawn by IOS-6.
     let menu: MenuSheet?
     let back: Bool
-    let wantsTick: Bool
+    /// FLOW-7: when to send `tick`, in ms (at least 50), or nil; each frame replaces the last one's wait.
+    let nextTickMs: Int?
 
     enum CodingKeys: String, CodingKey {
         case revision, labels, layout, drawer, list, reader, composer, settings, setup, bulk, fab, banner, snackbar
         case theme, about, palette, result, link, preview, menu, back
         case topBar = "top_bar"
-        case wantsTick = "wants_tick"
+        case nextTickMs = "next_tick_ms"
     }
 }
 

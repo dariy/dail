@@ -53,6 +53,7 @@
     "title": "Inbox",
     "total": 2
   },
+  "next_tick_ms": 6000,
   "preview": {
     "blob": "b0",
     "close": {
@@ -399,6 +400,5 @@
     "overflow": [],
     "subtitle": "synced 9h ago",
     "title": "Inbox"
-  },
-  "wants_tick": true
+  }
 }

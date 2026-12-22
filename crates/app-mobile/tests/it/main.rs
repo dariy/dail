@@ -23,6 +23,7 @@ mod reader;
 mod settings;
 mod share;
 mod theme;
+mod ticks;
 mod touch_palette;
 mod untrusted;
 mod updates;

@@ -369,13 +369,7 @@ pub fn sync_text(state: &AppState, now_ms: i64, lang: Lang) -> String {
     {
         return tr(lang, Key::Syncing, &[]);
     }
-    let last = state
-        .accounts
-        .keys()
-        .map(|id| state.status.sync.get(id).and_then(|s| s.last_sync_ms))
-        .collect::<Option<Vec<i64>>>()
-        .and_then(|times| times.into_iter().min());
-    match last {
+    match last_sync(state) {
         Some(at) => {
             let synced = tr(lang, Key::Synced, &[("age", &format::age(at, now_ms))]);
             match state.status.next_poll_ms {
@@ -389,6 +383,37 @@ pub fn sync_text(state: &AppState, now_ms: i64, lang: Lang) -> String {
         None if state.accounts.is_empty() => tr(lang, Key::NoAccounts, &[]),
         None => tr(lang, Key::NotSynced, &[]),
     }
+}
+
+/// The oldest last sync of the accounts, if every account has synced.
+fn last_sync(state: &AppState) -> Option<i64> {
+    state
+        .accounts
+        .keys()
+        .map(|id| state.status.sync.get(id).and_then(|s| s.last_sync_ms))
+        .collect::<Option<Vec<i64>>>()
+        .and_then(|times| times.into_iter().min())
+}
+
+/// When [`sync_text`] next reads differently with the clock alone (Unix ms, after `now_ms`): the
+/// age of the last sync or the countdown to the next poll moves on. `None` when it shows no time
+/// (work runs, or nothing synced yet): a change of state comes with a frame of its own.
+pub fn sync_text_changes_at(state: &AppState, now_ms: i64) -> Option<i64> {
+    if activity(state, Lang::default()).is_some()
+        || state
+            .status
+            .sync
+            .values()
+            .any(app_core::SyncStatus::is_syncing)
+    {
+        return None;
+    }
+    let age = format::age_changes_at(last_sync(state)?, now_ms);
+    let poll = state
+        .status
+        .next_poll_ms
+        .and_then(|next| format::until_changes_at(next, now_ms));
+    Some(poll.map_or(age, |poll| poll.min(age)))
 }
 
 /// The outbox summary: `2 pending` or `2 pending · 1 failed`, `None` when it is empty. The

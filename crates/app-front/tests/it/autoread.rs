@@ -79,7 +79,10 @@ fn nothing_when_off_read_or_in_the_background() {
     timer.poll(&state, NOW, true);
     assert_eq!(timer.poll(&state, NOW + 1_000, true), Poll::Wait(1_000));
     assert_eq!(timer.poll(&state, NOW + 60_000, false), Poll::Idle);
-    assert_eq!(timer.poll(&state, NOW + 60_500, true), Poll::Wait(500));
+    // Back: the time since the poll in the background does not count either (when in between
+    // the focus came back is unknown); the count goes on from here.
+    assert_eq!(timer.poll(&state, NOW + 60_500, true), Poll::Wait(1_000));
+    assert_eq!(timer.poll(&state, NOW + 61_000, true), Poll::Wait(500));
     // Off.
     state.settings.mark_read_after_ms = 0;
     assert_eq!(timer.poll(&state, NOW + 90_000, true), Poll::Idle);

@@ -301,6 +301,13 @@ impl Buffers {
             .flatten()
     }
 
+    /// When typing will have paused for [`IDLE_MS`] (Unix ms), for the tick that writes it back
+    /// ([`Self::idle`]); `None` when nothing waits, or the draft is gone (nothing to write to).
+    pub fn idle_at(&self, state: &AppState) -> Option<i64> {
+        (self.is_dirty() && self.draft(state).is_some())
+            .then(|| self.edited_at.saturating_add(IDLE_MS))
+    }
+
     /// The best contacts matching the typed text of `field` that the draft does not have yet.
     pub fn suggestions(&mut self, state: &AppState, draft: &Draft, field: Field) -> Vec<Addr> {
         let Some(target) = recipients(field) else {

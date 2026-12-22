@@ -44,6 +44,12 @@ mod table;
 /// How long a notice or an undo offer stays in the snackbar.
 const NOTICE_MS: i64 = 6_000;
 
+/// The least wait before a tick (`Mobile::next_tick_ms`).
+const MIN_TICK_MS: i64 = 50;
+
+/// A minute, in ms.
+const MINUTE_MS: i64 = 60_000;
+
 /// Rows sent around the visible ones, before and after.
 const MARGIN: usize = 20;
 
@@ -209,6 +215,8 @@ struct Panes {
 /// UI-local state that is not part of `AppState`.
 pub struct Mobile {
     clock: fn() -> i64,
+    /// The clock's time for the frame being built, read once at its start (`Mobile::frame`).
+    frame_now: Option<i64>,
     /// The local time zone of the dates shown (MISC-46); the host passes the system's in.
     zone: format::Zone,
     lang: Lang,
@@ -328,6 +336,7 @@ impl Mobile {
     pub fn with_clock(clock: fn() -> i64) -> Self {
         Self {
             clock,
+            frame_now: None,
             zone: format::utc,
             lang: Lang::default(),
             system_lang: Lang::default(),
@@ -391,7 +400,7 @@ impl Mobile {
 
     /// The time the presenter shows (Unix ms).
     pub fn now_ms(&self) -> i64 {
-        (self.clock)()
+        self.frame_now.unwrap_or_else(self.clock)
     }
 
     /// The window class of the last `configure`.
@@ -711,19 +720,64 @@ impl Mobile {
         out
     }
 
-    /// Whether the screen changes with the clock: a send counts down, an age is shown, a
-    /// message is about to leave the snackbar, or the open thread may be marked read.
-    pub fn wants_tick(&self, state: &AppState) -> bool {
+    /// When the screen next changes with the clock alone (FLOW-7), in ms from now (at least
+    /// [`MIN_TICK_MS`], so a due time that has passed does not spin), or `None` when nothing on it
+    /// does. A change of state comes with a frame of its own; only time is counted here:
+    ///
+    /// - a scheduled send's countdown (`Sending in 7 s`), at its next second;
+    /// - the snackbar's notice or undo offer, at its end;
+    /// - typed text written back once typing pauses (`Buffers::idle_at`);
+    /// - *Connect to a dail server*'s grace before an unchanged error counts as the failure;
+    /// - the mark-as-read timer of the open message (none once it fired, or while hidden);
+    /// - the top bar's `synced 2m ago · next in 45s`, when its age or countdown moves on;
+    /// - the list's dates (`09:41`, `Nov 14`, the date groups), at local midnight;
+    /// - the fallback, the next minute of the clock, for ages with no due time of their own:
+    ///   the settings (the synced settings' and the devices' ages, the Appearance preview's
+    ///   times) and a query's result.
+    pub fn next_tick_ms(&self, state: &AppState) -> Option<u64> {
         let now = self.now_ms();
-        !state.accounts.is_empty()
-            || state.drafts.values().any(|d| d.send_at.is_some())
-            || self.notice.as_ref().is_some_and(|(_, until)| *until > now)
-            || self.undo_until > now
-            || self.compose.is_dirty()
-            // *Connect to a dail server* waits for the server (its failures count after a while).
-            || self.connect.as_ref().is_some_and(connect::Connect::is_waiting)
-            // A thread is open: its unread messages may be marked read (MISC-47).
-            || (state.view.thread.is_some() && state.settings.mark_read_after_ms > 0)
+        let future = |at: &i64| *at > now;
+        let sends = state
+            .drafts
+            .values()
+            .filter(|d| !d.sending)
+            .filter_map(|d| d.send_at)
+            .filter(future)
+            // `compose::seconds_left` rounds up: it moves on at each whole second before the send.
+            .map(|at| at - (at - now - 1) / 1000 * 1000);
+        let notice = self.notice.as_ref().map(|(_, until)| *until).filter(future);
+        let undo = Some(self.undo_until).filter(future);
+        let typing = self.compose.idle_at(state);
+        let connect = self
+            .connect
+            .as_ref()
+            .and_then(connect::Connect::grace_ends)
+            .filter(future);
+        let focused = self.visible && self.reader_on_screen(state);
+        let autoread = match self.autoread.clone().poll(state, now, focused) {
+            app_front::autoread::Poll::Wait(ms) => {
+                Some(now.saturating_add(i64::try_from(ms).unwrap_or(i64::MAX)))
+            }
+            app_front::autoread::Poll::Fire(_) => Some(now),
+            app_front::autoread::Poll::Idle => None,
+        };
+        let accounts = !state.accounts.is_empty();
+        let synced = accounts
+            .then(|| status::sync_text_changes_at(state, now))
+            .flatten();
+        let dates = accounts.then(|| format::next_local_midnight(now, self.zone));
+        let fallback = (state.view.settings.is_some() || self.result.is_some())
+            .then(|| (now.div_euclid(MINUTE_MS) + 1).saturating_mul(MINUTE_MS));
+        let due = sends
+            .chain(
+                [
+                    notice, undo, typing, connect, autoread, synced, dates, fallback,
+                ]
+                .into_iter()
+                .flatten(),
+            )
+            .min()?;
+        u64::try_from(due.saturating_sub(now).max(MIN_TICK_MS)).ok()
     }
 
     fn act(&mut self, action: ActionId, state: &AppState) -> Vec<Request> {
@@ -1171,7 +1225,17 @@ impl Mobile {
     /// the [`KEPT_FRAMES`] newest frames work: the host may not have drawn this one yet when a
     /// finger lands on one before (ticks or replies made it meanwhile), and that tap must not be
     /// lost. The IDs of actions no kept frame shows stop working (FLOW-6).
+    ///
+    /// The clock is read once per frame: what it shows and its `next_tick_ms` count from the same
+    /// moment, so a due time cannot fall between the two and be lost (FLOW-7).
     pub fn frame(&mut self, state: &AppState) -> Frame {
+        self.frame_now = Some((self.clock)());
+        let frame = self.build(state);
+        self.frame_now = None;
+        frame
+    }
+
+    fn build(&mut self, state: &AppState) -> Frame {
         self.lang = Lang::resolve(state.settings.language, self.system_lang);
         i18n::set_current(self.lang);
         self.compose.sync(state);
@@ -1329,7 +1393,7 @@ impl Mobile {
             preview,
             menu,
             back,
-            wants_tick: self.wants_tick(state),
+            next_tick_ms: self.next_tick_ms(state),
         }
     }
 

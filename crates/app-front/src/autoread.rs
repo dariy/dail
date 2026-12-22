@@ -28,6 +28,10 @@ pub struct AutoRead {
     open_ms: u64,
     /// When the last poll was.
     last_ms: Option<i64>,
+    /// Whether the last poll saw the thread focused. The time between two polls counts only when
+    /// both saw it focused: a front end that polls rarely (the phone ticks only when something is
+    /// due) cannot know when in between the focus changed, so that time never counts.
+    focused: bool,
     /// Fired, or disarmed by the user's `mark_unread`: nothing more until another thread opens.
     done: bool,
 }
@@ -42,15 +46,20 @@ impl AutoRead {
     }
 
     /// Advances the timer to `now_ms`. Time counts only while `focused` (the window has the
-    /// keyboard focus). Fires once per opened thread, when the delay has passed and the thread
-    /// still has unread messages that are expanded in the reader.
+    /// keyboard focus): the time since the last poll counts when that poll and this one both saw
+    /// it focused. Fires once per opened thread, when the delay has passed and the thread still
+    /// has unread messages that are expanded in the reader.
     pub fn poll(&mut self, state: &AppState, now_ms: i64, focused: bool) -> Poll {
         let last = self.last_ms.replace(now_ms);
+        let was_focused = std::mem::replace(&mut self.focused, focused);
         if state.view.thread != self.thread {
             self.thread = state.view.thread;
             self.open_ms = 0;
             self.done = false;
-        } else if focused && let Some(last) = last {
+        } else if focused
+            && was_focused
+            && let Some(last) = last
+        {
             let step = u64::try_from(now_ms.saturating_sub(last)).unwrap_or(0);
             self.open_ms = self.open_ms.saturating_add(step);
         }

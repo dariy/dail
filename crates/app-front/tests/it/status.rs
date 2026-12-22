@@ -307,3 +307,36 @@ fn heavy_work_is_named_and_the_history_backfill_counted() {
         "⟳ downloading 2 messages"
     );
 }
+
+#[test]
+fn the_sync_text_changes_when_its_age_or_its_countdown_moves_on() {
+    use app_front::status::{sync_text, sync_text_changes_at};
+    let mut state = synced_state();
+    let account = *state.accounts.keys().next().unwrap();
+    let en = Lang::English;
+    let synced = 1_700_000_000_000;
+    let sync = state.status.sync.get_mut(&account).unwrap();
+    sync.last_sync_ms = Some(synced);
+    sync.pending = 0;
+    state.status.next_poll_ms = None;
+    // `synced 2m ago` reads `3m ago` at the third minute since the sync, not a minute from now.
+    let now = synced + 150_000;
+    assert_eq!(sync_text(&state, now, en), "synced 2m ago");
+    let next = sync_text_changes_at(&state, now).unwrap();
+    assert_eq!(next, synced + 180_000);
+    assert_eq!(sync_text(&state, next - 1, en), "synced 2m ago");
+    assert_eq!(sync_text(&state, next, en), "synced 3m ago");
+    // A poll due within the minute counts down by the second.
+    state.status.next_poll_ms = Some(now + 30_500);
+    let next = sync_text_changes_at(&state, now).unwrap();
+    assert_eq!(next, now + 500 + 1);
+    assert_ne!(sync_text(&state, next, en), sync_text(&state, now, en));
+    // Syncing shows no time.
+    state.status.sync.get_mut(&account).unwrap().pending = 1;
+    assert_eq!(sync_text_changes_at(&state, now), None);
+    // Nor does an account that never synced.
+    let sync = state.status.sync.get_mut(&account).unwrap();
+    sync.pending = 0;
+    sync.last_sync_ms = None;
+    assert_eq!(sync_text_changes_at(&state, now), None);
+}

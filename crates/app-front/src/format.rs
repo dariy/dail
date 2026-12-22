@@ -149,6 +149,54 @@ pub fn age(ms: i64, now_ms: i64) -> String {
     }
 }
 
+/// When [`age`]`(ms, now_ms)` next reads differently (Unix ms, after `now_ms`): the next whole
+/// minute since `ms` under an hour, the next whole hour under a day, else the next whole day.
+pub fn age_changes_at(ms: i64, now_ms: i64) -> i64 {
+    let elapsed = now_ms.saturating_sub(ms).max(0);
+    let unit = match elapsed / 1000 {
+        0..3600 => 60_000,
+        3600..86_400 => 3_600_000,
+        _ => DAY_MS,
+    };
+    ms.saturating_add((elapsed / unit).saturating_add(1).saturating_mul(unit))
+}
+
+/// When [`until`]`(at_ms, now_ms)` next reads differently (Unix ms, after `now_ms`): the next
+/// second, minute or hour it counts down; `at_ms` itself once under a second is left. `None`
+/// once `at_ms` has come.
+pub fn until_changes_at(at_ms: i64, now_ms: i64) -> Option<i64> {
+    let left = at_ms.saturating_sub(now_ms);
+    if left <= 0 {
+        return None;
+    }
+    let unit = match left / 1000 {
+        0..60 => 1000,
+        60..3600 => 60_000,
+        _ => 3_600_000,
+    };
+    Some(match left / unit {
+        0 => at_ms,
+        shown => at_ms.saturating_sub(shown.saturating_mul(unit)) + 1,
+    })
+}
+
+/// The next local midnight of `zone` after `now_ms` (Unix ms): when the list's dates
+/// ([`short_date`], [`date_group`]) next read differently. A change of offset that night may make
+/// it early, never late.
+pub fn next_local_midnight(now_ms: i64, zone: Zone) -> i64 {
+    let midnight = local(now_ms, zone)
+        .div_euclid(DAY_MS)
+        .saturating_add(1)
+        .saturating_mul(DAY_MS);
+    let first = midnight.saturating_sub(zone(now_ms));
+    let second = midnight.saturating_sub(zone(first));
+    if second > now_ms {
+        first.min(second)
+    } else {
+        first
+    }
+}
+
 /// A sender's display name: the name, else the address.
 pub fn name(addr: &Addr) -> &str {
     addr.name
@@ -249,6 +297,70 @@ mod tests {
         };
         assert_eq!(name(&a), "a@x");
         assert_eq!(full(&a), "a@x");
+    }
+
+    #[test]
+    fn ages_change_at_their_next_minute_hour_or_day() {
+        let t = 1_699_954_860_000;
+        for now in [t, t + 1, t + 59_999] {
+            assert_eq!(age_changes_at(t, now), t + 60_000);
+        }
+        assert_eq!(age(t, t + 60_000), "1m ago");
+        assert_eq!(age_changes_at(t, t + 90_000), t + 120_000);
+        assert_eq!(age_changes_at(t, t + 3_599_999), t + 3_600_000);
+        assert_eq!(age_changes_at(t, t + 3_600_000), t + 7_200_000);
+        assert_eq!(age_changes_at(t, t + DAY_MS + 5), t + 2 * DAY_MS);
+        assert_eq!(
+            age_changes_at(t, t - 10_000),
+            t + 60_000,
+            "a time ahead reads just now"
+        );
+        // Every change it names is one, and nothing changes before it.
+        for now in (t..t + 2 * DAY_MS).step_by(7_919_000) {
+            let next = age_changes_at(t, now);
+            assert!(next > now);
+            assert_eq!(age(t, next - 1), age(t, now));
+            assert_ne!(age(t, next), age(t, now));
+        }
+    }
+
+    #[test]
+    fn countdowns_change_at_their_next_second_minute_or_hour() {
+        let at = 1_699_954_860_000;
+        assert_eq!(until_changes_at(at, at), None);
+        assert_eq!(until_changes_at(at, at + 5), None);
+        assert_eq!(until_changes_at(at, at - 500), Some(at), "now, then gone");
+        assert_eq!(until_changes_at(at, at - 45_500), Some(at - 45_000 + 1));
+        assert_eq!(until_changes_at(at, at - 60_000), Some(at - 60_000 + 1));
+        for now in (at - 10_000_000..at - 1000).step_by(3_331_000 / 7) {
+            let next = until_changes_at(at, now).unwrap();
+            assert!(next > now);
+            assert_eq!(until(at, next - 1), until(at, now));
+            assert_ne!(until(at, next), until(at, now));
+        }
+    }
+
+    #[test]
+    fn dates_change_at_local_midnight() {
+        /// An offset that grows by an hour on 2023-11-14 at 22:13 UTC.
+        fn spring(ms: i64) -> i64 {
+            if ms >= 1_700_000_000_000 {
+                3_600_000
+            } else {
+                0
+            }
+        }
+        let t = 1_699_954_860_000; // 2023-11-14 09:41 UTC
+        let midnight = 1_700_006_400_000; // 2023-11-15 00:00 UTC
+        assert_eq!(next_local_midnight(t, utc), midnight);
+        assert_eq!(next_local_midnight(midnight, utc), midnight + DAY_MS);
+        let plus_two = |_: i64| 2 * 3_600_000;
+        assert_eq!(next_local_midnight(t, plus_two), midnight - 2 * 3_600_000);
+        assert_eq!(short_date(t, midnight - 1, utc), "09:41");
+        assert_eq!(short_date(t, midnight, utc), "Nov 14");
+        // The offset grows by an hour that night: midnight comes an hour sooner, never later.
+        assert_eq!(next_local_midnight(t, spring), midnight - 3_600_000);
+        assert!(next_local_midnight(midnight - 1_800_000, spring) > midnight - 1_800_000);
     }
 
     /// Wednesday 2023-11-15 08:00 UTC.

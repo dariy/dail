@@ -69,6 +69,7 @@
     "title": "Inbox",
     "total": 2
   },
+  "next_tick_ms": 800000,
   "revision": 2,
   "top_bar": {
     "actions": [
@@ -86,6 +87,5 @@
     "overflow": [],
     "subtitle": "synced 9h ago",
     "title": "Inbox"
-  },
-  "wants_tick": true
+  }
 }

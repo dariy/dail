@@ -53,6 +53,7 @@
     "title": "Inbox",
     "total": 2
   },
+  "next_tick_ms": 800000,
   "palette": {
     "close": {
       "action": 115,
@@ -246,6 +247,5 @@
     "overflow": [],
     "subtitle": "synced 9h ago",
     "title": "Inbox"
-  },
-  "wants_tick": true
+  }
 }

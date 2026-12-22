@@ -54,6 +54,7 @@
     "title": "Conversations",
     "total": 0
   },
+  "next_tick_ms": null,
   "revision": 3,
   "setup": {
     "actions": [
@@ -106,6 +107,5 @@
     },
     "overflow": [],
     "title": "About dail (<version>)"
-  },
-  "wants_tick": false
+  }
 }

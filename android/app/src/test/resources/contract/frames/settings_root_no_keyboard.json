@@ -6,6 +6,7 @@
       "settings"
     ]
   },
+  "next_tick_ms": 60000,
   "revision": 1,
   "settings": {
     "groups": [],
@@ -326,6 +327,5 @@
     "overflow": [],
     "subtitle": "synced 9h ago",
     "title": "Settings"
-  },
-  "wants_tick": true
+  }
 }

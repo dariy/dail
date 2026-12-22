@@ -752,7 +752,7 @@
       "type": "object"
     },
     {
-      "description": "The clock moved on (sent every second while the frame's `wants_tick` is true).",
+      "description": "The clock moved on: sent once the newest frame's `next_tick_ms` has passed.",
       "properties": {
         "event": {
           "const": "tick",

@@ -330,5 +330,5 @@ expression: phone.frame()
     }
   },
   "back": false,
-  "wants_tick": true
+  "next_tick_ms": 800000
 }

@@ -157,7 +157,7 @@ pub enum UiEvent {
         #[serde(default)]
         meta: bool,
     },
-    /// The clock moved on (sent every second while the frame's `wants_tick` is true).
+    /// The clock moved on: sent once the newest frame's `next_tick_ms` has passed.
     Tick,
     /// Another app opened a `mailto:` link or shared text or files with dail: a new draft from
     /// the current account opens in the composer. It is never sent. Only `content://` files of

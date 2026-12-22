@@ -54,7 +54,8 @@ data class Frame(
     /** TCH-4: a list of actions on one thing (a folder's, after a long press in the drawer), as a bottom sheet. */
     val menu: ActionSheet? = null,
     val back: Boolean,
-    @SerialName("wants_tick") val wantsTick: Boolean,
+    /** FLOW-7: when to send `tick`, in ms (at least 50), or null; each frame replaces the last one's wait. */
+    @SerialName("next_tick_ms") val nextTickMs: Long? = null,
 )
 
 @Serializable

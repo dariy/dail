@@ -45,7 +45,7 @@ fn typing_goes_back_once_typing_pauses() {
     assert!(text(&mut phone, Field::Subject, "Lunch?").is_empty());
     assert!(text(&mut phone, Field::Body, "Noon").is_empty());
     let frame = phone.frame();
-    assert!(frame.wants_tick);
+    assert_eq!(frame.next_tick_ms, Some(1_000), "once typing pauses");
     let shown = frame.composer.unwrap();
     assert_eq!(shown.subject.text, "Lunch?");
     phone.event(UiEvent::Tick);

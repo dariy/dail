@@ -184,6 +184,7 @@
     "title": "Inbox",
     "total": 2
   },
+  "next_tick_ms": 57600000,
   "revision": 1,
   "theme": {
     "chrome": {
@@ -452,6 +453,5 @@
     "overflow": [],
     "subtitle": "⟳ loading new mail · Inbox (+6)",
     "title": "Inbox"
-  },
-  "wants_tick": true
+  }
 }

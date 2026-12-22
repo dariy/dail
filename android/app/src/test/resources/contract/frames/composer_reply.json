@@ -89,6 +89,7 @@
       "composer"
     ]
   },
+  "next_tick_ms": 6000,
   "revision": 2,
   "snackbar": {
     "action": {
@@ -113,6 +114,5 @@
     "overflow": [],
     "subtitle": "synced 9h ago",
     "title": "Draft"
-  },
-  "wants_tick": true
+  }
 }

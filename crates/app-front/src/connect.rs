@@ -245,6 +245,16 @@ impl ConnectFlow {
         matches!(self.stage, Stage::Probing | Stage::Pairing)
     }
 
+    /// When an unchanged error in the state starts to count as the attempt's failure (Unix ms):
+    /// [`GRACE_MS`] after the command's reply, while the flow waits. `None` before the reply,
+    /// which comes with a frame of its own, and when nothing waits.
+    pub fn grace_ends(&self) -> Option<i64> {
+        self.wait
+            .acked_at
+            .filter(|_| self.is_waiting())
+            .map(|acked_at| acked_at.saturating_add(GRACE_MS))
+    }
+
     /// The server being connected to, as `host:port`.
     pub fn server(&self) -> String {
         match &self.target {

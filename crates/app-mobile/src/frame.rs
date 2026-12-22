@@ -82,8 +82,11 @@ pub struct Frame {
     pub menu: Option<ActionSheet>,
     /// Whether system Back is taken (send `back`); otherwise Android handles it.
     pub back: bool,
-    /// Whether to send `tick` every second (a countdown or an age is shown).
-    pub wants_tick: bool,
+    /// When to send `tick`: the milliseconds until something on screen changes with the clock
+    /// alone (a send's countdown, the snackbar's end, an age at its next minute, the
+    /// mark-as-read timer), at least 50; `null` when nothing does. Each frame replaces the last
+    /// one's wait: the host cancels the tick it armed and arms this one.
+    pub next_tick_ms: Option<u64>,
 }
 
 /// Material's window size classes, by width.

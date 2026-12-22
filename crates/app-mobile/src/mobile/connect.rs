@@ -88,9 +88,10 @@ impl Connect {
             && self.flow.code.trim().is_empty()
     }
 
-    /// Whether it waits for the server (the frame ticks, so a failure's grace time passes).
-    pub(super) const fn is_waiting(&self) -> bool {
-        self.flow.is_waiting()
+    /// When an unchanged error starts to count as the failure while it waits for the server
+    /// (`ConnectFlow::grace_ends`): the frame ticks then.
+    pub(super) fn grace_ends(&self) -> Option<i64> {
+        self.flow.grace_ends()
     }
 
     /// A field's typed text. A paste into the server field (more than one character at once)

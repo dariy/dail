@@ -60,6 +60,7 @@
     "title": "Search: lunch",
     "total": 1
   },
+  "next_tick_ms": 800000,
   "revision": 1,
   "theme": {
     "chrome": {
@@ -328,6 +329,5 @@
     "overflow": [],
     "subtitle": "synced 9h ago",
     "title": "Search: lunch"
-  },
-  "wants_tick": true
+  }
 }

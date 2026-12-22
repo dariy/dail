@@ -86,7 +86,11 @@ fn the_first_run_offers_a_dail_server_and_pairs_with_it() {
         }]
     );
     let probing = phone.frame();
-    assert!(probing.wants_tick, "a failure counts after a while");
+    assert_eq!(
+        probing.next_tick_ms,
+        Some(app_front::connect::GRACE_MS.unsigned_abs()),
+        "a failure counts after a while"
+    );
     let probing = probing.setup.unwrap();
     assert!(probing.busy);
     insta::assert_json_snapshot!("connect_probing", &probing);
