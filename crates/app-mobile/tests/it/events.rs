@@ -54,13 +54,184 @@ fn a_palette_row_of_the_frame_before_runs_only_in_its_step() {
     assert!(phone.frame().palette.is_some());
 }
 
+/// FLOW-6: a row keeps its ID while it stays on screen, so a tap on a frame many builds old (a
+/// sync burst queued frames before it) still opens the thread.
+#[test]
+fn a_tap_ten_frames_later_opens_the_thread() {
+    let mut phone = Phone::inbox(360, 800);
+    let (_, threads) = inbox_of(phone.state());
+    let drawn = phone.frame().list.unwrap().rows[0].action;
+    for _ in 0..10 {
+        let _ = phone.frame();
+    }
+    assert_eq!(phone.tap(drawn), [Command::OpenThread { id: threads[0] }]);
+}
+
+/// FLOW-6: frames over one state are equal but for `revision`, so the apps can skip what did not
+/// change: the inbox, an open thread, the drawer, the palette at its root and at a step.
+#[test]
+fn two_frames_over_one_state_are_equal_but_for_revision() {
+    fn same(phone: &mut Phone, what: &str) {
+        // The frame after a change (the first one carries the theme, too).
+        let _ = phone.frame();
+        let first = phone.frame();
+        let second = phone.frame();
+        assert_eq!(second.revision, first.revision + 1, "{what}");
+        let mut first = serde_json::to_value(first).unwrap();
+        let mut second = serde_json::to_value(second).unwrap();
+        first["revision"] = serde_json::Value::Null;
+        second["revision"] = serde_json::Value::Null;
+        assert_eq!(first, second, "{what}");
+    }
+    let mut phone = Phone::inbox(360, 800);
+    let (_, threads) = inbox_of(phone.state());
+    same(&mut phone, "the inbox");
+    phone.dispatch(Command::OpenThread { id: threads[0] });
+    same(&mut phone, "an open thread");
+    phone.dispatch(Command::FocusPane {
+        pane: Pane::Sidebar,
+    });
+    same(&mut phone, "the drawer");
+    // A body with links, a quote and a signature fold.
+    let mut phone = Phone::inbox(360, 800);
+    phone.bodies = Some(vec![crate::support::html_body(
+        "Q3 numbers See the report",
+        &crate::support::sample_document(),
+    )]);
+    phone.dispatch(Command::OpenThread { id: threads[0] });
+    assert!(!phone.frame().reader.unwrap().messages[0].links.is_empty());
+    same(&mut phone, "a rich body");
+    let mut phone = crate::support::rich_phone();
+    same(&mut phone, "drafts, a send and an approval");
+    // The setup, at its first step and at the next.
+    let mut phone = Phone::new(app_core::AppState::default(), 360, 800);
+    same(&mut phone, "the setup");
+    let setup = phone.frame().setup.unwrap();
+    phone.tap(setup.presets[0].action);
+    let next = phone.frame().setup.unwrap().actions[0].clone();
+    assert_eq!(next.label, "Next");
+    phone.tap(next.action);
+    assert_ne!(phone.frame().setup.unwrap().step, setup.step);
+    same(&mut phone, "a step of the setup");
+    let mut phone = Phone::inbox(1280, 800);
+    same(&mut phone, "three panes");
+    phone.dispatch(Command::OpenPalette {});
+    same(&mut phone, "the palette");
+    let row = phone.frame().palette.unwrap().sections[0].rows[0].action;
+    phone.tap(row);
+    assert!(phone.frame().palette.unwrap().prompt.is_some(), "a step");
+    same(&mut phone, "a step of the palette");
+}
+
+/// FLOW-6: the snackbar's Undo names the step it offered. A tap on a frame that offered an
+/// earlier step does nothing once a later one is offered, and a double tap undoes once.
+#[test]
+fn an_undo_tap_undoes_the_step_it_offered() {
+    let mut phone = Phone::inbox(360, 800);
+    let undo = |phone: &mut Phone| phone.frame().snackbar.unwrap().action.unwrap().action;
+    let rows = phone.frame().list.unwrap().rows;
+    phone.event(UiEvent::Swipe {
+        action: rows[0].swipe_start,
+    });
+    let first = undo(&mut phone);
+    let rows = phone.frame().list.unwrap().rows;
+    phone.event(UiEvent::Swipe {
+        action: rows[0].swipe_start,
+    });
+    let second = undo(&mut phone);
+    assert_ne!(first, second);
+    assert!(phone.tap(first).is_empty(), "an earlier step's offer");
+    let state = phone.state().clone();
+    let tap = UiEvent::Tap { action: second };
+    assert_eq!(
+        requests_of(&phone.mobile.event(tap.clone(), &state)),
+        [Command::Undo {}]
+    );
+    assert!(phone.mobile.event(tap, &state).is_empty(), "once");
+    // A frame drawn before the answer (the host draws one at once) offers no Undo.
+    let frame = phone.mobile.frame(&state);
+    assert!(
+        frame.snackbar.and_then(|s| s.action).is_none(),
+        "no Undo of the step before"
+    );
+}
+
+/// FLOW-6: the reader's close button closes its thread, not one opened since.
+#[test]
+fn a_close_tap_closes_only_its_thread() {
+    let mut phone = Phone::inbox(1280, 800);
+    let (_, threads) = inbox_of(phone.state());
+    phone.dispatch(Command::OpenThread { id: threads[0] });
+    let close = phone.frame().reader.unwrap().close.action;
+    phone.dispatch(Command::OpenThread { id: threads[1] });
+    let now = phone.frame().reader.unwrap().close.action;
+    assert_ne!(now, close);
+    assert!(phone.tap(close).is_empty());
+    assert_eq!(phone.tap(now), [Command::CloseThread {}]);
+}
+
+/// FLOW-6: a body with thousands of links to one target gives each its own ID, the same in
+/// every frame, without a lookup per pair (`Table::give` walks a bucket once a frame).
+#[test]
+fn many_equal_links_keep_their_ids() {
+    use app_core::document::{Block, Document, Span};
+    let mut phone = Phone::inbox(360, 800);
+    let (_, threads) = inbox_of(phone.state());
+    let link = Span {
+        text: "x ".to_owned(),
+        link: Some("https://example.org/".to_owned()),
+        ..Span::default()
+    };
+    let document = Document {
+        blocks: vec![Block::Paragraph {
+            spans: vec![link; 5_000],
+        }],
+    };
+    phone.bodies = Some(vec![crate::support::html_body("x", &document)]);
+    phone.dispatch(Command::OpenThread { id: threads[0] });
+    // The spans' `link` IDs, in order.
+    fn links(value: &serde_json::Value, out: &mut Vec<u64>) {
+        match value {
+            serde_json::Value::Object(map) => {
+                for (key, value) in map {
+                    match (key.as_str(), value.as_u64()) {
+                        ("link", Some(id)) => out.push(id),
+                        _ => links(value, out),
+                    }
+                }
+            }
+            serde_json::Value::Array(items) => items.iter().for_each(|v| links(v, out)),
+            _ => {}
+        }
+    }
+    let ids = |phone: &mut Phone| {
+        let reader = serde_json::to_value(phone.frame().reader.unwrap()).unwrap();
+        let mut out = Vec::new();
+        links(&reader["messages"][0]["body"], &mut out);
+        out
+    };
+    let first = ids(&mut phone);
+    assert_eq!(first.len(), 5_000);
+    let unique: std::collections::HashSet<_> = first.iter().collect();
+    assert_eq!(unique.len(), first.len(), "unique within a frame");
+    assert_eq!(ids(&mut phone), first);
+}
+
 #[test]
 fn stale_actions_are_ignored() {
     let mut phone = Phone::inbox(360, 800);
+    let (_, threads) = inbox_of(phone.state());
     let old = phone.frame().list.unwrap().rows[0].action;
-    // The table keeps four frames: this one and the three before it.
+    // The row leaves the list. Its ID works while one of the four newest frames showed it (this
+    // one and the three before it), and is never given to another action.
+    phone.dispatch(Command::ArchiveThreads {
+        ids: vec![threads[0]],
+        messages: Vec::new(),
+    });
     for _ in 0..4 {
-        let _ = phone.frame();
+        let rows = phone.frame().list.unwrap().rows;
+        assert!(rows.iter().all(|r| r.thread != threads[0]));
+        assert!(rows.iter().all(|r| r.action != old && r.long_press != old));
     }
     assert!(phone.tap(old).is_empty());
     assert!(phone.tap(0).is_empty());

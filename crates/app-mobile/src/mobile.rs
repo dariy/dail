@@ -39,6 +39,7 @@ pub use reader::preview_text;
 mod settings;
 mod setup;
 mod sheet;
+mod table;
 
 /// How long a notice or an undo offer stays in the snackbar.
 const NOTICE_MS: i64 = 6_000;
@@ -68,8 +69,20 @@ enum Act {
     Maximize,
     /// Reload the open message (MISC-57): sync its account and read its bodies again.
     Reload(AccountId),
-    /// Add a suggested contact to a recipient field.
-    Suggest(Field, Addr),
+    /// Add a suggested contact to a recipient field of this draft, while the composer has it.
+    Suggest(DraftId, Field, Addr),
+    /// `remove_attachment` of this file, at this index: only while the draft still has it there
+    /// (another channel may have removed one before it, and an index names another file then).
+    RemoveFile {
+        draft: DraftId,
+        index: u32,
+        path: String,
+    },
+    /// `undo` of the step this snackbar offered (`Mobile::undo_offer`): only while it is still
+    /// the latest, or the offer would undo a later step.
+    Undo(u64),
+    /// `close_thread` of this thread, while it is the open one.
+    CloseThread(ThreadId),
     /// Expand or fold the composer's quote.
     ToggleQuote,
     /// Ask the host for files to attach to a draft.
@@ -123,33 +136,10 @@ enum Act {
     CloseMenu,
 }
 
-/// How many frames' action tables are kept: the current one and the three before it. A burst of
-/// replies makes a few frames before the host draws one.
+/// How many frames' actions are kept: the current one's and the three before it. An action
+/// still on screen keeps its ID (FLOW-6); one that left it works while a kept frame showed it,
+/// for a tap on a frame the host drew before the action left.
 const KEPT_FRAMES: usize = 4;
-
-/// What the palette and the setup show, but for their action IDs and what is typed in a field:
-/// two frames with the same value show the same step and the same rows, so a row or a button of
-/// the one means the same in the other.
-fn steps(
-    palette: Option<&crate::frame::PaletteSheet>,
-    setup: Option<&crate::frame::SetupSheet>,
-) -> u64 {
-    use std::hash::{Hash, Hasher};
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    if let Some(palette) = palette {
-        (&palette.prompt, &palette.query.text).hash(&mut hasher);
-        for section in &palette.sections {
-            section.title.hash(&mut hasher);
-            for row in &section.rows {
-                (&row.title, &row.detail).hash(&mut hasher);
-            }
-        }
-    }
-    if let Some(setup) = setup {
-        (&setup.title, &setup.step).hash(&mut hasher);
-    }
-    hasher.finish()
-}
 
 /// The window, as the host last configured it.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -229,12 +219,10 @@ pub struct Mobile {
     /// The first visible row and how many are visible (`scrolled`).
     scrolled: (usize, usize),
     rows: RowCache,
-    /// The action tables of the last [`KEPT_FRAMES`] frames, oldest first.
-    actions: Vec<(ActionId, Act)>,
-    /// Where each kept frame's table starts in `actions`, and the step its palette and setup
-    /// were at ([`steps`]); the last is the current frame's.
-    frame_starts: Vec<(usize, u64)>,
-    next_action: ActionId,
+    /// The action IDs of the last [`KEPT_FRAMES`] frames (FLOW-6).
+    actions: table::Table,
+    /// The steps the newest frame shows, for the actions that hang on them.
+    steps: table::Steps,
     revision: u64,
     bodies: Bodies,
     keys: KeyState,
@@ -243,6 +231,11 @@ pub struct Mobile {
     notice: Option<(String, i64)>,
     /// Until when the snackbar offers to undo the latest action.
     undo_until: i64,
+    /// The number of the latest step the snackbar can undo: counts the user's undoable
+    /// receipts, so an Undo drawn for one step never undoes a later one (`Act::Undo`).
+    undo_offer: u64,
+    /// The draft a `remove_attachment` was asked for, until its answer (`Act::RemoveFile`).
+    removing: Option<DraftId>,
     /// The draft whose send this presenter scheduled, while it can be cancelled.
     sending: Option<DraftId>,
     externals: Vec<External>,
@@ -345,15 +338,16 @@ impl Mobile {
             visible: true,
             scrolled: (0, FIRST_WINDOW),
             rows: RowCache::default(),
-            actions: Vec::new(),
-            frame_starts: Vec::new(),
-            next_action: 1,
+            actions: table::Table::default(),
+            steps: table::Steps::default(),
             revision: 0,
             bodies: Bodies::rich(),
             keys: KeyState::default(),
             last: LastAction::default(),
             notice: None,
             undo_until: 0,
+            undo_offer: 0,
+            removing: None,
             sending: None,
             externals: Vec::new(),
             scanning: false,
@@ -648,6 +642,9 @@ impl Mobile {
         let mut out = Vec::new();
         let now = self.now_ms();
         for mut reply in replies {
+            if reply.name == CommandName::RemoveAttachment {
+                self.removing = None;
+            }
             if matches!(reply.purpose, Purpose::Shared(_))
                 && let Purpose::Shared(files) = std::mem::replace(&mut reply.purpose, Purpose::User)
             {
@@ -690,6 +687,10 @@ impl Mobile {
                         if self.last.label().is_some() && self.last.label() != before.as_deref() {
                             self.undo_until = now + NOTICE_MS;
                         }
+                        // A new step to undo: the snackbar's Undo names it (`Act::Undo`).
+                        if receipt.undo_label.is_some() && self.last.label().is_some() {
+                            self.undo_offer += 1;
+                        }
                         if let Some(result) = sheet::Result::of(reply.name, receipt) {
                             self.result = Some(result);
                         }
@@ -726,27 +727,26 @@ impl Mobile {
     }
 
     fn act(&mut self, action: ActionId, state: &AppState) -> Vec<Request> {
-        let Some(at) = self.actions.iter().position(|(id, _)| *id == action) else {
+        let Some((act, scope)) = self.actions.get(action) else {
             return Vec::new();
         };
-        let act = self.actions[at].1.clone();
-        // An earlier frame's action runs only if it names what it acts on. A step of the palette
-        // or of the setup means something else once the step has changed: it runs only while the
-        // frame it came from showed the step the current one does.
-        if matches!(act, Act::Choose(_) | Act::PaletteBack | Act::Setup(_)) {
-            let step = |(_, step): &(usize, u64)| *step;
-            let from = self
-                .frame_starts
-                .iter()
-                .rev()
-                .find(|(start, _)| at >= *start);
-            if from.map(step) != self.frame_starts.last().map(step) {
-                return Vec::new();
-            }
+        // An earlier frame's action runs if it names what it acts on. A step of the palette or of
+        // the setup means something else once the step has changed: it runs only while the
+        // newest frame shows the step it was given in.
+        if scope != self.steps.scope(act) {
+            return Vec::new();
         }
+        let act = act.clone();
         // About is over everything: a command from elsewhere (a mailbox in the drawer) moves on
         // from it, or the panes would change unseen beneath it (MISC-12).
-        if matches!(act, Act::Run(_) | Act::Many(_)) {
+        if matches!(
+            act,
+            Act::Run(_)
+                | Act::Many(_)
+                | Act::RemoveFile { .. }
+                | Act::Undo(_)
+                | Act::CloseThread(_)
+        ) {
             self.about = false;
             self.about_page = None;
         }
@@ -784,7 +784,42 @@ impl Mobile {
                 self.about_page = Some(at);
                 Vec::new()
             }
-            Act::Suggest(field, addr) => self.compose.suggest(field, addr, state),
+            Act::Suggest(draft, field, addr) => {
+                if self.compose.draft(state).map(|d| d.id) != Some(draft) {
+                    return Vec::new();
+                }
+                self.compose.suggest(field, addr, state)
+            }
+            Act::RemoveFile { draft, index, path } => {
+                let here = state
+                    .drafts
+                    .get(&draft)
+                    .and_then(|d| d.attachments.get(usize::try_from(index).ok()?))
+                    .is_some_and(|file| file.path == path);
+                // A second tap before the first one's answer would see the old list.
+                if !here || self.removing == Some(draft) {
+                    return Vec::new();
+                }
+                self.removing = Some(draft);
+                vec![Request::user(Command::RemoveAttachment { draft, index })]
+            }
+            Act::Undo(offer) => {
+                if offer != self.undo_offer {
+                    return Vec::new();
+                }
+                // Once: a second tap would undo the step before. The snackbar hides at once too
+                // (a frame drawn before the answer would offer the step before), until the next
+                // undoable step offers again.
+                self.undo_offer += 1;
+                self.undo_until = 0;
+                vec![Request::user(Command::Undo {})]
+            }
+            Act::CloseThread(thread) => {
+                if state.view.thread != Some(thread) {
+                    return Vec::new();
+                }
+                vec![Request::user(Command::CloseThread {})]
+            }
             Act::ToggleQuote => {
                 self.compose.quote_open = !self.compose.quote_open;
                 Vec::new()
@@ -1103,11 +1138,10 @@ impl Mobile {
             && !state.accounts.is_empty()
     }
 
+    /// The ID of `act` in this frame: the one it has on a kept frame, else a new one (FLOW-6).
     fn add(&mut self, act: Act) -> ActionId {
-        let id = self.next_action;
-        self.next_action = self.next_action.wrapping_add(1).max(1);
-        self.actions.push((id, act));
-        id
+        let scope = self.steps.scope(&act);
+        self.actions.give(act, scope)
     }
 
     /// The button of an action of `app_front::actions` (PAR-1).
@@ -1133,23 +1167,16 @@ impl Mobile {
         }
     }
 
-    /// The next screen. The action IDs of the [`KEPT_FRAMES`] newest frames work: the host may
-    /// not have drawn this one yet when a finger lands on the one before (a tick or a reply made
-    /// it meanwhile), and that tap must not be lost. Older IDs stop working.
+    /// The next screen. An action keeps its ID while it stays on screen, and the action IDs of
+    /// the [`KEPT_FRAMES`] newest frames work: the host may not have drawn this one yet when a
+    /// finger lands on one before (ticks or replies made it meanwhile), and that tap must not be
+    /// lost. The IDs of actions no kept frame shows stop working (FLOW-6).
     pub fn frame(&mut self, state: &AppState) -> Frame {
         self.lang = Lang::resolve(state.settings.language, self.system_lang);
         i18n::set_current(self.lang);
         self.compose.sync(state);
         self.palette_sync(state);
-        self.frame_starts.push((self.actions.len(), 0));
-        if self.frame_starts.len() > KEPT_FRAMES {
-            self.frame_starts.remove(0);
-            let cut = self.frame_starts.first().map_or(0, |(start, _)| *start);
-            self.actions.drain(..cut);
-            for (start, _) in &mut self.frame_starts {
-                *start -= cut;
-            }
-        }
+        self.actions.begin();
         self.revision += 1;
         // A device of a dail server is set up: its mail comes from the server (SRV-7).
         if !self.offered
@@ -1158,6 +1185,11 @@ impl Mobile {
             self.offered = true;
             self.open_setup();
         }
+        // The palette's step is known once its rows are (`palette_sheet`).
+        self.steps = table::Steps {
+            palette: None,
+            setup: self.setup_step(),
+        };
         let class = self.class();
         let Panes {
             kinds,
@@ -1260,9 +1292,6 @@ impl Mobile {
         }
         // Nothing floats over a preview (its pages zoom under the whole screen).
         let fab = fab.filter(|_| preview.is_none());
-        if let Some((_, step)) = self.frame_starts.last_mut() {
-            *step = steps(palette.as_ref(), setup.as_ref());
-        }
         let back = self.about
             || setup.is_some()
             || palette.is_some()
@@ -1858,7 +1887,7 @@ impl Mobile {
                     suggestions.push(Button {
                         icon: None,
                         label,
-                        action: self.add(Act::Suggest(field, addr)),
+                        action: self.add(Act::Suggest(draft.id, field, addr)),
                     });
                 }
             }
@@ -1908,10 +1937,11 @@ impl Mobile {
                 .then(|| u32::try_from(i).ok())
                 .flatten()
                 .map(|index| {
-                    self.add(Act::Run(Command::RemoveAttachment {
+                    self.add(Act::RemoveFile {
                         draft: draft.id,
                         index,
-                    }))
+                        path: file.path.clone(),
+                    })
                 });
             attachments.push(OutgoingFile {
                 name: clean(&file.name),
@@ -2132,7 +2162,7 @@ impl Mobile {
         if self.undo_until > now
             && let Some(label) = self.last.label().map(str::to_owned)
         {
-            let action = self.add(Act::Run(Command::Undo {}));
+            let action = self.add(Act::Undo(self.undo_offer));
             return Some(Snackbar {
                 text: clean(&label),
                 action: Some(Button {

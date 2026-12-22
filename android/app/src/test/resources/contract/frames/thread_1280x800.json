@@ -6,43 +6,43 @@
         "email": "alice@example.com",
         "fold": {
           "a11y": "alice@example.com folders",
-          "action": 33,
+          "action": 10,
           "collapsed": false
         },
         "mailboxes": [
           {
             "a11y": "Inbox, 1 unread",
-            "action": 25,
+            "action": 2,
             "icon": "inbox",
             "label": "Inbox",
-            "long_press": 26,
+            "long_press": 3,
             "selected": true,
             "unread": 1
           },
           {
             "a11y": "Sent",
-            "action": 27,
+            "action": 4,
             "icon": "send",
             "label": "Sent",
-            "long_press": 28,
+            "long_press": 5,
             "selected": false,
             "unread": 0
           },
           {
             "a11y": "Drafts",
-            "action": 29,
+            "action": 6,
             "icon": "draft",
             "label": "Drafts",
-            "long_press": 30,
+            "long_press": 7,
             "selected": false,
             "unread": 0
           },
           {
             "a11y": "Archive",
-            "action": 31,
+            "action": 8,
             "icon": "archive",
             "label": "Archive",
-            "long_press": 32,
+            "long_press": 9,
             "selected": false,
             "unread": 0
           }
@@ -53,7 +53,7 @@
     "footer": [
       {
         "a11y": "Settings",
-        "action": 34,
+        "action": 11,
         "icon": "settings",
         "label": "Settings",
         "selected": false,
@@ -61,7 +61,7 @@
       },
       {
         "a11y": "About",
-        "action": 35,
+        "action": 12,
         "icon": "info",
         "label": "About",
         "selected": false,
@@ -69,7 +69,7 @@
       },
       {
         "a11y": "Add account",
-        "action": 36,
+        "action": 13,
         "icon": "add",
         "label": "Add account",
         "selected": false,
@@ -79,13 +79,13 @@
     "modal": false,
     "rail": false,
     "style": {
-      "action": 37,
+      "action": 14,
       "icon": "chevron_left",
       "label": "Icons only"
     }
   },
   "fab": {
-    "action": 68,
+    "action": 23,
     "icon": "edit",
     "label": "Compose"
   },
@@ -105,37 +105,37 @@
     "rows": [
       {
         "a11y": "unread, Carol, Lunch?, Nov 14",
-        "action": 38,
+        "action": 15,
         "attachments": false,
         "checked": false,
         "date": "Nov 14",
-        "long_press": 39,
+        "long_press": 16,
         "messages": 1,
         "selected": true,
         "sender": "Carol",
         "snippet": "Lunch at noon?",
         "starred": false,
         "subject": "Lunch?",
-        "swipe_end": 41,
-        "swipe_start": 40,
+        "swipe_end": 18,
+        "swipe_start": 17,
         "thread": "00000000-0000-0007-0000-000000000002",
         "unread": true
       },
       {
         "a11y": "Bob, Q3 numbers, Nov 14",
-        "action": 42,
+        "action": 19,
         "attachments": false,
         "checked": false,
         "date": "Nov 14",
-        "long_press": 43,
+        "long_press": 20,
         "messages": 1,
         "selected": false,
         "sender": "Bob",
         "snippet": "",
         "starred": false,
         "subject": "Q3 numbers",
-        "swipe_end": 45,
-        "swipe_start": 44,
+        "swipe_end": 22,
+        "swipe_start": 21,
         "thread": "00000000-0000-0007-0000-000000000000",
         "unread": false
       }
@@ -146,43 +146,43 @@
   "reader": {
     "actions": [
       {
-        "action": 46,
+        "action": 24,
         "icon": "archive",
         "label": "Archive"
       },
       {
-        "action": 47,
+        "action": 25,
         "icon": "delete",
         "label": "Trash"
       },
       {
-        "action": 48,
+        "action": 26,
         "icon": "report",
         "label": "Junk"
       },
       {
-        "action": 49,
+        "action": 27,
         "icon": "mark_email_read",
         "label": "Mark read"
       },
       {
-        "action": 52,
+        "action": 30,
         "icon": "drive_file_move",
         "label": "Move…"
       },
       {
-        "action": 54,
+        "action": 32,
         "icon": "reply",
         "label": "Reply"
       }
     ],
     "close": {
-      "action": 65,
+      "action": 43,
       "icon": "close",
       "label": "Close message"
     },
     "maximize": {
-      "action": 67,
+      "action": 45,
       "icon": "open_in_full",
       "label": "Maximize message"
     },
@@ -190,42 +190,42 @@
       {
         "actions": [
           {
-            "action": 57,
+            "action": 35,
             "icon": "reply",
             "label": "Reply"
           },
           {
-            "action": 58,
+            "action": 36,
             "icon": "reply_all",
             "label": "Reply all"
           },
           {
-            "action": 59,
+            "action": 37,
             "icon": "forward",
             "label": "Forward"
           },
           {
-            "action": 60,
+            "action": 38,
             "icon": "mark_email_read",
             "label": "Mark read"
           },
           {
-            "action": 61,
+            "action": 39,
             "icon": "star",
             "label": "Star"
           },
           {
-            "action": 62,
+            "action": 40,
             "icon": "edit",
             "label": "Make a rule…"
           },
           {
-            "action": 63,
+            "action": 41,
             "icon": "archive",
             "label": "Archive"
           },
           {
-            "action": 64,
+            "action": 42,
             "icon": "delete",
             "label": "Trash"
           }
@@ -239,13 +239,13 @@
         "snippet": "Lunch at noon?",
         "status": "Loading…",
         "to": "alice@example.com",
-        "toggle": 56
+        "toggle": 34
       }
     ],
     "next": {
       "date": "Nov 14",
       "open": {
-        "action": 55,
+        "action": 33,
         "icon": "expand_more",
         "label": "Next conversation"
       },
@@ -254,24 +254,24 @@
     },
     "overflow": [
       {
-        "action": 50,
+        "action": 28,
         "icon": "star",
         "label": "Star"
       },
       {
-        "action": 51,
+        "action": 29,
         "icon": "push_pin",
         "label": "Pin"
       },
       {
-        "action": 53,
+        "action": 31,
         "icon": "edit",
         "label": "Make a rule…"
       }
     ],
     "position": "1 of 2",
     "refresh": {
-      "action": 66,
+      "action": 44,
       "icon": "sync",
       "label": "Refresh"
     },
@@ -283,7 +283,7 @@
   "top_bar": {
     "actions": [
       {
-        "action": 24,
+        "action": 1,
         "icon": "search",
         "label": "Search or run a command"
       }

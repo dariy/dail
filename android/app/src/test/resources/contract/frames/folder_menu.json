@@ -6,52 +6,52 @@
         "email": "alice@example.com",
         "fold": {
           "a11y": "alice@example.com folders",
-          "action": 50,
+          "action": 19,
           "collapsed": false
         },
         "mailboxes": [
           {
             "a11y": "Inbox, 1 unread",
-            "action": 34,
+            "action": 3,
             "icon": "inbox",
             "label": "Inbox",
-            "long_press": 35,
+            "long_press": 4,
             "selected": true,
             "unread": 1
           },
           {
             "a11y": "Sent",
-            "action": 36,
+            "action": 5,
             "icon": "send",
             "label": "Sent",
-            "long_press": 37,
+            "long_press": 6,
             "selected": false,
             "unread": 0
           },
           {
             "a11y": "Drafts",
-            "action": 38,
+            "action": 7,
             "icon": "draft",
             "label": "Drafts",
-            "long_press": 39,
+            "long_press": 8,
             "selected": false,
             "unread": 0
           },
           {
             "a11y": "Archive",
-            "action": 40,
+            "action": 9,
             "icon": "archive",
             "label": "Archive",
-            "long_press": 41,
+            "long_press": 10,
             "selected": false,
             "unread": 0
           },
           {
             "a11y": "Lists",
-            "action": 42,
+            "action": 11,
             "fold": {
               "a11y": "Lists subfolders",
-              "action": 42,
+              "action": 11,
               "collapsed": false
             },
             "icon": "folder",
@@ -61,35 +61,35 @@
           },
           {
             "a11y": "rust",
-            "action": 43,
+            "action": 12,
             "depth": 1,
             "icon": "folder",
             "label": "rust",
-            "long_press": 44,
+            "long_press": 13,
             "selected": false,
             "unread": 0
           },
           {
             "a11y": "Work",
-            "action": 46,
+            "action": 15,
             "fold": {
               "a11y": "Work subfolders",
-              "action": 45,
+              "action": 14,
               "collapsed": false
             },
             "icon": "folder",
             "label": "Work",
-            "long_press": 47,
+            "long_press": 16,
             "selected": false,
             "unread": 0
           },
           {
             "a11y": "Clients",
-            "action": 48,
+            "action": 17,
             "depth": 1,
             "icon": "folder",
             "label": "Clients",
-            "long_press": 49,
+            "long_press": 18,
             "selected": false,
             "unread": 0
           }
@@ -100,7 +100,7 @@
     "footer": [
       {
         "a11y": "Settings",
-        "action": 51,
+        "action": 20,
         "icon": "settings",
         "label": "Settings",
         "selected": false,
@@ -108,7 +108,7 @@
       },
       {
         "a11y": "About",
-        "action": 52,
+        "action": 21,
         "icon": "info",
         "label": "About",
         "selected": false,
@@ -116,7 +116,7 @@
       },
       {
         "a11y": "Add account",
-        "action": 53,
+        "action": 22,
         "icon": "add",
         "label": "Add account",
         "selected": false,
@@ -127,7 +127,7 @@
     "rail": false
   },
   "fab": {
-    "action": 62,
+    "action": 31,
     "icon": "edit",
     "label": "Compose"
   },
@@ -145,37 +145,37 @@
     "rows": [
       {
         "a11y": "unread, Carol, Lunch?, Nov 14",
-        "action": 54,
+        "action": 23,
         "attachments": false,
         "checked": false,
         "date": "Nov 14",
-        "long_press": 55,
+        "long_press": 24,
         "messages": 1,
         "selected": false,
         "sender": "Carol",
         "snippet": "Lunch at noon?",
         "starred": false,
         "subject": "Lunch?",
-        "swipe_end": 57,
-        "swipe_start": 56,
+        "swipe_end": 26,
+        "swipe_start": 25,
         "thread": "00000000-0000-0007-0000-000000000002",
         "unread": true
       },
       {
         "a11y": "Bob, Q3 numbers, Nov 14",
-        "action": 58,
+        "action": 27,
         "attachments": false,
         "checked": false,
         "date": "Nov 14",
-        "long_press": 59,
+        "long_press": 28,
         "messages": 1,
         "selected": false,
         "sender": "Bob",
         "snippet": "",
         "starred": false,
         "subject": "Q3 numbers",
-        "swipe_end": 61,
-        "swipe_start": 60,
+        "swipe_end": 30,
+        "swipe_start": 29,
         "thread": "00000000-0000-0007-0000-000000000000",
         "unread": false
       }
@@ -185,53 +185,53 @@
   },
   "menu": {
     "close": {
-      "action": 72,
+      "action": 41,
       "icon": "close",
       "label": "Close"
     },
     "items": [
       {
-        "action": 63,
+        "action": 32,
         "icon": "add",
         "label": "New subfolder…"
       },
       {
-        "action": 64,
+        "action": 33,
         "icon": "edit",
         "label": "Rename…"
       },
       {
-        "action": 65,
+        "action": 34,
         "icon": "push_pin",
         "label": "Pin to Favourites"
       },
       {
-        "action": 66,
+        "action": 35,
         "icon": "visibility_off",
         "label": "Hide folder"
       },
       {
-        "action": 67,
+        "action": 36,
         "icon": "open_in_full",
         "label": "Focus this mailbox"
       },
       {
-        "action": 68,
+        "action": 37,
         "icon": "mark_email_read",
         "label": "Mark all as read"
       },
       {
-        "action": 69,
+        "action": 38,
         "icon": "drive_file_move",
         "label": "Apply rules"
       },
       {
-        "action": 70,
+        "action": 39,
         "icon": "cloud_off",
         "label": "Offline window…"
       },
       {
-        "action": 71,
+        "action": 40,
         "icon": "delete",
         "label": "Delete…"
       }
@@ -242,13 +242,13 @@
   "top_bar": {
     "actions": [
       {
-        "action": 33,
+        "action": 2,
         "icon": "search",
         "label": "Search or run a command"
       }
     ],
     "navigation": {
-      "action": 32,
+      "action": 1,
       "icon": "menu",
       "label": "Mailboxes"
     },

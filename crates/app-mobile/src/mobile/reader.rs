@@ -489,7 +489,7 @@ impl Mobile {
         let close = self.button(
             "close",
             i18n::s(Key::CloseMessage),
-            Act::Run(Command::CloseThread {}),
+            Act::CloseThread(thread.id),
         );
         let refresh = self.button("sync", i18n::s(Key::Refresh), Act::Reload(thread.account));
         Some(Reader {

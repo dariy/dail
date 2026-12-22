@@ -2,18 +2,18 @@
   "back": false,
   "banner": {
     "action": {
-      "action": 25,
+      "action": 14,
       "label": "Open"
     },
     "dismiss": {
-      "action": 26,
+      "action": 15,
       "label": "Skip"
     },
     "info": true,
     "text": "dail 9.0.0 is available"
   },
   "fab": {
-    "action": 24,
+    "action": 11,
     "icon": "edit",
     "label": "Compose"
   },
@@ -31,37 +31,37 @@
     "rows": [
       {
         "a11y": "unread, Carol, Lunch?, Nov 14",
-        "action": 16,
+        "action": 3,
         "attachments": false,
         "checked": false,
         "date": "Nov 14",
-        "long_press": 17,
+        "long_press": 4,
         "messages": 1,
         "selected": false,
         "sender": "Carol",
         "snippet": "Lunch at noon?",
         "starred": false,
         "subject": "Lunch?",
-        "swipe_end": 19,
-        "swipe_start": 18,
+        "swipe_end": 6,
+        "swipe_start": 5,
         "thread": "00000000-0000-0007-0000-000000000002",
         "unread": true
       },
       {
         "a11y": "Bob, Q3 numbers, Nov 14",
-        "action": 20,
+        "action": 7,
         "attachments": false,
         "checked": false,
         "date": "Nov 14",
-        "long_press": 21,
+        "long_press": 8,
         "messages": 1,
         "selected": false,
         "sender": "Bob",
         "snippet": "",
         "starred": false,
         "subject": "Q3 numbers",
-        "swipe_end": 23,
-        "swipe_start": 22,
+        "swipe_end": 10,
+        "swipe_start": 9,
         "thread": "00000000-0000-0007-0000-000000000000",
         "unread": false
       }
@@ -73,13 +73,13 @@
   "top_bar": {
     "actions": [
       {
-        "action": 15,
+        "action": 2,
         "icon": "search",
         "label": "Search or run a command"
       }
     ],
     "navigation": {
-      "action": 14,
+      "action": 1,
       "icon": "menu",
       "label": "Mailboxes"
     },

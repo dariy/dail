@@ -426,3 +426,47 @@ fn a_row_tapped_beside_the_composer_shows_its_thread_and_keeps_the_draft() {
     assert_eq!(phone.state().view.thread, Some(row.thread));
     assert_eq!(&*phone.state().drafts[&id].subject, "Kept");
 }
+
+/// FLOW-6: a file's remove button names the file. Once another channel removed the file before
+/// it, a tap on a frame that still showed it does nothing (its index is the next file's now), and
+/// a second tap before the first one's answer does nothing either.
+#[test]
+fn a_remove_tap_removes_the_file_it_showed() {
+    let (mut phone, id) = composing();
+    for path in ["/files/a.pdf", "/files/b.pdf", "/files/c.pdf"] {
+        phone.dispatch(Command::AttachFile {
+            draft: id,
+            path: path.to_owned(),
+            index: None,
+        });
+    }
+    let shown = composer(&mut phone).attachments;
+    let remove_a = shown[0].remove.unwrap();
+    // An agent removes a.pdf: b.pdf is at index 0 now.
+    phone.dispatch(Command::RemoveAttachment {
+        draft: id,
+        index: 0,
+    });
+    let files = composer(&mut phone).attachments;
+    assert_eq!(files[0].name, "b.pdf");
+    assert_ne!(files[0].remove, Some(remove_a), "another file, another ID");
+    assert!(phone.tap(remove_a).is_empty());
+    assert_eq!(phone.state().drafts[&id].attachments.len(), 2);
+    // A double tap read against the same state: one removal.
+    let remove_b = files[0].remove.unwrap();
+    let state = phone.state().clone();
+    let first = phone
+        .mobile
+        .event(UiEvent::Tap { action: remove_b }, &state);
+    let second = phone
+        .mobile
+        .event(UiEvent::Tap { action: remove_b }, &state);
+    assert_eq!(
+        requests_of(&first),
+        [Command::RemoveAttachment {
+            draft: id,
+            index: 0
+        }]
+    );
+    assert!(second.is_empty());
+}

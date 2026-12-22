@@ -249,10 +249,11 @@ fun ThreadRow(
  * does: the swipe never needs the screen's edge (MISC-1 had the row's half and Material's
  * release velocity, which a slowing thumb read as a flick back and cancelled).
  *
- * The drag state is remembered across frames, but action IDs are per frame (the presenter
- * forgets the old ones), so the callback reads the row of the current frame (MISC-1): with the
- * row captured at the first composition, every swipe after the first new frame sent a stale ID
- * and did nothing.
+ * The drag state is remembered across frames, but a row's action IDs are not forever: a row
+ * keeps them while it stays on screen (FLOW-6), the presenter forgets them a few frames after it
+ * leaves, and a row whose actions change (threads checked, another thread there) gets new ones.
+ * So the callback reads the row of the current frame (MISC-1): with the row captured at the first
+ * composition, a swipe could send an ID the presenter no longer knows, which does nothing.
  */
 @Composable
 private fun SwipeRow(

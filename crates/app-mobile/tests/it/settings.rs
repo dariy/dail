@@ -883,3 +883,45 @@ fn edit_servers_changes_a_server_and_tests_the_login() {
     phone.tap(sheet.back.action);
     assert!(phone.frame().setup.is_none());
 }
+
+/// FLOW-6: a double tap on a palette row chooses once. The second tap comes before the next
+/// frame, whose rows are of the next step; it must not choose the row there at its place.
+#[test]
+fn a_double_tap_on_a_rule_step_row_chooses_once() {
+    let at_first_step = || {
+        let mut phone = Phone::inbox(360, 800);
+        let rules = page(&mut phone, SettingsSection::Rules);
+        phone.tap(button(&rules, "Add a rule…"));
+        let sheet = phone.frame().palette.unwrap();
+        assert_eq!(sheet.prompt.as_deref(), Some("Match mail by what?"));
+        let row = sheet.sections[0].rows[0].action;
+        (phone, row)
+    };
+    let (mut once, row) = at_first_step();
+    once.tap(row);
+    let want = once.frame().palette.unwrap();
+    assert_ne!(want.prompt.as_deref(), Some("Match mail by what?"));
+    let (mut twice, row) = at_first_step();
+    twice.tap(row);
+    twice.tap(row);
+    let got = twice.frame().palette.unwrap();
+    assert_eq!(
+        (got.prompt, got.query.text),
+        (want.prompt, want.query.text),
+        "the second tap chose nothing"
+    );
+}
+
+/// FLOW-6: a provider, then *Next*, with no frame between: both run, as a button of the same
+/// step keeps working after a tap that did not change the step.
+#[test]
+fn a_provider_then_next_runs_before_the_next_frame() {
+    let mut phone = Phone::new(app_core::AppState::default(), 360, 800);
+    let first = phone.frame().setup.unwrap();
+    let next = sheet_button(&first, "Next");
+    phone.tap(first.presets[1].action);
+    phone.tap(next);
+    let sheet = phone.frame().setup.unwrap();
+    assert_ne!(sheet.step, first.step, "Next ran");
+    assert!(sheet.presets.is_empty(), "past the provider step");
+}

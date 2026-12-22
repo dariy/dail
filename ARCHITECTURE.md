@@ -2116,7 +2116,8 @@ with `Origin::Gui` and hands its frames to Compose as JSON.
   first `app_front::status` problem and its fix (for a dail server's refusal, `Fix::Refused`, *Retry all* and a `dismiss` = *Dismiss* from `actions::rejection_actions`, SRV-7); with no problem, news with `info: true` and a second `dismiss` button:
   the first-run question about update checks, or a new version with *Open* = the release page and *Skip*), `snackbar` (a send counting down with Undo = `cancel_send`, a
   rejection, or the latest undoable action with Undo for 6 s), `theme`, `about`, `palette`, `result` (below), `menu`
-  (below), `back` and `wants_tick`.
+  (below), `back` and `wants_tick`. Two frames over one state are equal but for `revision`: an action on screen keeps
+  its ID (FLOW-6, *Actions* below), and `theme` comes only with the first frame and after a change.
 - **Folder actions** (TCH-4). A long press on a folder in the drawer (`DrawerItem.long_press`, an optional action id,
   omitted when absent) opens `menu`, an `ActionSheet { title, items: [Button], close }`: a generic list of actions on
   one thing, today a folder's. `title` is the folder's name (`mailbox_name`, cleaned plain text), `items` are
@@ -2216,11 +2217,25 @@ with `Origin::Gui` and hands its frames to Compose as JSON.
   top bar): zooming in hides the sidebar, then the list; zooming out brings them back, one step per
   gesture; the text size never changes and the step stays across threads. Kotlin's drawer sheet and rail take no window
   insets of their own (the Scaffold's padding has them), which kept the landscape drawer too wide and misaligned.
-- **Actions.** Everything tappable carries an action ID from the frame's table (`Tap`, `LongPress`, `Swipe`). IDs only
-  grow, and the table holds those of the four newest frames (`KEPT_FRAMES`): a tick or a reply can make a frame the host
-  has not drawn yet, and a tap on the one on screen must not be lost. An older ID is ignored, never taken for another
-  action. An earlier frame's palette row, palette Back or setup button runs only while that frame showed the step and
-  rows the current one does (`steps`): once the step changed, it would mean something else.
+- **Actions.** Everything tappable carries an action ID from the frame's table (`Tap`, `LongPress`, `Swipe`;
+  `mobile/table.rs`). An action keeps its ID while it stays on screen (FLOW-6): a frame gives an action that one of the
+  four newest frames (`KEPT_FRAMES`) showed that frame's ID, found through an index keyed by the hash of the action's
+  `Debug` text (`Act` holds commands, which have no `Hash`) and confirmed by `==`. So a tap on a frame many builds old
+  still runs while its action is on screen (ticks and replies make frames the host has not drawn yet), and frames over
+  one state are equal but for `revision`, so the apps can skip what did not change. A new action gets a new ID (they
+  only grow); an ID is unique within a frame (the apps key palette rows and setup tabs by it) and never given to another
+  action. Once no kept frame shows an action, its ID is forgotten and ignored, so the table holds at most four frames'
+  actions. A frame walks each fingerprint's IDs once (a cursor per fingerprint), so a body with thousands of links to
+  one target costs no lookup per pair. Since a stale tap runs against the current state, an action names everything
+  it acts on: a file's remove button its path as well as its index (`Act::RemoveFile`, which runs only while the draft
+  has that file there, and once until its answer), the snackbar's Undo the step it offered (`Act::Undo`, once: a tap hides the offer at once), the
+  reader's close button its thread, a suggested contact its draft. A palette row or Back keeps its ID only within its
+  step, and runs only while the newest frame shows that step (`Steps`: the prompt, query, sections and rows); a setup
+  button the same with the setup's title and step: once the step changed, it would mean something else. A tap that
+  leaves the palette's step (a row, Back, a flow) ends it at once, and a setup button that changes the setup's step
+  does the same, so the second tap of a double tap before the next frame does nothing; a provider and then *Next* of
+  the same step both run. Toggles (a fold, the quote, maximize, the sidebar, raw data) and Back act on what is there
+  when the tap comes, as before.
   So a callback that outlives a frame (a remembered swipe state's `confirmValueChange`) must read the current frame's
   row through `rememberUpdatedState`, never the one it was created with (MISC-1). Kotlin never builds a command. A row's tap opens its thread (toggles its check while threads are checked), a long
   press checks it (with `haptic`), a swipe to the start archives and to the end trashes (with `haptic`). While

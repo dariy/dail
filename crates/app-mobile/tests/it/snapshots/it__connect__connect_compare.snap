@@ -33,6 +33,6 @@ expression: "&compare"
   "back": {
     "icon": "arrow_back",
     "label": "Back",
-    "action": 31
+    "action": 14
   }
 }

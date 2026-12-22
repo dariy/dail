@@ -23,12 +23,12 @@ expression: "&address"
   "actions": [
     {
       "label": "Scan QR code",
-      "action": 19
+      "action": 10
     }
   ],
   "back": {
     "icon": "arrow_back",
     "label": "Back",
-    "action": 20
+    "action": 11
   }
 }
