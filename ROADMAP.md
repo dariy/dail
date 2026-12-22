@@ -1498,7 +1498,7 @@ the desktop and the TUI share the session and gain too. All new text ships in th
   the newest screen; `blob`, `background` and `import` read the handle without waiting on `dail-ui`
 - [x] FLOW-6 (S) [mobile]: an action keeps its ID while it stays on screen, so a tap on a frame some builds old still
   works (today a tap behind four frame jobs is ignored) and frames over one state are equal but for `revision`
-- [ ] FLOW-7 (S) [mobile][kt][ios]: `next_tick_ms` replaces `wants_tick`: the next moment something on screen changes
+- [x] FLOW-7 (S) [mobile][kt][ios]: `next_tick_ms` replaces `wants_tick`: the next moment something on screen changes
   with the clock (countdown, snackbar, undo window, mark-as-read timer, ages at the minute). No more frame every second
   on Android; iOS, which never ticks today, ticks when due. A frame contract change
 - [ ] FLOW-8 (S) [mobile]: the pull spinner answers the user's pull only, until what the screen shows is fresh or 15 s
