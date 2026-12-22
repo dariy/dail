@@ -123,6 +123,12 @@ impl Bodies {
         self.requested = None;
     }
 
+    /// Whether the bodies on screen answer the open thread as it is now: no request is out, and
+    /// none is due (no body state changed since the last answer).
+    pub fn fresh(&self, state: &AppState) -> bool {
+        self.requested.is_none() && self.shown.is_some() && self.shown == key(state)
+    }
+
     /// Takes the bodies out of the reply to the request for `thread` (`None` if it was rejected
     /// or the session failed).
     pub fn accept(&mut self, thread: ThreadId, receipt: Option<&CommandReceipt>) {

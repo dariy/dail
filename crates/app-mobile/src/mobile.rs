@@ -34,6 +34,7 @@ use crate::frame::{
 use crate::request::{Purpose, Reply, Request};
 
 mod connect;
+mod pull;
 mod reader;
 pub use reader::preview_text;
 mod settings;
@@ -73,7 +74,8 @@ enum Act {
     AboutPage(usize),
     /// Maximize the message pane, or restore the panes (MISC-14).
     Maximize,
-    /// Reload the open message (MISC-57): sync its account and read its bodies again.
+    /// Reload the open message (MISC-57): fetch its missing and failed bodies again (`open_thread`),
+    /// read them again and sync its account.
     Reload(AccountId),
     /// Add a suggested contact to a recipient field of this draft, while the composer has it.
     Suggest(DraftId, Field, Addr),
@@ -294,6 +296,8 @@ pub struct Mobile {
     offered: bool,
     /// Mark as read after a delay (UX-5, MISC-47): the desktop's timer, counted while visible.
     autoread: app_front::autoread::AutoRead,
+    /// The user's pull, while its spinner turns (FLOW-8).
+    pull: Option<pull::Pull>,
 }
 
 impl Default for Mobile {
@@ -382,6 +386,7 @@ impl Mobile {
             connect: None,
             offered: false,
             autoread: app_front::autoread::AutoRead::default(),
+            pull: None,
         }
     }
 
@@ -543,7 +548,10 @@ impl Mobile {
                 Vec::new()
             }
             UiEvent::Back => self.back(state),
-            UiEvent::Refresh => vec![Request::user(Command::SyncNow { account: None })],
+            UiEvent::Refresh => {
+                self.pull = Some(pull::Pull::new(pull::On::List, now));
+                vec![Request::user(Command::SyncNow { account: None })]
+            }
             UiEvent::Notification { act } => {
                 act.commands(state).into_iter().map(Request::user).collect()
             }
@@ -731,6 +739,7 @@ impl Mobile {
     /// - the mark-as-read timer of the open message (none once it fired, or while hidden);
     /// - the top bar's `synced 2m ago · next in 45s`, when its age or countdown moves on;
     /// - the list's dates (`09:41`, `Nov 14`, the date groups), at local midnight;
+    /// - the pull's spinner, at its cap (`pull::CAP_MS`) if what it waits for has not come;
     /// - the fallback, the next minute of the clock, for ages with no due time of their own:
     ///   the settings (the synced settings' and the devices' ages, the Appearance preview's
     ///   times) and a query's result.
@@ -768,10 +777,11 @@ impl Mobile {
         let dates = accounts.then(|| format::next_local_midnight(now, self.zone));
         let fallback = (state.view.settings.is_some() || self.result.is_some())
             .then(|| (now.div_euclid(MINUTE_MS) + 1).saturating_mul(MINUTE_MS));
+        let pull = self.pull.as_ref().map(pull::Pull::ends_at).filter(future);
         let due = sends
             .chain(
                 [
-                    notice, undo, typing, connect, autoread, synced, dates, fallback,
+                    notice, undo, typing, connect, autoread, synced, dates, fallback, pull,
                 ]
                 .into_iter()
                 .flatten(),
@@ -820,9 +830,17 @@ impl Mobile {
             Act::Back => self.back(state),
             Act::Reload(account) => {
                 self.bodies.reload();
-                vec![Request::user(Command::SyncNow {
-                    account: Some(account),
-                })]
+                // `open_thread` fetches its missing and failed bodies again, in flight in the
+                // state (`bodies_in_flight`) until each ends: what the pull's spinner waits for.
+                let open = state.view.thread.map(|thread| {
+                    self.pull = Some(pull::Pull::new(pull::On::Reader(thread), self.now_ms()));
+                    Request::user(Command::OpenThread { id: thread })
+                });
+                open.into_iter()
+                    .chain([Request::user(Command::SyncNow {
+                        account: Some(account),
+                    })])
+                    .collect()
             }
             Act::Maximize => {
                 // The largest pinch step (MISC-6), or back to none; it stays across threads.
@@ -1174,6 +1192,11 @@ impl Mobile {
 
     /// Whether the open message is on screen: its pane or page is shown and nothing covers it
     /// (a modal drawer, About, the setup, the palette, a result or a preview).
+    /// Whether the reader's reload of `thread` turns the pull's spinner (FLOW-8).
+    fn pulling_on(&self, thread: ThreadId) -> bool {
+        self.pull.as_ref().map(pull::Pull::on) == Some(pull::On::Reader(thread))
+    }
+
     fn reader_on_screen(&self, state: &AppState) -> bool {
         let panes = self.panes(state, self.class());
         (panes.kinds.contains(&PaneKind::Reader) || panes.page.is_some())
@@ -1254,6 +1277,13 @@ impl Mobile {
             palette: None,
             setup: self.setup_step(),
         };
+        // The pull's spinner stops once what the screen shows is fresh, or at its cap (FLOW-8).
+        let now = self.now_ms();
+        if let Some(mut pull) = self.pull.take()
+            && pull.turns(state, &self.bodies, now)
+        {
+            self.pull = Some(pull);
+        }
         let class = self.class();
         let Panes {
             kinds,
@@ -1852,7 +1882,7 @@ impl Mobile {
             offset,
             density,
             checked: state.view.checked.len(),
-            refreshing: !status::can_sync(state),
+            refreshing: self.pull.as_ref().map(pull::Pull::on) == Some(pull::On::List),
             rows,
             server: sheet::server_state(state),
             empty,

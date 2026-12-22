@@ -284,7 +284,8 @@ pub struct List {
     pub density: Density,
     /// Checked threads (a bulk bar shows while any are).
     pub checked: usize,
-    /// A sync is running (pull to refresh shows its spinner).
+    /// The user's pull to refresh is not answered yet: its spinner shows until the mailboxes on
+    /// screen are fetched, or 15 s pass (FLOW-8). Background sync never sets it.
     pub refreshing: bool,
     /// The rows of the window.
     pub rows: Vec<Row>,
@@ -414,7 +415,8 @@ pub struct Reader {
     /// A short pull past the top of the body (MISC-57): syncs the thread's account and reads
     /// its bodies again. A longer pull turns to [`Reader::previous`]. TalkBack's custom action.
     pub refresh: Button,
-    /// A sync is running (the pull's spinner).
+    /// The user's reload is not answered yet: its spinner shows until the thread's bodies are
+    /// fetched (or failed), or 15 s pass (FLOW-8). Background sync never sets it.
     pub refreshing: bool,
     /// Where it is in the list (`2 of 14`); not drawn since the pager went (MISC-5).
     #[serde(default, skip_serializing_if = "Option::is_none")]

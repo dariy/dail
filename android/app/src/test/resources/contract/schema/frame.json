@@ -1269,7 +1269,7 @@
           "type": "integer"
         },
         "refreshing": {
-          "description": "A sync is running (pull to refresh shows its spinner).",
+          "description": "The user's pull to refresh is not answered yet: its spinner shows until the mailboxes on\nscreen are fetched, or 15 s pass (FLOW-8). Background sync never sets it.",
           "type": "boolean"
         },
         "rows": {
@@ -1757,7 +1757,7 @@
           "description": "A short pull past the top of the body (MISC-57): syncs the thread's account and reads\nits bodies again. A longer pull turns to [`Reader::previous`]. TalkBack's custom action."
         },
         "refreshing": {
-          "description": "A sync is running (the pull's spinner).",
+          "description": "The user's reload is not answered yet: its spinner shows until the thread's bodies are\nfetched (or failed), or 15 s pass (FLOW-8). Background sync never sets it.",
           "type": "boolean"
         },
         "subject": {

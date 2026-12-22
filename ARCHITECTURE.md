@@ -2127,9 +2127,9 @@ with `Origin::Gui` and hands its frames to Compose as JSON.
   (`ConnectFlow::grace_ends`); the open message's mark-as-read timer (a probe of a copy of `AutoRead`; none once it
   fired, or while hidden); the top bar's `synced 2m ago · next in 45s` when its age or its countdown moves on
   (`status::sync_text_changes_at`: the next whole minute, hour or day since the sync, `format::age_changes_at`; the
-  poll's next second, minute or hour, `format::until_changes_at`); and the list's dates and date groups at local
-  midnight (`format::next_local_midnight`, early rather than late when the offset changes that night). One fallback
-  has no due time of its own: while the settings or a query's result is open, the next minute of the clock (the
+  poll's next second, minute or hour, `format::until_changes_at`); the pull spinner's 15 s cap (FLOW-8); and the
+  list's dates and date groups at local midnight (`format::next_local_midnight`, early rather than late when the
+  offset changes that night). One fallback has no due time of its own: while the settings or a query's result is open, the next minute of the clock (the
   synced settings' and the devices' ages, *checked 5m ago*, the Appearance preview's times). A quiet inbox so makes
   no frame until its age next moves on, and an open message none once it is marked read. A frame reads the clock
   once (`Mobile::frame`): what it shows and its `next_tick_ms` count from the same moment, so a due time cannot fall
@@ -2442,9 +2442,24 @@ with `Origin::Gui` and hands its frames to Compose as JSON.
   default keys has one Android delivers, in both presets, and some key event produces each of them.
 - **The list** is a window of rows around what Kotlin reports visible (`Scrolled{first, count}`, ±20 rows), with
   `total` for `LazyColumn`; the thread IDs are cached per `AppState.revision`. Rows come in the `list_density`
-  (cozy, compact, preview) and carry the account's tag with two accounts or more; `refreshing` is true while a sync
-  runs (`!status::can_sync`), and the list has an empty text per case. `tests/it/list.rs` has an ignored measurement,
-  `scale_a_frame_over_100k_threads` (`--release --ignored`): with the listing cached a frame takes well under 8 ms.
+  (cozy, compact, preview) and carry the account's tag with two accounts or more, and the list has an empty text per
+  case. `tests/it/list.rs` has an ignored measurement, `scale_a_frame_over_100k_threads` (`--release --ignored`): with
+  the listing cached a frame takes well under 8 ms.
+- **The pull spinner** (FLOW-8). `List.refreshing` and `Reader.refreshing` answer the user's pull only: `refresh` (the
+  list's pull) and the reader's reload (MISC-57) start a `mobile::pull::Pull`, and it ends once what the screen shows
+  is fresh, or 15 s after the pull (`pull::CAP_MS`, a cause of `next_tick_ms`). The presenter reads that from the
+  state it projects. The list is fresh once each mailbox it shows (`view.mailbox`, every inbox for the unified inbox)
+  was seen in `status.fetching` and left it (`envelopes_fetched` or its `sync_failed`), or its account was seen
+  syncing and stopped (a failed listing). Frames are coalesced, so a step can start and end between two of them:
+  the times the state keeps count as well, each at or after the pull: the mailbox's `last_fetch_ms`, its account's
+  `last_error.at_ms` (for that mailbox, or for the whole account without one). A search shows no mailbox and waits
+  for a round to end (an account seen syncing, or a `last_sync_ms` since the pull, and none syncing). What the reader
+  shows is its bodies: the reload submits `open_thread` for the thread (it fetches each body that is not fetched,
+  failed ones included, and holds them in `status.bodies_in_flight` until each ends), then `sync_now` for its
+  account. The reader is fresh once its bodies answer the thread as it is (`Bodies::fresh`) and none of its messages
+  is in `status.bodies_in_flight` or still `not_fetched`; with every body fetched, that is once the shown bodies are
+  read again. It stops when another thread opens. A poll, an IDLE wake, a refresh on open or `online` turn no
+  spinner: background sync shows only in the top bar's subtitle. `tests/it/pull.rs`.
 - **The message page** (MISC-18; it replaced MISC-17's sheet).
   - **The frame.** On a compact window an open thread keeps `layout.panes = [list]` and carries the message as
     `layout.page = reader`. The top bar is the list's, there is no floating button, and Back closes the page.

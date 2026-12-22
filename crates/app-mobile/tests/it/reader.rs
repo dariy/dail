@@ -339,9 +339,13 @@ fn a_short_pull_reloads_the_message() {
     let account = phone.state().threads[&threads[0]].account;
     assert_eq!(
         phone.tap(reader.refresh.action),
-        [Command::SyncNow {
-            account: Some(account)
-        }]
+        [
+            Command::OpenThread { id: threads[0] },
+            Command::SyncNow {
+                account: Some(account)
+            }
+        ],
+        "its bodies first (FLOW-8), then its account"
     );
     // The bodies are read again with the next frame.
     let state = phone.state().clone();

@@ -19,6 +19,7 @@ mod list;
 mod message_actions;
 mod overflow;
 mod palette;
+mod pull;
 mod reader;
 mod settings;
 mod share;

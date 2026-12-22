@@ -495,7 +495,7 @@ impl Mobile {
         Some(Reader {
             close,
             refresh,
-            refreshing: !app_front::status::can_sync(state),
+            refreshing: self.pulling_on(thread.id),
             maximize: None,
             thread: thread.id,
             subject: match thread.subject.trim() {
