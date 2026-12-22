@@ -1501,9 +1501,9 @@ the desktop and the TUI share the session and gain too. All new text ships in th
 - [x] FLOW-7 (S) [mobile][kt][ios]: `next_tick_ms` replaces `wants_tick`: the next moment something on screen changes
   with the clock (countdown, snackbar, undo window, mark-as-read timer, ages at the minute). No more frame every second
   on Android; iOS, which never ticks today, ticks when due. A frame contract change
-- [ ] FLOW-8 (S) [mobile]: the pull spinner answers the user's pull only, until what the screen shows is fresh or 15 s
+- [x] FLOW-8 (S) [mobile]: the pull spinner answers the user's pull only, until what the screen shows is fresh or 15 s
   pass; background sync shows in the top bar's subtitle only. No new control
-- [ ] FLOW-9 (M) [core][mobile]: refresh what is on screen first: `sync_now` fetches the open mailbox before the round's
+- [x] FLOW-9 (M) [core][mobile]: refresh what is on screen first: `sync_now` fetches the open mailbox before the round's
   listing; the reader's reload is `open_thread` (its bodies again, in the foreground) and `sync_now` of its account;
   `Online` acts like a pull. No new control. A replay fixture pins the order
 
