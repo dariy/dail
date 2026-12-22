@@ -18,6 +18,7 @@ use tokio::task::{JoinHandle, JoinSet};
 
 use crate::audit::{AuditLog, AuditWriter};
 use crate::backend::Backend;
+use crate::bodies::BodyCache;
 use crate::clock::{Clock, SeedSource};
 use crate::connection::Connection;
 use crate::error::SyncError;
@@ -88,6 +89,8 @@ impl Drop for RemoteParts {
 #[derive(Clone)]
 pub struct SessionClient {
     backend: Arc<dyn Backend>,
+    /// The parsed bodies of the receipts' messages, shared by every client ([`crate::bodies`]).
+    bodies: Arc<BodyCache>,
     input: mpsc::Sender<Input>,
     state: watch::Receiver<Arc<AppState>>,
 }
@@ -133,6 +136,7 @@ impl Session {
         Ok(Self {
             client: SessionClient {
                 backend,
+                bodies: Arc::default(),
                 input: input_tx,
                 state: state_rx,
             },
@@ -247,7 +251,8 @@ impl std::fmt::Debug for SessionClient {
 impl SessionClient {
     /// Dispatches a command. The outer error means the session is gone; the inner one is the
     /// engine's rejection. Message bodies requested with `include_body` are read from the store
-    /// and added to the receipt ([`crate::bodies`]).
+    /// and added to the receipt after the engine answered, parsed on a blocking thread or taken
+    /// from the session's cache of parsed bodies ([`crate::bodies`]).
     pub async fn submit(&self, cmd: Command, origin: Origin) -> Result<SubmitResult, SyncError> {
         self.submit_with(cmd, origin, None, None).await
     }
@@ -285,17 +290,7 @@ impl SessionClient {
         seed: Option<u128>,
         device: Option<DeviceId>,
     ) -> Result<SubmitResult, SyncError> {
-        let bodies = match cmd {
-            Command::GetThread {
-                include_body: true,
-                rich_body,
-                ..
-            } => Some(rich_body),
-            Command::GetMessage {
-                include_body: true, ..
-            } => Some(false),
-            _ => None,
-        };
+        let bodies = crate::bodies::wants_bodies(&cmd);
         let (reply, response) = oneshot::channel();
         self.input
             .send(Input::Command {
@@ -309,7 +304,13 @@ impl SessionClient {
             .map_err(|_| SyncError::SessionClosed)?;
         let mut result = response.await.map_err(|_| SyncError::SessionClosed)?;
         if let (Some(rich), Ok(receipt)) = (bodies, &mut result) {
-            crate::bodies::attach_bodies(self.backend.as_ref(), &mut receipt.data, rich).await;
+            crate::bodies::attach_bodies(
+                self.backend.as_ref(),
+                &self.bodies,
+                &mut receipt.data,
+                rich,
+            )
+            .await;
         }
         Ok(result)
     }

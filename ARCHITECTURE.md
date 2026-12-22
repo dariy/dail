@@ -655,7 +655,14 @@ session wraps one in `RemoteBackend` (`Session::open_remote`, §5.6). Besides `e
 (`body: {state: "fetched", blob}`) of a `get_thread`/`get_message` receipt with `include_body` itself (`app_sync::bodies`): it
 parses each blob with `app_io::mime::parse_message` and puts `{text, text_source, attachments}` into the message's
 `untrusted_content.body`, dropping the blob ID. A `get_thread` with `rich_body` also gets the `document` of each HTML body
-(`parse_message_with_document`, §6); agents don't ask for it, `text` holds the same content.
+(`parse_message_with_document`, §6); agents don't ask for it, `text` holds the same content. The bodies are attached
+after the engine answered, in the caller's task, so the engine loop never waits for them; each parse runs on a blocking
+thread (`spawn_blocking`), never on an async worker, and its result is kept in the session's `BodyCache` (shared by
+every `SessionClient`) by blob ID and `rich` (FLOW-11). Blobs are content-addressed, so an entry never goes stale, and
+the parse reads nothing but the blob (no setting is part of the key). The cache holds at most
+`bodies::BODY_CACHE_BYTES` (4 MiB) of bodies, counted as their JSON, and drops the least recently used first; a body
+larger than that is not kept, and neither is a read or a parse that failed. A thread whose bodies arrive one by one
+thus reads and parses each body once, however often the reader asks for the thread.
 `LiveBackend::new(store, secrets, verifier, imap)` takes a `Store` (`ProfileStore` in production), a `SecretStore` (`KeyringSecrets`:
 the OS keyring via `keyring`, called on blocking threads), an `AccountVerifier` (`NetVerifier`) and an `ImapConnector`
 (`NetImap`: TCP → TLS or STARTTLS → greeting → LOGIN, 30 s timeout). `VerifyAccount` reads
@@ -1014,9 +1021,15 @@ channel), until either side closes it. `Connection::subscribe()` gives every fro
 channel fed by a task that watches on a second connection and reads `state` again after each notification, one read
 at a time. Its `changed()` fails once the owner goes away.
 
-`app_sync::Bridge<T>` connects a front-end whose UI thread never awaits (the GUI, the TUI) to a `Connection`. The UI
-calls `submit(tag, command)`; a task submits in order with the front-end's origin and returns `Reply { tag, name,
-result }` through a channel the UI drains (`replies()`); `state()` is the latest snapshot of `Connection::subscribe`.
+`app_sync::Bridge<T>` connects a front-end whose UI thread never awaits (the GUI, the TUI, the phones) to a
+`Connection`. The UI calls `submit(tag, command)`; a task submits in order with the front-end's origin and returns
+`Reply { tag, name, result }` through a channel the UI drains (`replies()`); `state()` is the latest snapshot of
+`Connection::subscribe`. The reader's body requests (`get_thread`/`get_message` with `include_body`,
+`bodies::wants_bodies`) go on a queue of their own, submitted in order among themselves next to the commands' queue
+(FLOW-11): a tap never waits for a body's read and parse, nor on a paired phone a body request for a mutation's round
+trip. Replies are in order within each queue; a body's may come before an earlier command's. A body request is a
+query: the engine answers it against its state when it takes it, at least as new as the state the UI read when it
+asked. Both queues stop when the session goes away; closing the bridge lets each finish what it holds.
 Every state change and reply calls the front-end's wake-up callback. `Bridge::own(session)` shuts the session down
 (drafts saved) when the bridge closes; `Bridge::attach(conn)` leaves the owner running. `is_gone()` says that the
 session went away (shut down, or the owner process ended). Only the `tui`, `cli`, `batch`, `mcp`
@@ -1084,8 +1097,10 @@ serve` (§5.6) runs the server; remote profiles (§5.6 *Remote profiles*, `app_s
   `agent` only `mcp` (and `mcp_allow_send` with `ServeOptions::allow_send`); others get `-32004`. `seed` (a `u128` as a
   decimal string) is the dispatch's `Ctx::id_seed` and the authenticated device its `Ctx::device`
   (`SessionClient::submit_from_device`), so IDs equal those the device made offline and an account it adds joins its
-  scope. The answers to each device's last 1024 `request_id`s are kept (`REPLAY_MEMORY`): a resend gets
-  the stored answer without a dispatch. Those of commands that are not queries (and not `start_pairing`, whose
+  scope. A query runs at once, outside the replay memory and its per-device lock: it changes nothing, so a resend
+  may run it again, and it never waits for the device's other submissions nor holds them up (a reader's body parse,
+  FLOW-11). The answers to each device's last 1024 other `request_id`s are kept (`REPLAY_MEMORY`), one submission of
+  a device at a time: a resend gets the stored answer without a dispatch. Those of commands (not `start_pairing`, whose
   receipt holds the pairing code) are also written to `<profile>/serve/answers/<device-id>.json` (user-only
   permissions, at most 1024, oldest first, rewritten after each such submission; read when the device first submits
   after a start; removed on `revoke_device`), so a device's replay after a restart of the server is not dispatched
@@ -1265,7 +1280,11 @@ set; `config.toml` keeps no accounts, ERR108 unchanged); the engine writes `[rem
   notification of at most `rpc::SNAPSHOT_LIMIT` (256 MiB); a longer line ends the connection.
 - **`Connection::Remote`** (`RemoteSession::submit(cmd, origin)`), by `Command::placement()`: `client` and
   `client_with_blob` → the local session only. Without a pinned link everything is local. A `server` query → the server
-  while connected (its receipt, with bodies), else the mirror. Any other `server`/`server_with_upload` command →
+  while connected (its receipt, with bodies), else the mirror. A query with bodies (`include_body`, the reader's) goes
+  on a connection of its own (`RemoteLink::reader`), forked in the background from the commands' connection on the
+  first such query and kept until that one changes, so it never waits behind a mutation's round trip (an `RpcClient`
+  makes one call at a time, FLOW-11). Until the fork is up, or if it failed, the query shares the commands'
+  connection; a lost reader is dropped and the query asked again on the commands'. Any other `server`/`server_with_upload` command →
   dispatched locally first with a fresh seed (optimistic). If the engine queued it (the link is not `online`) or
   refused it offline (ERR014), that is the answer: the command waits for the replay. Else `submit {origin, command,
   request_id, seed}` with the same seed (so the server creates the same IDs) and `request_id` = the seed as a UUID.
@@ -2121,7 +2140,9 @@ toolkit, tokio or JNI. The Android host (`app-android`, below) submits its reque
 with `Origin::Gui` and hands its frames to Compose as JSON.
 
 - **API.** `frame(&state) -> Frame` (the next screen), `event(UiEvent, &state) -> Vec<Request>` (what to submit),
-  `refresh(&state) -> Vec<Request>` (bodies for the open thread, before each frame), `replies(Vec<Reply>, &state) ->
+  `refresh(&state) -> Vec<Request>` (bodies for the open thread, before each frame: one `Purpose::Bodies` request per
+  thread out at a time, a body state that changes meanwhile asked for after its answer; the bridge runs them on its
+  bodies' queue, so a tap never waits for them, FLOW-11), `replies(Vec<Reply>, &state) ->
   Vec<Request>` (results; a new draft opens in the composer) and `externals() -> Vec<External>` (what only Android
   does: `haptic`, `pick_files {draft}`, `import_files {draft, uris}`, `sending {draft}`, `open_url {url}`, `copy {text}`, `save_files {blob, files}`, `schedule {sync, interval_mins}`). `Reply` is `app_sync::Reply` with the runtime error as its message, so the crate needs no
   app-sync. The clock is injected (`Mobile::with_clock`); so is the time zone (`Mobile::with_zone`: `app-host` passes `app_sync::clock::local_offset_ms`, else UTC, MISC-46).

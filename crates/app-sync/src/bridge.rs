@@ -3,6 +3,11 @@
 //! The UI hands its commands to [`Bridge::submit`], each with a tag of its own choosing (why it
 //! submitted it). A task on the tokio runtime submits them in order with the front-end's origin
 //! and sends each result back with its tag, to be picked up by the UI ([`Bridge::replies`]).
+//! The reader's body requests (a `get_thread` or `get_message` with `include_body`,
+//! [`crate::bodies::wants_bodies`]) go on a queue of their own, in order among themselves (FLOW-11):
+//! a tap never waits for a body's parse, nor on a paired phone a body request for a mutation's
+//! round trip. A body request is a query: the engine answers it against its state when it takes
+//! it, which is at least as new as the state the UI read when it asked.
 //! Every state change and every reply calls the front-end's wake-up callback. The bridge runs
 //! over a [`Connection`]: a session this process owns ([`Bridge::own`], shut down when the bridge
 //! closes) or another process's session ([`Bridge::attach`], left running).
@@ -33,9 +38,15 @@ pub struct Reply<T> {
     pub result: Result<SubmitResult, SyncError>,
 }
 
+/// The two queues to the runtime: the commands, and the reader's body requests.
+struct Queues<T> {
+    commands: mpsc::UnboundedSender<(T, Command)>,
+    bodies: mpsc::UnboundedSender<(T, Command)>,
+}
+
 /// The UI side of the connection.
 pub struct Bridge<T> {
-    requests: Option<mpsc::UnboundedSender<(T, Command)>>,
+    requests: Option<Queues<T>>,
     replies: std_mpsc::Receiver<Reply<T>>,
     state: watch::Receiver<Arc<AppState>>,
     gone: Arc<AtomicBool>,
@@ -92,7 +103,8 @@ impl<T: Send + 'static> Bridge<T> {
         origin: Origin,
         wake: Wake,
     ) -> (Self, JoinHandle<()>) {
-        let (request_tx, request_rx) = mpsc::unbounded_channel();
+        let (command_tx, command_rx) = mpsc::unbounded_channel();
+        let (body_tx, body_rx) = mpsc::unbounded_channel();
         let (reply_tx, reply_rx) = std_mpsc::channel();
         let gone = Arc::new(AtomicBool::new(false));
         let mut changes = state.clone();
@@ -107,7 +119,16 @@ impl<T: Send + 'static> Bridge<T> {
         });
         let serve_gone = Arc::clone(&gone);
         let task = runtime.spawn(async move {
-            serve(conn, origin, request_rx, reply_tx, &wake, &serve_gone).await;
+            // Set once the session or the UI is gone: both queues stop then.
+            let ended = watch::Sender::new(false);
+            let ends = Ends {
+                wake: &wake,
+                gone: &serve_gone,
+                ended: &ended,
+            };
+            let bodies = serve(conn.clone(), origin, body_rx, reply_tx.clone(), ends);
+            let commands = serve(conn, origin, command_rx, reply_tx, ends);
+            tokio::join!(commands, bodies);
             watcher.abort();
             if let Some(session) = owner
                 && let Err(err) = session.shutdown().await
@@ -117,7 +138,10 @@ impl<T: Send + 'static> Bridge<T> {
         });
         (
             Self {
-                requests: Some(request_tx),
+                requests: Some(Queues {
+                    commands: command_tx,
+                    bodies: body_tx,
+                }),
                 replies: reply_rx,
                 state,
                 gone,
@@ -133,16 +157,22 @@ impl<T> Bridge<T> {
         Arc::clone(&self.state.borrow())
     }
 
-    /// Queues a command for the session. Ignored once the bridge is closed.
+    /// Queues a command for the session: a body request on the bodies' queue, anything else on
+    /// the commands'. Ignored once the bridge is closed.
     pub fn submit(&self, tag: T, cmd: Command) {
         if let Some(requests) = &self.requests
-            && requests.send((tag, cmd)).is_err()
+            && match crate::bodies::wants_bodies(&cmd) {
+                Some(_) => requests.bodies.send((tag, cmd)),
+                None => requests.commands.send((tag, cmd)),
+            }
+            .is_err()
         {
             tracing::warn!("session is gone; request dropped");
         }
     }
 
-    /// Results that arrived since the last call, in submission order.
+    /// Results that arrived since the last call: in submission order within each queue (the
+    /// commands', the bodies'), a body's reply possibly before an earlier command's.
     pub fn replies(&self) -> Vec<Reply<T>> {
         self.replies.try_iter().collect()
     }
@@ -153,32 +183,55 @@ impl<T> Bridge<T> {
         self.gone.load(Ordering::SeqCst)
     }
 
-    /// Stops accepting commands; an owned session shuts down after the queued ones.
+    /// Stops accepting commands; an owned session shuts down after the queued ones (of both
+    /// queues).
     pub fn close(&mut self) {
         self.requests = None;
     }
 }
 
+/// What both queues' loops share.
+#[derive(Clone, Copy)]
+struct Ends<'a> {
+    wake: &'a Wake,
+    /// The UI's flag: the session went away.
+    gone: &'a AtomicBool,
+    /// The loops' own: stop now (the session or the UI went away).
+    ended: &'a watch::Sender<bool>,
+}
+
+/// Submits one queue's requests in order, each after the last one's answer, until the queue is
+/// closed and empty or either loop finds the session or the UI gone.
 async fn serve<T>(
     conn: Connection,
     origin: Origin,
     mut requests: mpsc::UnboundedReceiver<(T, Command)>,
     replies: std_mpsc::Sender<Reply<T>>,
-    wake: &Wake,
-    gone: &AtomicBool,
+    ends: Ends<'_>,
 ) {
-    while let Some((tag, cmd)) = requests.recv().await {
+    let mut ended = ends.ended.subscribe();
+    loop {
+        let next = tokio::select! {
+            biased;
+            _ = ended.wait_for(|ended| *ended) => return,
+            next = requests.recv() => next,
+        };
+        let Some((tag, cmd)) = next else {
+            return;
+        };
         let name = cmd.command_name();
         let result = conn.submit(cmd, origin).await;
         let closed = matches!(result, Err(SyncError::SessionClosed));
         if closed {
-            gone.store(true, Ordering::SeqCst);
+            ends.gone.store(true, Ordering::SeqCst);
         }
         if replies.send(Reply { tag, name, result }).is_err() {
-            break;
+            ends.ended.send_replace(true);
+            return;
         }
-        wake();
+        (ends.wake)();
         if closed {
+            ends.ended.send_replace(true);
             return;
         }
     }

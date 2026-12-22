@@ -90,7 +90,10 @@ impl Bodies {
     }
 
     /// The `get_thread` to submit when the open thread or a body state changed since the last
-    /// request (submit it in the background and hand its receipt to [`Bodies::accept`]).
+    /// request (submit it in the background and hand its receipt to [`Bodies::accept`]). One
+    /// request per thread is out at a time: a body state that changes meanwhile is asked for
+    /// once it is answered, so each answer shows the bodies of the states it was asked for
+    /// (bodies that arrive one by one cost one request each, FLOW-11).
     pub fn refresh(&mut self, state: &AppState) -> Option<(ThreadId, Command)> {
         let Some(key) = key(state) else {
             self.shown = None;
@@ -98,7 +101,9 @@ impl Bodies {
             self.bodies.clear();
             return None;
         };
-        if self.shown.as_ref() == Some(&key) || self.requested.as_ref() == Some(&key) {
+        if self.shown.as_ref() == Some(&key)
+            || self.requested.as_ref().is_some_and(|(t, _)| *t == key.0)
+        {
             return None;
         }
         if self.shown.as_ref().is_some_and(|(t, _)| *t != key.0) {

@@ -74,7 +74,7 @@ pub const PROTOCOL: u32 = 1;
 pub const MAX_UPLOAD_BYTES: usize = 25 * 1024 * 1024;
 
 /// The answers to the last this many submissions of each device are kept, so that a resend
-/// is answered without dispatching again.
+/// is answered without dispatching again. Queries are not kept: they run again.
 pub const REPLAY_MEMORY: usize = 1024;
 
 /// Wrong pairing codes from one address within [`WRONG_CODE_WINDOW_MS`] that burn every open
@@ -1276,13 +1276,31 @@ async fn submit(shared: &Shared, device: &ServeDevice, params: Value) -> Outcome
     let params: SubmitParams = serde_json::from_value(params)
         .map_err(|err| (INVALID_PARAMS, format!("bad submit params: {err}")))?;
     check_origin(shared, device, params.origin)?;
+    let cmd = Command::from_value(params.command);
+    // A query runs at once, outside the device's replay memory: it changes nothing, so running
+    // it again is harmless, and it never waits for (nor holds up) the device's other
+    // submissions, a reader's body parse among them (FLOW-11).
+    if let Ok(cmd) = &cmd
+        && cmd.kind() == app_core::CommandKind::Query
+    {
+        let reply = match shared
+            .session
+            .submit_from_device(cmd.clone(), params.origin, seed, device.id)
+            .await
+            .map_err(internal)?
+        {
+            Ok(receipt) => SubmitReply::Ok(receipt),
+            Err(err) => SubmitReply::Rejected(err),
+        };
+        return serde_json::to_value(reply).map_err(|err| (INTERNAL_ERROR, err.to_string()));
+    }
     // One submission of a device at a time, so that a resend waits for the first answer.
     let replies = shared.hub.replies(device.id).await;
     let mut replies = replies.lock().await;
     if let Some(answer) = replies.get(&extra.request_id) {
         return Ok(answer.clone());
     }
-    let (reply, durable) = match Command::from_value(params.command) {
+    let (reply, durable) = match cmd {
         Ok(cmd) => {
             let durable = durable_answer(&cmd);
             let reply = match shared

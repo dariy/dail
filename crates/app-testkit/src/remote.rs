@@ -207,6 +207,11 @@ impl TestServer {
         &self.backend
     }
 
+    /// How many authenticated connections of devices are open.
+    pub fn connections(&self) -> usize {
+        self.hub.connections()
+    }
+
     /// Where it listens.
     pub const fn addr(&self) -> SocketAddr {
         self.addr

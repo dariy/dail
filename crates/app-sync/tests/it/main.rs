@@ -4,6 +4,7 @@
 mod support;
 
 mod audit;
+mod bodies;
 mod draft_files;
 mod ipc;
 mod live;

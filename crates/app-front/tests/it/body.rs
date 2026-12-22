@@ -51,3 +51,42 @@ fn a_rich_cache_asks_for_documents_and_keeps_them() {
     assert_eq!(body.text, "Hi");
     assert_eq!(body.document.as_ref().unwrap().blocks, [Block::Rule]);
 }
+
+/// FLOW-11: a body that arrives while the thread's request is out is asked for once that one is
+/// answered; the answer counts for the states it was asked for, not for the newer ones.
+#[test]
+fn a_body_that_arrives_meanwhile_is_asked_for_after_the_answer() {
+    let mut state = synced_state();
+    let (_, threads) = inbox_of(&state);
+    let thread = threads[0];
+    state.view.thread = Some(thread);
+    let message = state.threads[&thread].messages[0];
+    let mut bodies = Bodies::rich();
+    let (asked, _) = bodies.refresh(&state).unwrap();
+    assert_eq!(asked, thread);
+
+    // The body's state changes before the answer: no second request for the thread meanwhile.
+    let body = &mut state.messages.get_mut(&message).unwrap().body;
+    assert!(!matches!(body, app_core::BodyState::Failed { .. }));
+    *body = app_core::BodyState::Failed {
+        error: "offline".into(),
+    };
+    assert!(bodies.refresh(&state).is_none());
+    let empty = CommandReceipt {
+        ok: true,
+        name: "get_thread".into(),
+        kind: None,
+        affected: Vec::new(),
+        data: json!({ "messages": [] }),
+        undo_label: None,
+    };
+    bodies.accept(thread, Some(&empty));
+    assert!(!bodies.fresh(&state), "the answer predates the body");
+
+    // Then it is asked for, and its answer is fresh.
+    let (again, _) = bodies.refresh(&state).unwrap();
+    assert_eq!(again, thread);
+    bodies.accept(thread, Some(&empty));
+    assert!(bodies.fresh(&state));
+    assert!(bodies.refresh(&state).is_none());
+}

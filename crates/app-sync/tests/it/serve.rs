@@ -47,6 +47,9 @@ struct ServingBackend {
     blobs: HashMap<String, Vec<u8>>,
     /// The values the server handed to its keyring (`store_secret`).
     stored: Arc<std::sync::Mutex<Vec<String>>>,
+    /// While false, a blob read waits (and counts itself in `held`).
+    open: Arc<tokio::sync::watch::Sender<bool>>,
+    held: Arc<std::sync::atomic::AtomicUsize>,
 }
 
 impl Backend for ServingBackend {
@@ -71,7 +74,14 @@ impl Backend for ServingBackend {
     }
 
     fn get_blob<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Result<Option<Vec<u8>>, SyncError>> {
-        Box::pin(async move { Ok(self.blobs.get(id).cloned()) })
+        Box::pin(async move {
+            if !*self.open.borrow() {
+                self.held.fetch_add(1, Ordering::SeqCst);
+                let mut open = self.open.subscribe();
+                open.wait_for(|open| *open).await.unwrap();
+            }
+            Ok(self.blobs.get(id).cloned())
+        })
     }
 }
 
@@ -89,6 +99,9 @@ struct Fixture {
     addr: SocketAddr,
     fingerprint: String,
     stored: Arc<std::sync::Mutex<Vec<String>>>,
+    /// The backend's blob gate ([`ServingBackend::open`]) and its count of held reads.
+    open: Arc<tokio::sync::watch::Sender<bool>>,
+    held: Arc<std::sync::atomic::AtomicUsize>,
 }
 
 fn temp_dir(name: &str) -> PathBuf {
@@ -104,7 +117,11 @@ async fn serve(name: &str, allow_send: bool) -> Fixture {
     let config = Arc::new(ConfigStore::open(dir.join("config.toml")).unwrap());
     let hub = Arc::new(ServeHub::new(config, Arc::clone(&clock) as Arc<dyn Clock>));
     let stored = Arc::default();
+    let open = Arc::new(tokio::sync::watch::Sender::new(true));
+    let held = Arc::default();
     let backend = Arc::new(ServingBackend {
+        open: Arc::clone(&open),
+        held: Arc::clone(&held),
         hub: Arc::clone(&hub),
         blobs: HashMap::from([
             (BLOB.to_owned(), b"From: a\r\n\r\nbody".to_vec()),
@@ -145,6 +162,8 @@ async fn serve(name: &str, allow_send: bool) -> Fixture {
         addr,
         fingerprint: identity.fingerprint().to_owned(),
         stored,
+        open,
+        held,
     }
 }
 
@@ -534,6 +553,74 @@ async fn a_resent_submission_is_answered_from_memory_with_the_device_seed() {
         .await
         .unwrap();
     assert!(other.is_err(), "{other:?}");
+}
+
+/// FLOW-11: a query runs outside the device's replay memory and its lock, so a body that the
+/// server reads (and parses) for the reader never holds up the device's next tap.
+#[tokio::test]
+async fn a_body_query_never_holds_up_the_devices_commands() {
+    let fx = serve("held-body", false).await;
+    let (user, _) = fx.device(DeviceRole::User).await;
+    let seed: u128 = 0xbeef_0000_0000_0000_0000_0000_0000_0001;
+    user.submit(&add_account(), Origin::Gui, request_id(1), seed)
+        .await
+        .unwrap()
+        .unwrap();
+    let id = AccountId::from_uuid(uuid::Uuid::from_u128(seed));
+    mail_of(&fx, id, "Alpha", BLOB_ALPHA).await;
+    let state = fx.session.state();
+    let message = state
+        .messages
+        .values()
+        .find(|m| m.account == id && m.uid == 1)
+        .unwrap();
+    let thread = message.thread;
+    // The server's read of the body waits until the test lets it go.
+    fx.open.send_replace(false);
+    let reader = user.fork().await.unwrap();
+    let bodies = tokio::spawn(async move {
+        let cmd = Command::GetThread {
+            id: thread,
+            include_body: true,
+            rich_body: true,
+        };
+        reader
+            .submit(&cmd, Origin::Gui, request_id(2), seed + 1)
+            .await
+    });
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while fx.held.load(Ordering::SeqCst) == 0 {
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+    })
+    .await
+    .unwrap();
+    // The tap is answered while the body is still held.
+    let star = Command::Star {
+        ids: vec![thread],
+        messages: Vec::new(),
+    };
+    let starred = tokio::time::timeout(
+        Duration::from_secs(5),
+        user.submit(&star, Origin::Gui, request_id(3), seed + 2),
+    )
+    .await
+    .unwrap();
+    assert!(starred.unwrap().is_ok());
+    assert!(!bodies.is_finished());
+    fx.open.send_replace(true);
+    let receipt = bodies.await.unwrap().unwrap().unwrap();
+    let texts: Vec<_> = receipt.data["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|m| m["untrusted_content"]["body"]["text"].as_str())
+        .collect();
+    assert!(
+        texts.iter().any(|t| t.contains("alpha")),
+        "{}",
+        receipt.data
+    );
 }
 
 #[tokio::test]

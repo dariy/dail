@@ -5,26 +5,151 @@
 //! parses it with `app_io::mime::parse_message` and puts the readable text and the attachment
 //! list into the message's `untrusted_content.body`; the blob reference is dropped. With
 //! `rich_body`, a body also comes as `document` (`app_core::document`), for display: the HTML's, or the plain text read as paragraphs and Markdown, links numbered (MISC-28).
+//!
+//! The parse runs on a blocking thread, never on an async worker (FLOW-11). Its result is kept
+//! in the session's [`BodyCache`] by blob ID and `rich`: blobs are content-addressed, so an entry
+//! never goes stale, and a thread whose bodies arrive one by one parses each body once. The
+//! parse reads nothing but the blob, so no setting (remote images, the theme) is part of the key.
 
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use app_core::Command;
+use parking_lot::Mutex;
 use serde_json::{Value, json};
 
 use crate::backend::Backend;
 
-/// Replaces the body references in a `get_thread` / `get_message` receipt's `data` with parsed
-/// bodies (with the `document` of HTML bodies if `rich`). A blob that is missing or unreadable
-/// yields `untrusted_content.body: null` and an `error` in `body`.
-pub async fn attach_bodies(backend: &dyn Backend, data: &mut Value, rich: bool) {
-    if let Some(messages) = data.get_mut("messages").and_then(Value::as_array_mut) {
-        for message in messages {
-            attach(backend, message, rich).await;
-        }
-    }
-    if let Some(message) = data.get_mut("message") {
-        attach(backend, message, rich).await;
+/// How many bytes of parsed bodies (their JSON) a session keeps: the open thread's and the
+/// last few the user read.
+pub const BODY_CACHE_BYTES: usize = 4 * 1024 * 1024;
+
+/// Whether `cmd` asks for message bodies, and if so whether rich (`rich_body`): the receipts
+/// [`attach_bodies`] fills, the reader's requests (`Bridge` runs them on a queue of their own).
+pub const fn wants_bodies(cmd: &Command) -> Option<bool> {
+    match cmd {
+        Command::GetThread {
+            include_body: true,
+            rich_body,
+            ..
+        } => Some(*rich_body),
+        Command::GetMessage {
+            include_body: true, ..
+        } => Some(false),
+        _ => None,
     }
 }
 
-async fn attach(backend: &dyn Backend, message: &mut Value, rich: bool) {
+/// Parsed bodies by blob ID and `rich`, least recently used first out, bounded by bytes.
+#[derive(Debug)]
+pub struct BodyCache {
+    limit: usize,
+    inner: Mutex<Lru>,
+}
+
+#[derive(Debug, Default)]
+struct Lru {
+    entries: HashMap<(String, bool), Entry>,
+    bytes: usize,
+    /// A counter that dates each use, for the eviction.
+    clock: u64,
+}
+
+#[derive(Debug)]
+struct Entry {
+    body: Arc<Value>,
+    bytes: usize,
+    used: u64,
+}
+
+impl Default for BodyCache {
+    fn default() -> Self {
+        Self::new(BODY_CACHE_BYTES)
+    }
+}
+
+impl BodyCache {
+    /// A cache that keeps at most `limit` bytes of bodies (a body larger than that is not kept).
+    pub fn new(limit: usize) -> Self {
+        Self {
+            limit,
+            inner: Mutex::new(Lru::default()),
+        }
+    }
+
+    /// The bytes kept now.
+    pub fn bytes(&self) -> usize {
+        self.inner.lock().bytes
+    }
+
+    /// How many bodies are kept now.
+    pub fn len(&self) -> usize {
+        self.inner.lock().entries.len()
+    }
+
+    /// Whether no body is kept.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// The parsed body of blob `blob`, if kept; it becomes the most recently used.
+    pub fn get(&self, blob: &str, rich: bool) -> Option<Arc<Value>> {
+        let mut lru = self.inner.lock();
+        lru.clock += 1;
+        let now = lru.clock;
+        let entry = lru.entries.get_mut(&(blob.to_owned(), rich))?;
+        entry.used = now;
+        Some(Arc::clone(&entry.body))
+    }
+
+    /// Keeps `body` (`bytes` long as JSON) for blob `blob`, dropping the least recently used
+    /// bodies to stay within the limit.
+    pub fn put(&self, blob: &str, rich: bool, body: Arc<Value>, bytes: usize) {
+        if bytes > self.limit {
+            return;
+        }
+        let mut lru = self.inner.lock();
+        lru.clock += 1;
+        let used = lru.clock;
+        if let Some(old) = lru
+            .entries
+            .insert((blob.to_owned(), rich), Entry { body, bytes, used })
+        {
+            lru.bytes -= old.bytes;
+        }
+        lru.bytes += bytes;
+        while lru.bytes > self.limit {
+            let Some(oldest) = lru
+                .entries
+                .iter()
+                .min_by_key(|(_, entry)| entry.used)
+                .map(|(key, _)| key.clone())
+            else {
+                break;
+            };
+            if let Some(entry) = lru.entries.remove(&oldest) {
+                lru.bytes -= entry.bytes;
+            }
+        }
+    }
+}
+
+/// Replaces the body references in a `get_thread` / `get_message` receipt's `data` with parsed
+/// bodies (with the `document` of HTML bodies if `rich`), from `cache` or parsed on a blocking
+/// thread and kept there. A blob that is missing or unreadable yields
+/// `untrusted_content.body: null` and an `error` in `body`.
+pub async fn attach_bodies(backend: &dyn Backend, cache: &BodyCache, data: &mut Value, rich: bool) {
+    if let Some(messages) = data.get_mut("messages").and_then(Value::as_array_mut) {
+        for message in messages {
+            attach(backend, cache, message, rich).await;
+        }
+    }
+    if let Some(message) = data.get_mut("message") {
+        attach(backend, cache, message, rich).await;
+    }
+}
+
+async fn attach(backend: &dyn Backend, cache: &BodyCache, message: &mut Value, rich: bool) {
     let Some(blob) = message
         .pointer("/body/blob")
         .and_then(Value::as_str)
@@ -32,28 +157,25 @@ async fn attach(backend: &dyn Backend, message: &mut Value, rich: bool) {
     else {
         return;
     };
-    let (parsed, error) = match backend.get_blob(&blob).await {
-        Ok(Some(raw)) => {
-            let (parsed, document) = if rich {
-                app_io::mime::parse_message_with_document(&raw)
-            } else {
-                (app_io::mime::parse_message(&raw), None)
-            };
-            let mut body = json!({
-                "text": parsed.text,
-                "text_source": parsed.text_source,
-                "attachments": parsed.attachments,
-            });
-            if let Some(document) = document {
-                body["document"] = json!(document);
-            }
-            (body, None)
-        }
-        Ok(None) => (
-            Value::Null,
-            Some("body is not in the local store".to_owned()),
-        ),
-        Err(err) => (Value::Null, Some(err.to_string())),
+    let (parsed, error) = match cache.get(&blob, rich) {
+        Some(body) => (Value::clone(&body), None),
+        None => match backend.get_blob(&blob).await {
+            Ok(Some(raw)) => match tokio::task::spawn_blocking(move || parse(&raw, rich)).await {
+                Ok((body, bytes)) => {
+                    cache.put(&blob, rich, Arc::new(body.clone()), bytes);
+                    (body, None)
+                }
+                Err(err) => {
+                    tracing::warn!(error = %err, "a body parse failed");
+                    (Value::Null, Some("the body could not be parsed".to_owned()))
+                }
+            },
+            Ok(None) => (
+                Value::Null,
+                Some("body is not in the local store".to_owned()),
+            ),
+            Err(err) => (Value::Null, Some(err.to_string())),
+        },
     };
     message["body"] = match error {
         Some(error) => json!({ "state": "fetched", "error": error }),
@@ -63,5 +185,72 @@ async fn attach(backend: &dyn Backend, message: &mut Value, rich: bool) {
         && let Some(object) = untrusted.as_object_mut()
     {
         object.insert("body".to_owned(), parsed);
+    }
+}
+
+/// The receipt's body of the raw message `raw`, and its length as JSON (what the cache counts).
+fn parse(raw: &[u8], rich: bool) -> (Value, usize) {
+    let (parsed, document) = if rich {
+        app_io::mime::parse_message_with_document(raw)
+    } else {
+        (app_io::mime::parse_message(raw), None)
+    };
+    let mut body = json!({
+        "text": parsed.text,
+        "text_source": parsed.text_source,
+        "attachments": parsed.attachments,
+    });
+    if let Some(document) = document {
+        body["document"] = json!(document);
+    }
+    let mut counted = Counted(0);
+    let bytes = match serde_json::to_writer(&mut counted, &body) {
+        Ok(()) => counted.0,
+        // Not kept: `put` refuses anything above the limit.
+        Err(_) => usize::MAX,
+    };
+    (body, bytes)
+}
+
+/// A writer that only counts.
+struct Counted(usize);
+
+impl std::io::Write for Counted {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0 += buf.len();
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_cache_is_bounded_by_bytes_and_drops_the_least_recently_used() {
+        let cache = BodyCache::new(100);
+        let body = |n: u64| Arc::new(json!(n));
+        cache.put("a", true, body(1), 40);
+        cache.put("b", true, body(2), 40);
+        // `a` is used again: `b` is now the oldest.
+        assert_eq!(cache.get("a", true).as_deref(), Some(&json!(1)));
+        cache.put("c", true, body(3), 40);
+        assert!(cache.get("b", true).is_none(), "the oldest went");
+        assert!(cache.get("a", true).is_some() && cache.get("c", true).is_some());
+        assert_eq!(cache.bytes(), 80);
+        // `rich` is part of the key.
+        assert!(cache.get("a", false).is_none());
+        // Too large for the cache: not kept, nothing dropped for it.
+        cache.put("d", false, body(4), 101);
+        assert!(cache.get("d", false).is_none());
+        assert_eq!(cache.len(), 2);
+        // The same key again replaces the entry and its size.
+        cache.put("a", true, body(5), 10);
+        assert_eq!(cache.bytes(), 50);
+        assert_eq!(cache.get("a", true).as_deref(), Some(&json!(5)));
     }
 }

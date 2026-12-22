@@ -35,7 +35,10 @@
 //! [`RemoteSession::submit`] routes each command by its placement (`Command::placement`):
 //! - `client` and `client_with_blob`: the local session only;
 //! - a query for the server: the server while connected (its receipt, with bodies), else the
-//!   mirror;
+//!   mirror. A query with bodies (`include_body`, the reader's) goes on a connection of its own,
+//!   forked in the background from the commands' one on the first such query and kept as long
+//!   as that one lasts, so that it never waits for a mutation's round trip (FLOW-11); until the
+//!   fork is up, or if it failed, it shares the commands';
 //! - any other command for the server: applied locally first (optimistic), with a fresh seed.
 //!   If the engine queued it (the link is not online, `OfflinePolicy::Queue`) or refused it
 //!   offline (`ERR014`, `OfflinePolicy::Refuse`), that is the answer. Else it is submitted to the
@@ -113,9 +116,21 @@ enum Control {
     Reconnect,
 }
 
+/// The body queries' connection to the server, so that a body request never waits for a
+/// mutation's round trip on the commands' connection (one call at a time).
+struct Reader {
+    /// The commands' connection it was forked from: a new one gets a new reader.
+    of: crate::rpc::RpcIdentity,
+    /// `None` while the fork runs or after it failed: the body queries share the commands'
+    /// connection.
+    connection: Option<RemoteClient>,
+}
+
 /// The connection to the server, shared by the link task, the backend and the sessions.
 pub struct RemoteLink {
     client: Mutex<Option<RemoteClient>>,
+    /// The connection of the reader's body queries, forked from `client` (FLOW-11).
+    reader: Mutex<Option<Reader>>,
     control: mpsc::UnboundedSender<Control>,
     receiver: Mutex<Option<mpsc::UnboundedReceiver<Control>>>,
     options: RemoteOptions,
@@ -136,6 +151,7 @@ impl RemoteLink {
         let (control, receiver) = mpsc::unbounded_channel();
         Arc::new(Self {
             client: Mutex::new(None),
+            reader: Mutex::new(None),
             control,
             receiver: Mutex::new(Some(receiver)),
             options,
@@ -154,6 +170,48 @@ impl RemoteLink {
 
     fn set_client(&self, client: Option<RemoteClient>) {
         *self.client.lock() = client;
+        self.drop_reader();
+    }
+
+    /// The connection for the reader's body queries while `commands` is the commands' one.
+    /// The first call for a commands' connection forks one from it in the background and
+    /// answers `None`, as it does while the fork runs or after it failed: use `commands` then.
+    /// The fork is kept while `commands` is the current connection.
+    fn reader(self: &Arc<Self>, commands: &RemoteClient) -> Option<RemoteClient> {
+        {
+            let mut reader = self.reader.lock();
+            if let Some(reader) = reader.as_ref()
+                && commands.is(&reader.of)
+            {
+                return reader.connection.clone();
+            }
+            *reader = Some(Reader {
+                of: commands.identity(),
+                connection: None,
+            });
+        }
+        let (link, commands) = (Arc::clone(self), commands.clone());
+        tokio::spawn(async move {
+            let connection = match commands.fork().await {
+                Ok(connection) => connection,
+                Err(err) => {
+                    tracing::debug!(error = %err, "no connection of their own for body queries");
+                    return;
+                }
+            };
+            // Kept only for the commands' connection it was forked from.
+            if let Some(reader) = link.reader.lock().as_mut()
+                && commands.is(&reader.of)
+            {
+                reader.connection = Some(connection);
+            }
+        });
+        None
+    }
+
+    /// Forgets the body queries' connection (lost, or the commands' connection changed).
+    fn drop_reader(&self) {
+        *self.reader.lock() = None;
     }
 
     /// Drops the connection (the session is closing).
@@ -954,6 +1012,17 @@ impl RemoteSession {
                 Some(client) => {
                     claimable(&client, origin)?;
                     let seed = self.seeds.next_seed();
+                    // The reader's bodies on a connection of their own (FLOW-11); a lost one
+                    // is forgotten and the query asked again on the commands'.
+                    if crate::bodies::wants_bodies(&cmd).is_some()
+                        && let Some(reader) = self.link.reader(&client)
+                    {
+                        let answer = reader.submit(&cmd, origin, request_id(seed), seed).await;
+                        match &answer {
+                            Err(err) if is_lost(err) => self.link.drop_reader(),
+                            _ => return answer,
+                        }
+                    }
                     let answer = client.submit(&cmd, origin, request_id(seed), seed).await;
                     if let Err(err) = &answer
                         && is_lost(err)

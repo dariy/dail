@@ -1510,7 +1510,7 @@ the desktop and the TUI share the session and gain too. All new text ships in th
 ### B — Less work on the way
 - [x] FLOW-10 (M) [sync][io]: report the body before indexing it: the blob written, one parse for `has_attachments` and
   `snippet` (two today), `BodyFetched`, and then the full-text index from a queue on its own thread, reusing the text
-- [ ] FLOW-11 (M) [sync][front][host]: the reader's bodies cost the user nothing: parsed on a blocking thread, kept by
+- [x] FLOW-11 (M) [sync][front][host]: the reader's bodies cost the user nothing: parsed on a blocking thread, kept by
   blob ID (a thread whose bodies arrive one by one parses each once), and asked for on a bridge queue of their own, so a
   tap never waits for a parse nor, on a paired phone, a body request for a mutation's round trip
 - [ ] FLOW-12 (S) [sync]: fewer round trips per body: `FetchBody` skips the `NOOP` on a session used within 30 s and

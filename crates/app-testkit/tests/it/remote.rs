@@ -436,6 +436,60 @@ async fn save_attachments_fetches_the_body_from_the_server() {
     assert!(device.state().messages.contains_key(&message));
 }
 
+/// FLOW-11: the reader's body queries go on a connection of their own, so that they never
+/// wait for a mutation's round trip on the commands' connection (one call at a time). The first
+/// one opens it in the background; it is opened once and kept, and other queries and mutations
+/// open none.
+#[tokio::test]
+async fn body_queries_go_on_a_connection_of_their_own() {
+    let server = server("reader", Fixture::builtin("basic").unwrap()).await;
+    let (device, conn) = device(&server).await;
+    conn.flush().await.unwrap();
+    let state = device.state();
+    let thread = state.threads.values().next().unwrap().id;
+    let before = server.connections();
+    conn.submit(Command::GetSettings {}, Origin::Gui)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(server.connections(), before, "a plain query: no connection");
+    let bodies = Command::GetThread {
+        id: thread,
+        include_body: true,
+        rich_body: true,
+    };
+    for round in 0..3 {
+        let answered = conn
+            .submit(bodies.clone(), Origin::Gui)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(answered.data["messages"].is_array(), "{}", answered.data);
+        if round == 0 {
+            tokio::time::timeout(Duration::from_secs(10), async {
+                while server.connections() == before {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            })
+            .await
+            .expect("the reader's connection opens");
+        }
+        assert_eq!(server.connections(), before + 1, "one reader connection");
+    }
+    conn.submit(
+        Command::Star {
+            ids: vec![thread],
+            messages: Vec::new(),
+        },
+        Origin::Gui,
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(server.connections(), before + 1);
+    assert!(starred(&server.session().unwrap().state(), thread));
+}
+
 #[tokio::test]
 async fn the_device_resyncs_after_the_server_restarts() {
     let mut server = server("restart", Fixture::builtin("basic").unwrap()).await;
