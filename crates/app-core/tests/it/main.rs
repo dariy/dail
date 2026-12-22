@@ -34,6 +34,7 @@ mod link;
 mod listbar;
 mod mailboxes;
 mod moves;
+mod on_screen;
 mod panes;
 mod pending;
 mod periodic;

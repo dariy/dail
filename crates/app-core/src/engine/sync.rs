@@ -122,6 +122,14 @@ impl Engine {
             // The account was removed while the listing was in flight.
             return Outcome::new(receipt);
         };
+        // `sync_now`'s fetches ahead of this listing ran before it on the account's lane.
+        let early = self
+            .state
+            .status
+            .sync
+            .get_mut(&account)
+            .map(|s| std::mem::take(&mut s.early))
+            .unwrap_or_default();
         let roles = assign_roles(preset, &listed);
         let mut ids = ctx.ids();
         let mut changes = CacheChanges::default();
@@ -242,8 +250,18 @@ impl Engine {
                 delta: PersistDelta::Mail(delta),
             });
         }
+        // The mailbox on screen is not fetched again (FLOW-9): `sync_now` fetched it ahead of
+        // this listing, or a fetch of it (a refresh on open) is in flight.
+        let shown = self.shown_mailboxes(account);
         for id in kept {
-            if let Some(fetch) = self.start_fetch(id) {
+            let fetch = if early.contains(&id) {
+                None
+            } else if shown.contains(&id) {
+                self.refresh(id)
+            } else {
+                self.start_fetch(id)
+            };
+            if let Some(fetch) = fetch {
                 outcome = outcome.with_effect(fetch);
             }
         }
@@ -257,7 +275,8 @@ impl Engine {
     }
 
     /// `sync_now`: lists the mailboxes of `account` (or every account) and starts polling.
-    /// Accounts that are still syncing are skipped.
+    /// Accounts that are still syncing are skipped. The fetch of the mailbox on screen comes
+    /// before its account's listing (FLOW-9).
     pub(super) fn sync_now(
         &mut self,
         account: Option<AccountId>,
@@ -294,6 +313,21 @@ impl Engine {
             {
                 already.push(id);
             } else if let Some(listing) = self.start_listing(id) {
+                // What is on screen first (FLOW-9): the open mailbox's fetch runs before the
+                // listing on the account's lane, and the round skips it while it is in flight.
+                let early = self.refresh_shown(id);
+                for effect in &early {
+                    if let Effect::FetchEnvelopes { mailbox, .. } = effect {
+                        self.state
+                            .status
+                            .sync
+                            .entry(id)
+                            .or_default()
+                            .early
+                            .insert(*mailbox);
+                    }
+                }
+                effects.extend(early);
                 effects.push(listing);
                 started.push(id);
                 self.state.status.sync.entry(id).or_default().last_full_ms = Some(ctx.now_ms);
@@ -308,6 +342,44 @@ impl Engine {
             "next_poll_ms": self.state.status.next_poll_ms,
         }));
         Ok(Outcome { receipt, effects })
+    }
+
+    /// The mailboxes of `account` the thread list shows: the open one, or its inbox for the
+    /// unified inbox.
+    fn shown_mailboxes(&self, account: AccountId) -> Vec<MailboxId> {
+        let view = &self.state.view;
+        self.state
+            .mailboxes
+            .values()
+            .filter(|m| m.account == account)
+            .filter(|m| {
+                if view.unified {
+                    m.role == Some(MailboxRole::Inbox)
+                } else {
+                    view.mailbox == Some(m.id)
+                }
+            })
+            .map(|m| m.id)
+            .collect()
+    }
+
+    /// The fetches of the mailboxes of `account` on screen, unless in flight. A mailbox never
+    /// fetched (no UIDVALIDITY) waits for the round's listing.
+    fn refresh_shown(&mut self, account: AccountId) -> Vec<Effect> {
+        let fetched: Vec<MailboxId> = self
+            .shown_mailboxes(account)
+            .into_iter()
+            .filter(|id| {
+                self.state
+                    .mailboxes
+                    .get(id)
+                    .is_some_and(|m| m.uid_validity.is_some())
+            })
+            .collect();
+        fetched
+            .into_iter()
+            .filter_map(|id| self.refresh(id))
+            .collect()
     }
 
     /// A timer fired: start pending ops whose next attempt is due, and poll.
@@ -1013,6 +1085,14 @@ impl Engine {
             self.state.status.fetching.remove(&mailbox);
         }
         let status = self.state.status.sync.entry(account).or_default();
+        // FLOW-9: a failed early fetch is fetched again by the round; a failed listing (no
+        // mailbox) ends the round, and with it what the round would skip.
+        match mailbox {
+            Some(mailbox) => {
+                status.early.remove(&mailbox);
+            }
+            None => status.early.clear(),
+        }
         status.failures = status.failures.saturating_add(1);
         status.last_error = Some(SyncIssue {
             error,

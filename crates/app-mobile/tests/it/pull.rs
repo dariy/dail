@@ -82,16 +82,17 @@ fn a_pull_turns_the_spinner_until_the_open_mailbox_is_fetched() {
     let mut phone = Phone::inbox(360, 800);
     let (inbox, _) = inbox_of(phone.state());
     phone.event(UiEvent::Refresh);
-    assert!(list_spins(&mut phone), "the listing runs");
-    listed(&mut phone);
+    // FLOW-9: the inbox's fetch runs first, then the listing (the lane's order).
     assert!(phone.state().status.fetching.contains(&inbox));
     assert!(list_spins(&mut phone), "the inbox is being fetched");
     fetched(&mut phone, inbox);
+    assert!(syncing(&phone), "the listing is still on its way");
+    assert!(!list_spins(&mut phone), "the inbox on screen is fresh");
+    listed(&mut phone);
     assert!(
         !phone.state().status.fetching.is_empty(),
-        "other mailboxes are still being fetched"
+        "other mailboxes are being fetched"
     );
-    assert!(!list_spins(&mut phone), "the inbox on screen is fresh");
     assert!(!list_spins(&mut phone), "and it stays off");
 }
 
@@ -101,7 +102,6 @@ fn a_failed_fetch_of_the_open_mailbox_stops_the_spinner() {
     let (inbox, _) = inbox_of(phone.state());
     let account = account(&phone);
     phone.event(UiEvent::Refresh);
-    listed(&mut phone);
     assert!(list_spins(&mut phone));
     phone.ingest(Event::SyncFailed {
         account,
@@ -111,17 +111,31 @@ fn a_failed_fetch_of_the_open_mailbox_stops_the_spinner() {
     assert!(!list_spins(&mut phone));
 }
 
-#[test]
-fn a_failed_listing_stops_the_spinner() {
-    let mut phone = Phone::inbox(360, 800);
-    let account = account(&phone);
-    phone.event(UiEvent::Refresh);
-    assert!(list_spins(&mut phone));
+/// Offline: each sync step in flight fails, in the lane's order (FLOW-9: the open mailbox's
+/// fetch, then the listing).
+fn offline(phone: &mut Phone, error: &str) {
+    let account = account(phone);
+    let fetching: Vec<MailboxId> = phone.state().status.fetching.iter().copied().collect();
+    for mailbox in fetching {
+        phone.ingest(Event::SyncFailed {
+            account,
+            mailbox: Some(mailbox),
+            error: error.into(),
+        });
+    }
     phone.ingest(Event::SyncFailed {
         account,
         mailbox: None,
-        error: "connection reset".into(),
+        error: error.into(),
     });
+}
+
+#[test]
+fn a_failed_listing_stops_the_spinner() {
+    let mut phone = Phone::inbox(360, 800);
+    phone.event(UiEvent::Refresh);
+    assert!(list_spins(&mut phone));
+    offline(&mut phone, "connection reset");
     assert!(!syncing(&phone));
     assert!(!list_spins(&mut phone), "the round ended without a fetch");
 }
@@ -132,9 +146,10 @@ fn the_unified_inbox_spins_until_its_inboxes_are_fetched() {
     let (inbox, _) = inbox_of(phone.state());
     phone.dispatch(Command::OpenUnifiedInbox {});
     phone.event(UiEvent::Refresh);
-    listed(&mut phone);
     assert!(list_spins(&mut phone));
     fetched(&mut phone, inbox);
+    assert!(!list_spins(&mut phone));
+    listed(&mut phone);
     assert!(!list_spins(&mut phone));
 }
 
@@ -300,8 +315,8 @@ fn a_fetch_that_starts_and_ends_between_two_frames_stops_the_spinner() {
     let mut phone = Phone::inbox(360, 800);
     let (inbox, _) = inbox_of(phone.state());
     phone.event(UiEvent::Refresh);
-    listed(&mut phone);
     fetched(&mut phone, inbox);
+    listed(&mut phone);
     assert!(syncing(&phone), "the round goes on with other mailboxes");
     assert!(
         !list_spins(&mut phone),
@@ -315,7 +330,6 @@ fn a_fetch_that_fails_between_two_frames_stops_the_spinner() {
     let (inbox, _) = inbox_of(phone.state());
     let account = account(&phone);
     phone.event(UiEvent::Refresh);
-    listed(&mut phone);
     phone.ingest(Event::SyncFailed {
         account,
         mailbox: Some(inbox),
@@ -326,10 +340,17 @@ fn a_fetch_that_fails_between_two_frames_stops_the_spinner() {
 
 #[test]
 fn a_failure_of_another_mailbox_does_not_stop_the_spinner() {
-    let mut phone = Phone::inbox(360, 800);
-    let (inbox, _) = inbox_of(phone.state());
+    // An inbox never fetched (no UIDVALIDITY) gets no early fetch (FLOW-9): the round's
+    // listing fetches it with the other mailboxes.
+    let mut state = synced_state();
+    let (inbox, _) = inbox_of(&state);
+    state.mailboxes.get_mut(&inbox).unwrap().uid_validity = None;
+    state.settings.stale_secs = 86_400;
+    let mut phone = Phone::new(state, 360, 800);
+    phone.dispatch(Command::OpenMailbox { id: inbox });
     let account = account(&phone);
     phone.event(UiEvent::Refresh);
+    assert!(phone.state().status.fetching.is_empty());
     listed(&mut phone);
     let other = *phone
         .state()
@@ -349,13 +370,8 @@ fn a_failure_of_another_mailbox_does_not_stop_the_spinner() {
 #[test]
 fn a_listing_that_fails_between_two_frames_stops_the_spinner() {
     let mut phone = Phone::inbox(360, 800);
-    let account = account(&phone);
     phone.event(UiEvent::Refresh);
-    phone.ingest(Event::SyncFailed {
-        account,
-        mailbox: None,
-        error: "network unreachable".into(),
-    });
+    offline(&mut phone, "network unreachable");
     assert!(
         !list_spins(&mut phone),
         "offline: the account's failure is newer"
@@ -370,6 +386,15 @@ fn a_search_spins_until_a_round_ends_even_between_two_frames() {
         query: "lunch".to_owned(),
     });
     phone.event(UiEvent::Refresh);
+    // The open mailbox's early fetch fails first: the round still runs (its listing).
+    let (inbox, _) = inbox_of(phone.state());
+    assert!(phone.state().status.fetching.contains(&inbox));
+    phone.ingest(Event::SyncFailed {
+        account,
+        mailbox: Some(inbox),
+        error: "network unreachable".into(),
+    });
+    assert!(syncing(&phone), "the listing is still on its way");
     phone.ingest(Event::SyncFailed {
         account,
         mailbox: None,
@@ -377,4 +402,23 @@ fn a_search_spins_until_a_round_ends_even_between_two_frames() {
     });
     assert!(!syncing(&phone));
     assert!(!list_spins(&mut phone), "the round ended (`last_sync_ms`)");
+}
+
+#[test]
+fn a_network_that_comes_back_refreshes_like_a_pull_but_spins_nothing() {
+    let (mut phone, thread) = reading();
+    let _ = phone.frame();
+    phone.take();
+    phone.event(UiEvent::Online);
+    // The reader's pull: its bodies again (in the foreground), then every account's sync.
+    assert_eq!(
+        crate::support::requests_of(&phone.take()),
+        [
+            Command::OpenThread { id: thread },
+            Command::SyncNow { account: None }
+        ]
+    );
+    let frame = phone.frame();
+    assert!(!frame.reader.unwrap().refreshing, "the user did not pull");
+    assert!(!frame.list.unwrap().refreshing);
 }

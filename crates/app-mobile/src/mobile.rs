@@ -557,9 +557,19 @@ impl Mobile {
             }
             // The host ingests it as an event (STORE-8); nothing to draw.
             UiEvent::Network { .. } => Vec::new(),
+            // A network that comes back acts like a pull (FLOW-9): the open thread's missing and
+            // failed bodies, then every account's sync, which fetches the open mailbox first. The
+            // spinner does not turn: it answers only the user's own pull (FLOW-8).
             UiEvent::Online => {
                 if self.visible && !state.accounts.is_empty() {
-                    vec![Request::user(Command::SyncNow { account: None })]
+                    let open = state
+                        .view
+                        .thread
+                        .filter(|thread| state.threads.contains_key(thread))
+                        .map(|id| Request::user(Command::OpenThread { id }));
+                    open.into_iter()
+                        .chain([Request::user(Command::SyncNow { account: None })])
+                        .collect()
                 } else {
                     Vec::new()
                 }

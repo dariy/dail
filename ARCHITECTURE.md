@@ -890,6 +890,16 @@ first value is the engine's state after `Engine::new` (which re-queues running o
 - *Refresh on open*: `open_mailbox` (and `focus_mailbox`) emits `FetchEnvelopes` when the mailbox's `last_fetch_ms`
   (set by `EnvelopesFetched`) is older than `stale_secs` and `status.fetching` (fetches in flight, cleared by
   `EnvelopesFetched`/`SyncFailed{mailbox}` and on restart) does not hold it; the receipt says `fetching`.
+- *What is on screen first* (FLOW-9, `tests/replay/on_screen_first.jsonl`): `sync_now` emits, for each account it
+  starts, the fetch of the mailbox the list shows (`view.mailbox`, or the account's inbox for the unified inbox) before
+  the account's `ListMailboxes`, so on the account's lane it runs first. It is the same `FetchEnvelopes` the round
+  emits (counted in `SyncStatus.pending`, resynced after it as step 3 says). A mailbox never fetched (no UIDVALIDITY),
+  one already in `status.fetching`, or one of another account gets none. The lane runs an account's effects in order
+  and reports each result before the next starts, so the early fetch has ended when `MailboxesListed` arrives: the
+  mailboxes fetched early are recorded in `SyncStatus.early` (runtime state, not stored), which the listing skips and
+  clears. A failed early fetch (`SyncFailed{mailbox}`) takes its mailbox out, so the round fetches it; a failed step
+  without a mailbox (the listing) clears the list. The listing also skips a shown mailbox whose fetch is in
+  `status.fetching` (a refresh on open queued behind it).
 - Each due poll, per idle account: a *full round* (`ListMailboxes` → a fetch of each mailbox) when `full_sync_secs` is
   not 0 and `SyncStatus.last_full_ms` (also set by `sync_now`) is that old; else INBOX (unless IDLE watches it) and the
   open mailbox (`view.mailbox`, if not in flight).
@@ -2296,8 +2306,10 @@ with `Origin::Gui` and hands its frames to Compose as JSON.
   triage, draft and attachment saves, at most 3 min) and `check` (periodic every `interval_mins`, network required,
   persisted across reboots with `RECEIVE_BOOT_COMPLETED`; `sync_now` as `runtime`, then waits until no account is
   syncing), scheduled unless `sync` is 0 (push keeps it as the fallback). While the activity is started, a default
-  network callback (`ACCESS_NETWORK_STATE`) sends `UiEvent::Online` when a network comes back, which syncs if the app
-  is visible and has an account.
+  network callback (`ACCESS_NETWORK_STATE`) sends `UiEvent::Online` when a network comes back. If the app is visible
+  and has an account, it acts like a pull (FLOW-9): `open_thread` for the open thread (its missing and failed bodies
+  again, in the foreground), then `sync_now` for every account (the open mailbox first, §5.2 *Periodic sync*). It
+  turns no spinner (the pull spinner below answers the user only).
 - **Notifications** (A5, `app_mobile::notify`). `app_front::alerts` now carry their threads (new mail) or draft
   (a failed send, an approval). The host's alert watcher (`watch_alerts`, a runtime task) diffs each new state while
   no activity is visible (the last `visible` event) and hands every `app_mobile::Notification` as JSON to
@@ -2430,7 +2442,7 @@ with `Origin::Gui` and hands its frames to Compose as JSON.
   tap in it also sends `focus_pane list`, which closes it. Back closes the About screen, a query's result, the folder
   sheet (`menu`), the link sheet, a preview or the palette (above) first, then a modal drawer (`focus_pane list`), else is the first `Escape` binding that resolves (`app_front::keymap`: close the composer, the thread, the search, the
   settings; inside a section of a compact window's settings Back first returns to their root, TCH-6), else unchecks the checked threads. `frame.back` says whether Back is taken; otherwise Android handles it.
-  `Refresh` (pull to refresh) is `sync_now`.
+  `Refresh` (pull to refresh) is `sync_now`, which fetches the open mailbox before the round's listing (FLOW-9).
 - **Hardware keyboards** (`app_mobile::keys`). `MainActivity.onKeyDown` gets the keys that no view took (text fields
   take typing; Back, Home and volume stay the system's) and sends `KeyDown{code, unicode, ctrl, shift, alt, meta}`,
   with the character as typed with Shift only. `keys::chord_of` maps it onto the keymap's chords (named keys by key
