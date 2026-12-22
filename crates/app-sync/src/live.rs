@@ -14,6 +14,7 @@ use app_io::fulltext::FullText;
 use parking_lot::Mutex;
 
 use crate::backend::{Backend, BoxFuture};
+use crate::clock::{Clock, SystemClock};
 use crate::error::SyncError;
 use crate::fulltext::IndexQueue;
 use crate::imap::{self, ImapConnector, ImapSession};
@@ -29,6 +30,9 @@ const OP_TIMEOUT: Duration = Duration::from_secs(120);
 /// Bodies written more recently than this survive a compaction even if no message refers to
 /// them yet.
 const COMPACT_GRACE: Duration = Duration::from_secs(60 * 60);
+/// A cached session used more recently than this (ms) is trusted for `FetchBody` without a
+/// `NOOP` first (FLOW-12).
+const FRESH_MS: i64 = 30_000;
 
 /// An open IMAP session, kept for the next effect of the same account.
 struct CachedSession {
@@ -36,6 +40,11 @@ struct CachedSession {
     session: ImapSession,
     /// Whether QRESYNC is enabled on it ([`imap::enable_qresync`]).
     qresync: bool,
+    /// When the last effect on it succeeded ([`Clock`] ms).
+    used_ms: i64,
+    /// The mailbox `FetchBody`'s own `EXAMINE` left open. Any other effect clears it before
+    /// it runs, since it may select, close or expunge another mailbox (FLOW-12).
+    examined: Option<imap::Examined>,
 }
 
 /// Production backend: local store, OS keyring and IMAP/SMTP servers. Keeps one IMAP session
@@ -64,6 +73,8 @@ pub struct LiveBackend {
     /// The dail server this profile runs (`dail serve`, ADR 0017); none: pairing codes and
     /// revocations fail.
     serve: Option<Arc<crate::serve::ServeHub>>,
+    /// When a cached session was last used (FLOW-12).
+    clock: Arc<dyn Clock>,
 }
 
 impl LiveBackend {
@@ -90,7 +101,16 @@ impl LiveBackend {
             updates_dir: None,
             draft_files_dir: None,
             serve: None,
+            clock: Arc::new(SystemClock),
         }
+    }
+
+    /// Reads the time a cached session was last used from `clock` instead of the system's
+    /// (tests).
+    #[must_use]
+    pub fn with_clock(mut self, clock: Arc<dyn Clock>) -> Self {
+        self.clock = clock;
+        self
     }
 
     /// Runs the dail server's effects (`OpenPairing`, `RevokeDevice`, `SetDeviceAccounts`) on
@@ -181,6 +201,8 @@ impl LiveBackend {
                             login: login.clone(),
                             session,
                             qresync: false,
+                            used_ms: self.clock.now_ms(),
+                            examined: None,
                         },
                     );
                     return Event::MailboxWatched {
@@ -360,18 +382,73 @@ impl LiveBackend {
     where
         F: for<'s> Fn(&'s mut ImapSession, bool) -> BoxFuture<'s, Result<T, String>>,
     {
+        self.with_cached(account, login, false, |session, qresync, _| {
+            op(session, qresync)
+        })
+        .await
+    }
+
+    /// The raw message `uid` of `path` ([`imap::fetch_body`]) on the account's session. Skips
+    /// the `NOOP` on a session used within [`FRESH_MS`] and the `EXAMINE` of the mailbox the
+    /// last `FetchBody` left open with the same UIDVALIDITY. A dead connection then fails the
+    /// fetch, since an empty answer is an error, and is retried on a fresh one (FLOW-12).
+    async fn fetch_body(
+        &self,
+        account: AccountId,
+        login: &ImapLogin,
+        path: &str,
+        uid_validity: u32,
+        uid: u32,
+    ) -> Result<Vec<u8>, String> {
+        self.with_cached(account, login, true, move |session, _, examined| {
+            let path = path.to_owned();
+            Box::pin(
+                async move { imap::fetch_body(session, &path, uid_validity, uid, examined).await },
+            )
+        })
+        .await
+    }
+
+    /// Runs `op` on the account's cached session or a new one, as [`LiveBackend::with_imap`]
+    /// says. `body`: the op is `FetchBody`, which may skip the `NOOP` on a fresh session and
+    /// keeps the session's [`imap::Examined`]; every other op starts with none.
+    async fn with_cached<T, F>(
+        &self,
+        account: AccountId,
+        login: &ImapLogin,
+        body: bool,
+        op: F,
+    ) -> Result<T, String>
+    where
+        F: for<'s> Fn(
+            &'s mut ImapSession,
+            bool,
+            &'s mut Option<imap::Examined>,
+        ) -> BoxFuture<'s, Result<T, String>>,
+    {
         let cached = self
             .sessions
             .lock()
             .remove(&account)
             .filter(|cached| cached.login == *login);
         let mut reused = false;
+        let mut examined = None;
         let (mut session, mut qresync) = match cached {
+            Some(cached)
+                if body && self.clock.now_ms().saturating_sub(cached.used_ms) < FRESH_MS =>
+            {
+                reused = true;
+                examined = cached.examined;
+                (cached.session, cached.qresync)
+            }
             // A cached session may have been dropped by the server meanwhile; a lost connection
             // can look like an empty response, so check it before use.
             Some(mut cached) => match cached.session.noop().await {
                 Ok(()) => {
                     reused = true;
+                    if body {
+                        examined = cached.examined;
+                    }
                     (cached.session, cached.qresync)
                 }
                 Err(err) => {
@@ -382,7 +459,8 @@ impl LiveBackend {
             None => self.open_shared(login).await?,
         };
         loop {
-            let error = match tokio::time::timeout(OP_TIMEOUT, op(&mut session, qresync)).await {
+            let run = op(&mut session, qresync, &mut examined);
+            let error = match tokio::time::timeout(OP_TIMEOUT, run).await {
                 Ok(Ok(value)) => {
                     self.sessions.lock().insert(
                         account,
@@ -390,6 +468,8 @@ impl LiveBackend {
                             login: login.clone(),
                             session,
                             qresync,
+                            used_ms: self.clock.now_ms(),
+                            examined,
                         },
                     );
                     return Ok(value);
@@ -402,6 +482,7 @@ impl LiveBackend {
             }
             tracing::debug!(%error, "IMAP operation failed on a reused session; reconnecting");
             reused = false;
+            examined = None;
             (session, qresync) = self.open_shared(login).await?;
         }
     }
@@ -631,12 +712,7 @@ impl LiveBackend {
                 background: _,
             } => {
                 let raw = self
-                    .with_imap(account, &imap, move |session| {
-                        let path = path.clone();
-                        Box::pin(async move {
-                            imap::fetch_body(session, &path, uid_validity, uid).await
-                        })
-                    })
+                    .fetch_body(account, &imap, &path, uid_validity, uid)
                     .await;
                 let stored = match raw {
                     Ok(raw) => self.store_blob(message, raw).await,

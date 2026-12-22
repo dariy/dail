@@ -693,8 +693,14 @@ Mail effects (`app_sync::imap`) run on an `ImapSession` (an async-imap session o
 through `tokio::io::duplex` with a scripted server). `LiveBackend` keeps one session per account between effects: a
 cached session is checked with `NOOP` before use and replaced if the server dropped it; an operation that fails on a
 reused session is retried once on a fresh one; a session that saw an error is discarded. Each operation has a 120 s
-timeout. Mail-effect failures are reported as `SyncFailed` events, never with the password in the message. A string
-in a command line is either a mailbox name (async-imap refuses CR/LF in those) or quoted with `imap::quoted` (`"` and `\`
+timeout. `FetchBody` saves two round trips (FLOW-12): it skips the `NOOP` on a session used within 30 s (the backend's
+injected `Clock`), and the `EXAMINE` when the session's last effect was a `FetchBody` of the same mailbox with the
+same UIDVALIDITY (`CachedSession::examined`, set only by `imap::fetch_body`, cleared before any other effect runs on
+the session and with every new session). Only `FetchBody` may skip them: its empty answer is an error, so a dead
+connection fails it and the retry on a fresh session (with `EXAMINE`) fetches the body, and a message that is gone is
+still reported as gone.
+Mail-effect failures are reported as `SyncFailed` events, never with the password in the message. A string in a
+command line is either a mailbox name (async-imap refuses CR/LF in those) or quoted with `imap::quoted` (`"` and `\`
 escaped, control characters replaced by spaces), so neither a search query nor a Message-ID can end the line and inject
 another command.
 `ListMailboxes` runs `LIST "" "*"` and maps RFC 6154 attributes (and Gmail's legacy `\Spam`/`\AllMail`/`\Starred`) to
