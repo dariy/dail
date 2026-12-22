@@ -635,7 +635,11 @@ The **parity tests** (`app-core/tests/it/registry.rs`, `app-mcp/tests/it/parity.
 ### 5.1 Session
 `Session::open(profile_dir, Backend)` loads config and state snapshot from the Store, then spawns:
 
-- the **engine task**: the single-writer loop over `mpsc<Input{Command|Event}>`;
+- the **engine task**: the single-writer loop over `mpsc<Input{Command|Event}>`. Its `select!` is `biased;` (FLOW-4), in
+  the order stop, inputs, effect results, timers, so a command the user or an agent submits is dispatched before the
+  results already queued. A fairness turn keeps either from starving: after 8 inputs in a row the loop takes one waiting
+  result, and after 8 picks of anything else since the last timer it takes a ready timer (a result's turn goes first, so
+  a ready timer waits at most 9 picks under a steady stream of inputs and results);
 - the **effect executor**: one worker task that runs the store and network effects of every account one at a time, in
   order (the backend keeps one IMAP session per account; SMTP connects per submission; retries and back-off are engine
   state, §5.2);

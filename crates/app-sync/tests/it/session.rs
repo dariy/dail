@@ -394,3 +394,199 @@ async fn an_open_promotes_a_queued_pre_load_and_each_body_is_fetched_once() {
     assert_eq!(uids, vec![1, 2, 3], "one fetch per body: {fetches:?}");
     session.shutdown().await.unwrap();
 }
+
+/// Seeds whose next call, once armed, waits for the test: the engine loop asks for a seed on
+/// every dispatch and ingest, so the test holds it inside one input while it queues more. Needs
+/// the multi-thread runtime.
+struct GatedSeeds {
+    inner: CounterSeeds,
+    armed: std::sync::atomic::AtomicBool,
+    entered: tokio::sync::Notify,
+    release: Mutex<std::sync::mpsc::Receiver<()>>,
+}
+
+impl app_sync::SeedSource for GatedSeeds {
+    fn next_seed(&self) -> u128 {
+        if self.armed.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            self.entered.notify_one();
+            // Hand this worker's queue (and the task tokio keeps next in line for it, which no
+            // other worker takes) to another thread while the loop waits.
+            tokio::task::block_in_place(|| self.release.lock().unwrap().recv().unwrap());
+        }
+        self.inner.next_seed()
+    }
+}
+
+/// Stores each `PersistState` once the test gives it a permit, and counts the ones that started.
+struct PermitBackend {
+    permits: tokio::sync::Semaphore,
+    started: std::sync::atomic::AtomicUsize,
+}
+
+impl Backend for PermitBackend {
+    fn name(&self) -> &'static str {
+        "permit"
+    }
+
+    fn load_state(&self) -> BoxFuture<'_, Result<Option<AppState>, SyncError>> {
+        Box::pin(async { Ok(None) })
+    }
+
+    fn execute(&self, effect: Effect) -> BoxFuture<'_, Result<Vec<Event>, SyncError>> {
+        Box::pin(async move {
+            if let Effect::PersistState { .. } = effect {
+                self.started
+                    .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                self.permits.acquire().await.unwrap().forget();
+            }
+            Ok(vec![Event::Persisted {}])
+        })
+    }
+}
+
+/// The engine loop's inputs, in the order its audit log recorded them: `set <poll_secs>`,
+/// `get` (`get_settings`), `persisted`, or the name of anything else.
+fn audited_order(text: &str) -> Vec<String> {
+    app_core::replay::parse_log(text)
+        .unwrap()
+        .into_iter()
+        .map(|(_, record)| match record.input {
+            app_core::ReplayInput::Command(Command::SetSetting { value, .. }) => {
+                format!("set {value}")
+            }
+            app_core::ReplayInput::Command(Command::GetSettings {}) => "get".into(),
+            app_core::ReplayInput::Command(cmd) => cmd.name().into(),
+            app_core::ReplayInput::Event(Event::Persisted {}) => "persisted".into(),
+            app_core::ReplayInput::Event(event) => event.name().into(),
+        })
+        .collect()
+}
+
+/// Holds the engine loop inside a `get_settings` while the first three of four store writes
+/// complete (their results queue) and `later` more commands are queued, one `set` each from
+/// 500 up; then lets the loop go and returns what its audit log recorded from the
+/// `get_settings` on.
+async fn inputs_racing_results(later: u64, round: u32) -> Vec<String> {
+    let dir =
+        std::env::temp_dir().join(format!("dail-flow4-{}-{later}-{round}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let log = app_sync::AuditLog::new(dir.join("logs"));
+    let backend = Arc::new(PermitBackend {
+        permits: tokio::sync::Semaphore::new(0),
+        started: std::sync::atomic::AtomicUsize::new(0),
+    });
+    let (release_tx, release_rx) = std::sync::mpsc::channel();
+    let seeds = Arc::new(GatedSeeds {
+        inner: CounterSeeds::starting_at(1),
+        armed: std::sync::atomic::AtomicBool::new(false),
+        entered: tokio::sync::Notify::new(),
+        release: Mutex::new(release_rx),
+    });
+    let session = Session::open_audited(
+        Arc::clone(&backend) as Arc<dyn Backend>,
+        Arc::new(VirtualClock::starting_at(1_700_000_000_000)),
+        Arc::clone(&seeds) as Arc<dyn app_sync::SeedSource>,
+        Some(log.clone()),
+    )
+    .await
+    .unwrap();
+    // Four store writes; the local lane holds the first until the test gives permits.
+    for value in 300..304 {
+        session
+            .submit(set(SettingKey::PollSecs, value), Origin::Cli)
+            .await
+            .unwrap()
+            .unwrap();
+    }
+    // Hold the engine loop inside the next input.
+    seeds.armed.store(true, std::sync::atomic::Ordering::SeqCst);
+    let entered = seeds.entered.notified();
+    let client = session.client();
+    let held =
+        tokio::spawn(async move { client.submit(Command::GetSettings {}, Origin::Gui).await });
+    entered.await;
+    // Three writes complete; when the fourth starts, the lane has reported the three.
+    backend.permits.add_permits(3);
+    while backend.started.load(std::sync::atomic::Ordering::SeqCst) < 4 {
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    // Queue the later commands: a first poll puts each into the input channel.
+    let mut queued = Vec::new();
+    for value in 500..500 + later {
+        let mut submit = Box::pin(session.submit(set(SettingKey::PollSecs, value), Origin::Mcp));
+        let polled = std::future::Future::poll(
+            submit.as_mut(),
+            &mut std::task::Context::from_waker(std::task::Waker::noop()),
+        );
+        assert!(polled.is_pending(), "the loop is held");
+        queued.push(submit);
+    }
+    release_tx.send(()).unwrap();
+    held.await.unwrap().unwrap().unwrap();
+    for submit in queued {
+        submit.await.unwrap().unwrap();
+    }
+    backend.permits.add_permits(1_000);
+    session.flush().await.unwrap();
+    session.shutdown().await.unwrap();
+
+    let text = std::fs::read_to_string(log.file_for(1_700_000_000_000)).unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    let order = audited_order(&text);
+    let from = order.iter().position(|input| input == "get").unwrap();
+    order[from..].to_vec()
+}
+
+/// FLOW-4: commands submitted while effect results wait are dispatched before them. Ten rounds:
+/// a loop that picked at random would put both commands first in one round in about two.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn commands_go_before_queued_effect_results() {
+    for round in 0..10 {
+        let order = inputs_racing_results(2, round).await;
+        assert_eq!(
+            order[..6],
+            [
+                "get",
+                "set 500",
+                "set 501",
+                "persisted",
+                "persisted",
+                "persisted"
+            ],
+            "round {round}: {order:?}"
+        );
+    }
+}
+
+/// FLOW-4: a burst of commands does not starve the effect results: after at most eight inputs
+/// in a row the loop takes one waiting result.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_burst_of_commands_lets_a_result_in_after_eight() {
+    let order = inputs_racing_results(30, 0).await;
+    let results: Vec<usize> = order
+        .iter()
+        .enumerate()
+        .filter(|(_, input)| *input == "persisted")
+        .map(|(at, _)| at)
+        .take(3)
+        .collect();
+    assert_eq!(results.len(), 3, "{order:?}");
+    let mut last = 0;
+    for at in results {
+        let run = order[last..at]
+            .iter()
+            .filter(|input| input.starts_with("set") || *input == "get")
+            .count();
+        assert!(run <= 8, "{run} inputs in a row before a result: {order:?}");
+        assert!(run > 0, "inputs still go first: {order:?}");
+        last = at + 1;
+    }
+    let last_set = order
+        .iter()
+        .rposition(|input| input.starts_with("set"))
+        .unwrap();
+    assert!(
+        last > 0 && last <= last_set,
+        "the queued results came in during the burst: {order:?}"
+    );
+}

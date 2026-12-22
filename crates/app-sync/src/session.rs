@@ -441,6 +441,18 @@ impl SessionClient {
     }
 }
 
+/// The engine loop's fairness bound (FLOW-4): after this many inputs in a row a waiting effect
+/// result goes next, and after this many picks of anything else a ready timer does.
+const FAIR_TURN: usize = 8;
+
+/// What the engine loop takes next.
+enum Next {
+    Input(Option<Input>),
+    Result(Vec<Event>),
+    Timer(Result<Vec<Event>, tokio::task::JoinError>),
+    Stop,
+}
+
 struct EngineLoop {
     engine: Engine,
     backend: Arc<dyn Backend>,
@@ -458,6 +470,8 @@ impl EngineLoop {
         let mut in_flight: usize = 0;
         let mut flush_waiters: Vec<oneshot::Sender<()>> = Vec::new();
         let mut input_open = true;
+        let mut inputs_in_row: usize = 0;
+        let mut picks_since_timer: usize = 0;
 
         loop {
             if in_flight == 0 {
@@ -468,16 +482,65 @@ impl EngineLoop {
                     break;
                 }
             }
-            let effects = tokio::select! {
-                next = input.recv(), if input_open => match next {
-                    Some(Input::Command { cmd, origin, seed, device, reply }) => {
+            // FLOW-4: inputs (the user's and agents' commands) before effect results, results
+            // before timers; a fairness turn serves a waiting result after `FAIR_TURN` inputs in
+            // a row, and a ready timer after `FAIR_TURN` other picks, so neither starves.
+            let fair_result = if inputs_in_row >= FAIR_TURN {
+                done_rx.try_recv().ok().map(Next::Result)
+            } else {
+                None
+            };
+            let fair_timer = if fair_result.is_none() && picks_since_timer >= FAIR_TURN {
+                timers.try_join_next().map(Next::Timer)
+            } else {
+                None
+            };
+            let next = match fair_result.or(fair_timer) {
+                Some(next) => next,
+                None => tokio::select! {
+                    biased;
+                    // The owner is gone or shutting down: refuse further inputs.
+                    _ = &mut stop, if input_open => Next::Stop,
+                    next = input.recv(), if input_open => Next::Input(next),
+                    Some(events) = done_rx.recv() => Next::Result(events),
+                    Some(joined) = timers.join_next(), if !timers.is_empty() => Next::Timer(joined),
+                    // Input closed and the worker is gone: nothing can make progress any more.
+                    else => break,
+                },
+            };
+            match &next {
+                Next::Input(_) => inputs_in_row = inputs_in_row.saturating_add(1),
+                Next::Result(_) => inputs_in_row = 0,
+                Next::Timer(_) | Next::Stop => {}
+            }
+            picks_since_timer = match &next {
+                Next::Timer(_) => 0,
+                _ => picks_since_timer.saturating_add(1),
+            };
+            let effects = match next {
+                Next::Input(next) => match next {
+                    Some(Input::Command {
+                        cmd,
+                        origin,
+                        seed,
+                        device,
+                        reply,
+                    }) => {
                         let (result, effects) = self.dispatch(cmd, origin, seed, device);
                         let _ = reply.send(result);
                         effects
                     }
                     Some(Input::Event(event)) => self.ingest(event),
-                    Some(Input::Preview { cmd, origin, device, reply }) => {
-                        let ctx = Ctx { device, ..self.ctx(origin) };
+                    Some(Input::Preview {
+                        cmd,
+                        origin,
+                        device,
+                        reply,
+                    }) => {
+                        let ctx = Ctx {
+                            device,
+                            ..self.ctx(origin)
+                        };
                         let _ = reply.send(self.engine.preview(cmd, &ctx));
                         Vec::new()
                     }
@@ -490,27 +553,28 @@ impl EngineLoop {
                         Vec::new()
                     }
                 },
-                Some(events) = done_rx.recv() => {
+                Next::Result(events) => {
                     in_flight = in_flight.saturating_sub(1);
-                    events.into_iter().flat_map(|event| self.ingest(event)).collect()
+                    events
+                        .into_iter()
+                        .flat_map(|event| self.ingest(event))
+                        .collect()
                 }
-                Some(joined) = timers.join_next(), if !timers.is_empty() => {
-                    match joined {
-                        Ok(events) => events.into_iter().flat_map(|event| self.ingest(event)).collect(),
-                        Err(err) => {
-                            tracing::warn!(error = %err, "timer task failed");
-                            Vec::new()
-                        }
+                Next::Timer(joined) => match joined {
+                    Ok(events) => events
+                        .into_iter()
+                        .flat_map(|event| self.ingest(event))
+                        .collect(),
+                    Err(err) => {
+                        tracing::warn!(error = %err, "timer task failed");
+                        Vec::new()
                     }
-                }
-                // The owner is gone or shutting down: refuse further inputs.
-                _ = &mut stop, if input_open => {
+                },
+                Next::Stop => {
                     input_open = false;
                     input.close();
                     Vec::new()
                 }
-                // Input closed and the worker is gone: nothing can make progress any more.
-                else => break,
             };
             for effect in effects {
                 match effect {
