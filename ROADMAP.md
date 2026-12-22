@@ -1496,7 +1496,7 @@ the desktop and the TUI share the session and gain too. All new text ships in th
   result after at most 8 inputs in a row)
 - [x] FLOW-5 (S) [kt][ios]: one pending frame job: a wake queues a frame only when none is queued; iOS publishes only
   the newest screen; `blob`, `background` and `import` read the handle without waiting on `dail-ui`
-- [ ] FLOW-6 (S) [mobile]: an action keeps its ID while it stays on screen, so a tap on a frame some builds old still
+- [x] FLOW-6 (S) [mobile]: an action keeps its ID while it stays on screen, so a tap on a frame some builds old still
   works (today a tap behind four frame jobs is ignored) and frames over one state are equal but for `revision`
 - [ ] FLOW-7 (S) [mobile][kt][ios]: `next_tick_ms` replaces `wants_tick`: the next moment something on screen changes
   with the clock (countdown, snackbar, undo window, mark-as-read timer, ages at the minute). No more frame every second
