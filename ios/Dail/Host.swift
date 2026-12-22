@@ -12,14 +12,22 @@ enum Screen {
 
 /// The session as Swift sees it, as Kotlin's `Host.kt`: every `open`, `event` and `frame` call
 /// runs on one serial queue, "dail-ui", and the frames they return are published on the main
-/// actor for SwiftUI to draw. Swift decides nothing: it sends what the user did.
+/// actor for SwiftUI to draw. `FramePump` keeps one frame job queued at most and lets events go
+/// first; only the newest screen is posted to main. Swift decides nothing: it sends what the user did.
 final class Host: ObservableObject {
     @Published private(set) var screen: Screen = .opening
     /// The QR code scanner is on screen (SRV-QR3): `RootView` covers the frame with it.
     @Published var scanning = false
-    private let ui = DispatchQueue(label: "dail-ui", qos: .userInteractive)
-    /// Touched on `ui` only.
-    private var handle: Int32 = 0
+    private let ui: DispatchQueue
+    private let pump: FramePump
+    /// The screens for main, newest only.
+    private var screens: Newest<Screen>!
+    /// Written on `ui` only; `blob` and `attach` read it from their own threads.
+    private let opened = Locked<Int32>(0)
+    private var handle: Int32 {
+        get { opened.get() }
+        set { opened.set(newValue) }
+    }
     /// Events that came before the session opened (a link that launched the app), sent once it
     /// has. Touched on `ui` only.
     private var waiting: [UiEvent] = []
@@ -37,11 +45,18 @@ final class Host: ObservableObject {
     /// `blob` calls run here, one at a time, never on main or dail-ui (they block).
     private let blobs = DispatchQueue(label: "dail-blob", qos: .userInitiated)
 
+    init() {
+        let ui = DispatchQueue(label: "dail-ui", qos: .userInteractive)
+        self.ui = ui
+        pump = FramePump(queue: ui)
+        screens = Newest(post: { DispatchQueue.main.async(execute: $0) }, deliver: { [weak self] in self?.screen = $0 })
+    }
+
     /// A `BlobRequest`'s bytes (`Native.blob`), or nil. Blocks the caller: call it off the main
     /// thread (a `CATiledLayer`'s draw, a task).
     func blob(_ request: JSON) -> Data? {
         blobs.sync {
-            let handle = ui.sync { self.handle }
+            let handle = self.handle
             guard handle > 0 else { return nil }
             return Native.blob(handle: handle, request: request.text)
         }
@@ -85,9 +100,9 @@ final class Host: ObservableObject {
         }
     }
 
-    /// Sends one event on dail-ui.
+    /// Sends one event on dail-ui, before any frame job queued but not started.
     func send(_ event: UiEvent) {
-        ui.async { [self] in
+        pump.event { [self] in
             guard handle > 0 else { return }
             take(Native.event(handle: handle, event: event.json.text))
         }
@@ -96,15 +111,15 @@ final class Host: ObservableObject {
     /// Sends one event on dail-ui, or keeps it until the session has opened (an event that must
     /// not be lost, like a `dail://pair` link that launched the app).
     func sendWhenOpen(_ event: UiEvent) {
-        ui.async { [self] in
+        pump.event { [self] in
             guard handle > 0 else { return waiting.append(event) }
             take(Native.event(handle: handle, event: event.json.text))
         }
     }
 
-    /// A new frame is ready (called on a runtime thread).
+    /// A new frame is ready (called on a runtime thread): one frame job is queued at most.
     private func wake() {
-        ui.async { [self] in
+        pump.wake { [self] in
             guard handle > 0 else { return }
             take(Native.frame(handle: handle))
         }
@@ -126,7 +141,7 @@ final class Host: ObservableObject {
     }
 
     private func publish(_ screen: Screen) {
-        DispatchQueue.main.async { self.screen = screen }
+        screens.put(screen)
     }
 
     /// What only the host can do; the rest waits for later items (schedules).
@@ -233,7 +248,7 @@ final class Host: ObservableObject {
     /// Hands each picked file to the host, off the main thread (an import blocks while it copies).
     private func attach(_ urls: [URL], to draft: String) {
         DispatchQueue.global(qos: .userInitiated).async { [self] in
-            let handle = ui.sync { self.handle }
+            let handle = self.handle
             for url in urls {
                 if handle > 0 {
                     let task: JSON = .object([

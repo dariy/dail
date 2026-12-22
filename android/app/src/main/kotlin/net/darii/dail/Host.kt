@@ -27,7 +27,8 @@ import java.util.concurrent.Executors
 
 /**
  * The session as Kotlin sees it: every `open`, `event` and `frame` call runs on one thread,
- * "dail-ui", and the frames they return land in [frame] for Compose to draw.
+ * "dail-ui", and the frames they return land in [frame] for Compose to draw. [FramePump] keeps
+ * one frame job queued at most, and lets events go first.
  */
 class Host(
     private val context: Context,
@@ -35,7 +36,9 @@ class Host(
     private val ui =
         Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "dail-ui").apply { isDaemon = true } }
     private val state = MutableStateFlow<Screen>(Screen.Opening)
-    private var handle = 0
+
+    /** Written on dail-ui only; `blob` and `background` read it from their own threads. */
+    @Volatile private var handle = 0
 
     @Volatile private var lastFrame: String? = null
 
@@ -48,50 +51,59 @@ class Host(
     /** What the host is asked to do after an event (a vibration, …); set by the activity. */
     @Volatile var onExternal: (External) -> Unit = {}
 
+    private val pump = FramePump(ui) { if (handle > 0) take(Native.frame(handle)) }
+
     private val listener =
         object : Listener {
-            override fun wake() = ui.execute { if (handle > 0) take(Native.frame(handle)) }
+            override fun wake() = pump.wake()
 
             override fun alert(json: String) = Notifier.post(context, json)
         }
 
     /** Opens the session on dail-ui, once. */
-    fun open() =
-        ui.execute {
-            if (handle > 0) return@execute
-            val profile = context.filesDir.resolve("profiles/default").apply { mkdirs() }
-            val config =
-                buildJsonObject {
-                    put("profile_dir", profile.path)
-                    put("cache_dir", context.cacheDir.path)
-                    put("outgoing_dir", context.filesDir.resolve("outgoing").path)
-                    put("backend", contract.parseToJsonElement(BuildConfig.BACKEND))
-                    put(
-                        "lang",
-                        context.resources.configuration.locales[0]
-                            .toLanguageTag(),
-                    )
-                    put("version", BuildConfig.VERSION_NAME)
-                    put("installer", installer())
-                    putJsonArray("ca_certs") { caCertificates().forEach { add(it) } }
-                }
-            val answer = contract.parseToJsonElement(Native.open(config.toString(), listener, context)).jsonObject
-            val opened = (answer["handle"] as? JsonPrimitive)?.content?.toIntOrNull()
-            if (opened == null) {
-                state.value = Screen.Failed(error(answer))
-            } else {
-                handle = opened
-                take(Native.frame(handle))
+    fun open() = ui.execute { openNow() }
+
+    /** On dail-ui: the handle once the session has opened, or 0. */
+    private fun openedNow(): Int {
+        openNow()
+        return handle
+    }
+
+    /** On dail-ui. */
+    private fun openNow() {
+        if (handle > 0) return
+        val profile = context.filesDir.resolve("profiles/default").apply { mkdirs() }
+        val config =
+            buildJsonObject {
+                put("profile_dir", profile.path)
+                put("cache_dir", context.cacheDir.path)
+                put("outgoing_dir", context.filesDir.resolve("outgoing").path)
+                put("backend", contract.parseToJsonElement(BuildConfig.BACKEND))
+                put(
+                    "lang",
+                    context.resources.configuration.locales[0]
+                        .toLanguageTag(),
+                )
+                put("version", BuildConfig.VERSION_NAME)
+                put("installer", installer())
+                putJsonArray("ca_certs") { caCertificates().forEach { add(it) } }
             }
+        val answer = contract.parseToJsonElement(Native.open(config.toString(), listener, context)).jsonObject
+        val opened = (answer["handle"] as? JsonPrimitive)?.content?.toIntOrNull()
+        if (opened == null) {
+            state.value = Screen.Failed(error(answer))
+        } else {
+            handle = opened
+            take(Native.frame(handle))
         }
+    }
 
     /**
      * Runs a `background` task on the calling thread (an IO thread: it blocks), opening the
-     * session first if no activity has.
+     * session first if no activity has. Only that open waits on dail-ui, never a frame job.
      */
     fun background(task: String): String {
-        open()
-        val opened = ui.submit<Int> { handle }.get()
+        val opened = handle.takeIf { it > 0 } ?: ui.submit<Int> { openedNow() }.get()
         if (opened == 0) return """{"error": "the session did not open"}"""
         // No activity may be watching the network: tell the engine before the task (STORE-8).
         context
@@ -157,7 +169,7 @@ class Host(
      * `{"inline": {blob, cid}}`), on the calling (IO) thread; `null` if it cannot be read.
      */
     fun blob(request: JsonObject): ByteArray? {
-        val opened = ui.submit<Int> { handle }.get()
+        val opened = handle
         if (opened == 0) return null
         return Native.blob(opened, request.toString())
     }
@@ -166,7 +178,7 @@ class Host(
     fun frameJson(): String? = lastFrame
 
     /** Sends one event on dail-ui. */
-    fun send(event: UiEvent) = ui.execute { if (handle > 0) take(Native.event(handle, event.json().toString())) }
+    fun send(event: UiEvent) = pump.event { if (handle > 0) take(Native.event(handle, event.json().toString())) }
 
     private fun take(json: String) {
         val answer = contract.parseToJsonElement(json).jsonObject

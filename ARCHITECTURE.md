@@ -2537,6 +2537,11 @@ lifecycle that Dependabot keeps current. compileSdk 37.2 (Compose 1.12 needs it)
   with the `media` fixture (`basic` plus a photo and PDFs, MISC-19); `BuildConfig.BACKEND` is `open`'s `backend`.
 - **Classes.** `Native` (the six calls) and `Listener`; `DailApplication` holds the `Host`, opened on first use; `Host`
   runs `open`, `event` and `frame` on one thread, "dail-ui", and publishes the decoded frame as a `StateFlow`;
+  `FramePump` is that thread's queue (FLOW-5): a wake queues a frame job only when none is queued (an atomic flag the
+  job clears when it starts, before it reads the frame, so a wake during a build queues the next job and no change is
+  missed), and a frame job that starts while an event is queued builds nothing, because the event's answer carries the
+  newer frame, so a tap waits at most for the job that runs. `blob` and `background` (and so `import` and `save`) read
+  the handle from a volatile field and never wait on dail-ui, but for `background`'s open of a session not open yet;
   `MainActivity` draws it edge to edge, sends `configure` on every configuration change, `visible` on start and stop,
   `tick` every second while `wants_tick`, and Back through `BackHandler(frame.back)` (predictive back is on in the
   manifest). `ui/Frame.kt` holds the frame types (kotlinx.serialization), `ui/UiEvent.kt` the events, `ui/DrawerScreen.kt`
@@ -2660,6 +2665,9 @@ credential store and the logs. It builds and is tested on every host; the iOS-on
   drawn yet: the long press and the sheet are IOS-6.
 - **The views** (`ios/Dail/Views`, as Kotlin's `ui/`). `Host.swift` runs every call on one serial queue ("dail-ui"),
   as Android's thread, and publishes `Screen` (opening / ready / failed) on the main actor; a wake takes the frame.
+  `FramePump.swift` mirrors Kotlin's pump (FLOW-5): one frame job queued at most, cleared when it starts, and events
+  before it; `Newest` posts only the newest screen to the main queue (a screen put while one waits replaces it), and
+  `blob` and the picked files' `import` read the handle from a `Locked` value, not through dail-ui.
   `RootView` sends `configure` (points as dp; the Dynamic Type size as the font scale) on every size or look change,
   and the app `visible` on scene changes. `FrameView` draws the top or bulk bar, the banner, the layout's panes in a
   row (drawer, list, reader, composer: `ComposerView.swift`, MISC-30, whose fields reload only on a new `version`,
