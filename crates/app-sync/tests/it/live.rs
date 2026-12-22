@@ -2028,6 +2028,75 @@ async fn fetch_older_walks_down_by_sequence_number() {
 }
 
 #[tokio::test]
+async fn a_body_is_reported_while_the_index_is_blocked() {
+    use app_io::fulltext::FullText;
+
+    let dir = scratch("fulltext-blocked");
+    let dirs = ProfileDirs::at(&dir);
+    let mut inbox = FakeFolder::new("INBOX", "\\HasNoChildren").with(5, "", "b@x", "Re: Plan");
+    inbox.uid_validity = 7;
+    let imap = FakeImap::new("app-password", vec![inbox]);
+    let id = AccountId::from_uuid(uuid::Uuid::from_u128(1));
+    let secrets = TestSecrets::default();
+    secrets
+        .set(&SecretRef::for_account(id), &Secret::new("app-password"))
+        .unwrap();
+    let store = Arc::new(ProfileStore::open(&dirs).unwrap());
+    let index = Arc::new(FullText::in_memory().unwrap());
+    let backend = LiveBackend::new(
+        store as Arc<dyn Store>,
+        Arc::new(secrets),
+        verifier(),
+        Arc::new(imap.clone()),
+    )
+    .with_fulltext(Arc::clone(&index));
+    let Effect::FetchEnvelopes { imap: login, .. } = fetch("INBOX", None, None, 1) else {
+        unreachable!()
+    };
+    let message = app_core::MessageId::from_uuid(uuid::Uuid::from_u128(9));
+    let held = backend.index_queue().unwrap().hold();
+    let fetched = tokio::time::timeout(
+        Duration::from_secs(10),
+        backend.execute(Effect::FetchBody {
+            account: id,
+            message,
+            path: "INBOX".into(),
+            imap: login,
+            uid_validity: 7,
+            uid: 5,
+            background: false,
+        }),
+    )
+    .await
+    .expect("the fetch waited for the index")
+    .unwrap();
+    assert!(
+        matches!(&fetched[..], [Event::BodyFetched { message: m, .. }] if *m == message),
+        "{fetched:?}"
+    );
+    index.commit().unwrap();
+    assert!(!index.contains(message), "indexed before it was reported");
+    // Released, the index catches up, and a search waits for it.
+    drop(held);
+    let events = backend
+        .execute(Effect::SearchIndex {
+            search: "body".into(),
+            words: vec!["body".into()],
+            limit: 10,
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        events,
+        [Event::IndexSearched {
+            search: "body".into(),
+            hits: vec![message]
+        }]
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[tokio::test]
 async fn fetched_bodies_are_indexed_searched_and_dropped() {
     use app_io::fulltext::FullText;
 

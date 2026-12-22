@@ -775,10 +775,12 @@ first value is the engine's state after `Engine::new` (which re-queues running o
    `RFC822.SIZE`), and neither it nor history backfill runs while `status.metered` (STORE-8): Android reports the
    default network's metered state as `UiEvent::Network`, which the host ingests as `Event::NetworkChanged`, and
    before each background job; the next fetch after the network is unmetered catches up. `status.bodies_in_flight` prevents duplicate requests from the prefetch, pre-loads, replies and queries; the lane drops the duplicates of `open_thread` and `expand_messages`. The runtime
-   fetches `BODY.PEEK[]` (stays unread), checks UIDVALIDITY, stores the raw RFC 822 with `Store::put_blob` and reports
-   `BodyFetched` (the envelope's `body` becomes `fetched{blob}` and `has_attachments` is corrected from the full parse,
-   `app_io::mime::has_attachments`, and `snippet` set from `app_io::mime::snippet`; the engine cleans it again with
-   `app_core::snippet`: quoted lines, controls and bidi formatting dropped, whitespace collapsed, at most 140 chars) or `BodyFetchFailed` (`body` becomes `failed{error}`). Bodies don't count as sync pending. A crash-loop breaker guards the
+   fetches `BODY.PEEK[]` (stays unread), checks UIDVALIDITY, stores the raw RFC 822 with `Store::put_blob`, parses it
+   once (`app_io::mime::digest`, FLOW-10) and reports `BodyFetched` (the envelope's `body` becomes `fetched{blob}` and
+   `has_attachments` is corrected from the full parse, and `snippet` set from it; the engine cleans it again with
+   `app_core::snippet`: quoted lines, controls and bidi formatting dropped, whitespace collapsed, at most 140 chars) or
+   `BodyFetchFailed` (`body` becomes `failed{error}`). The same parse then goes to the full-text index's queue (step 10),
+   so the body never waits for the index. Bodies don't count as sync pending. A crash-loop breaker guards the
    parse (`app_io::breaker`, STORE-7): a mark `breaker/parsing-<message>` is on disk while a body is parsed; a mark
    left by a dead process poisons that message at the next open (`breaker/poisoned`), and its fetch then fails with a
    fixed reason instead of parsing it again. The parsers are fuzzed nightly (`fuzz/`, `.github/workflows/fuzz.yml`).
@@ -851,9 +853,16 @@ first value is the engine's state after `Engine::new` (which re-queues running o
    `SearchIndex{search, words: the non-negated text terms, limit: 500}`; the runtime looks for messages whose subject,
    senders or body contain every word (tokenized like the indexed text, never parsed as query syntax) and reports
    `IndexSearched{search, hits}`, kept in `status.index_searches` (the latest 8 queries) and matched like server hits.
-   The runtime indexes each body it stores (`FetchBody`), drops messages a `PersistState` removes, and at start indexes
-   the stored bodies the index lacks on a thread of its own (`app_sync::fulltext::index_missing`). An index that can't
-   be opened is deleted and rebuilt; without one, `SearchIndex` finds nothing. `MemoryBackend` keeps one in RAM.
+   The runtime indexes each body it stores (`FetchBody`) after it reports it, and drops messages a `PersistState`
+   removes, on the index's own thread (`app_sync::fulltext::IndexQueue`, `dail-index-queue`, FLOW-10): a std thread fed
+   by a channel, in order, from the parse `FetchBody` made (`FullText::add_parsed`; no second parse). At most
+   `QUEUE_BOUND` (256) bodies wait; past that a body is not indexed now. Removals are never dropped. `SearchIndex` first
+   waits for the changes queued before it (`IndexQueue::settle`), so a search finds the bodies fetched before it. When the
+   backend is dropped the thread finishes its queue, commits and ends; a process that exits first loses the rest, like
+   uncommitted changes after a crash. At start the stored bodies the index lacks, those included, are indexed on a thread
+   of their own (`app_sync::fulltext::index_missing`). An index that can't
+   be opened is deleted and rebuilt; without one, `SearchIndex` finds nothing. `MemoryBackend` keeps one in RAM and
+   indexes each body as it stores it.
    `search {order: relevance}` puts threads with a full-text hit first, in the order of their best hit (tantivy's score
    order; `listing::by_relevance`), then the rest newest first; `newest` (the default, and the GUI list) is by date.
 11. Push (IMAP IDLE, `engine::watch`): the first successful INBOX `EnvelopesFetched` of an account emits `WatchMailbox` and

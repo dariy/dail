@@ -15,6 +15,7 @@ use parking_lot::Mutex;
 
 use crate::backend::{Backend, BoxFuture};
 use crate::error::SyncError;
+use crate::fulltext::IndexQueue;
 use crate::imap::{self, ImapConnector, ImapSession};
 use crate::outgoing;
 use crate::secrets::SecretStore;
@@ -50,8 +51,9 @@ pub struct LiveBackend {
     /// watches.
     watchers: Mutex<HashMap<AccountId, CachedSession>>,
     idle_timeout: Duration,
-    /// The full-text index of downloaded bodies (ADR 0005), if the profile has one.
-    fulltext: Option<Arc<FullText>>,
+    /// The full-text index of downloaded bodies (ADR 0005) and its thread, if the profile has
+    /// one.
+    fulltext: Option<Arc<IndexQueue>>,
     /// Where updates of dail are downloaded (the profile's `updates/`); none: no downloads.
     updates_dir: Option<std::path::PathBuf>,
     /// The crash-loop breaker around body parsing (STORE-7), if the profile has one.
@@ -122,11 +124,17 @@ impl LiveBackend {
         self
     }
 
-    /// Keeps `index` up to date with the bodies it stores and searches it for `SearchIndex`.
+    /// Keeps `index` up to date with the bodies it stores, from a thread of its own
+    /// ([`IndexQueue`]), and searches it for `SearchIndex`.
     #[must_use]
     pub fn with_fulltext(mut self, index: Arc<FullText>) -> Self {
-        self.fulltext = Some(index);
+        self.fulltext = Some(Arc::new(IndexQueue::start(index)));
         self
+    }
+
+    /// The full-text index's queue, if the backend has an index.
+    pub fn index_queue(&self) -> Option<&IndexQueue> {
+        self.fulltext.as_deref()
     }
 
     /// Ends each IDLE after `timeout` instead of [`imap::IDLE_TIMEOUT`] (tests).
@@ -245,7 +253,8 @@ impl LiveBackend {
         Ok(stored.err())
     }
 
-    /// Stores a raw message as a blob; returns its ID and whether it has attachments.
+    /// Stores a raw message as a blob; returns its ID and what one parse of it gives the engine,
+    /// and queues the parse for the full-text index (FLOW-10).
     async fn store_blob(&self, message: MessageId, raw: Vec<u8>) -> Result<Stored, String> {
         let store = Arc::clone(&self.store);
         let fulltext = self.fulltext.clone();
@@ -256,15 +265,15 @@ impl LiveBackend {
                 return Err(app_io::breaker::POISONED_REASON.to_owned());
             }
             let blob = store.put_blob(&raw).map_err(|err| err.to_string())?;
-            let _mark = breaker.as_ref().map(|b| b.parsing(&id));
-            if let Some(index) = fulltext
-                && let Err(err) = index.add(message, &raw)
-            {
-                tracing::warn!(error = %err, "could not index a body");
+            let mark = breaker.as_ref().map(|b| b.parsing(&id));
+            let digest = app_io::mime::digest(&raw);
+            drop(mark);
+            if let Some(queue) = fulltext {
+                queue.add(message, digest.parsed);
             }
             Ok(Stored {
-                has_attachments: app_io::mime::has_attachments(&raw),
-                snippet: app_io::mime::snippet(&raw),
+                has_attachments: digest.has_attachments,
+                snippet: digest.snippet,
                 blob,
             })
         })
@@ -421,9 +430,9 @@ impl LiveBackend {
     async fn run(&self, effect: Effect) -> Result<Vec<Event>, SyncError> {
         match effect {
             Effect::PersistState { delta } => {
-                if let (Some(index), app_core::PersistDelta::Mail(mail)) = (&self.fulltext, &delta)
+                if let (Some(queue), app_core::PersistDelta::Mail(mail)) = (&self.fulltext, &delta)
                 {
-                    index.remove(&mail.removed_messages);
+                    queue.remove(&mail.removed_messages);
                 }
                 let store = Arc::clone(&self.store);
                 tokio::task::spawn_blocking(move || store.apply(&delta))
@@ -808,14 +817,19 @@ impl LiveBackend {
                 words,
                 limit,
             } => {
-                let Some(index) = self.fulltext.clone() else {
+                let Some(queue) = self.fulltext.clone() else {
                     return Ok(vec![Event::IndexSearched {
                         search,
                         hits: Vec::new(),
                     }]);
                 };
                 let limit = usize::try_from(limit).unwrap_or(usize::MAX);
-                let found = tokio::task::spawn_blocking(move || index.search(&words, limit)).await;
+                // The bodies fetched before the search are in the index first.
+                let found = tokio::task::spawn_blocking(move || {
+                    queue.settle();
+                    queue.index().search(&words, limit)
+                })
+                .await;
                 Ok(vec![match found {
                     Ok(Ok(hits)) => Event::IndexSearched { search, hits },
                     Ok(Err(err)) => Event::IndexSearchFailed {
@@ -1066,8 +1080,12 @@ impl Backend for LiveBackend {
     fn load_state(&self) -> BoxFuture<'_, Result<Option<AppState>, SyncError>> {
         Box::pin(async move {
             let state = self.store.load_snapshot()?;
-            if let (Some(index), Some(state)) = (&self.fulltext, &state) {
-                crate::fulltext::index_missing(Arc::clone(index), Arc::clone(&self.store), state);
+            if let (Some(queue), Some(state)) = (&self.fulltext, &state) {
+                crate::fulltext::index_missing(
+                    Arc::clone(queue.index()),
+                    Arc::clone(&self.store),
+                    state,
+                );
             }
             Ok(state)
         })

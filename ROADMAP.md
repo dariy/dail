@@ -1508,7 +1508,7 @@ the desktop and the TUI share the session and gain too. All new text ships in th
   `Online` acts like a pull. No new control. A replay fixture pins the order
 
 ### B — Less work on the way
-- [ ] FLOW-10 (M) [sync][io]: report the body before indexing it: the blob written, one parse for `has_attachments` and
+- [x] FLOW-10 (M) [sync][io]: report the body before indexing it: the blob written, one parse for `has_attachments` and
   `snippet` (two today), `BodyFetched`, and then the full-text index from a queue on its own thread, reusing the text
 - [ ] FLOW-11 (M) [sync][front][host]: the reader's bodies cost the user nothing: parsed on a blocking thread, kept by
   blob ID (a thread whose bodies arrive one by one parses each once), and asked for on a bridge queue of their own, so a

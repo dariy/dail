@@ -145,6 +145,30 @@ pub fn snippet(raw: &[u8]) -> Option<String> {
     app_core::snippet(&parse_message(raw).text)
 }
 
+/// What storing a downloaded body takes from it, from one parse (FLOW-10): what the engine
+/// learns ([`has_attachments`], [`snippet`]) and the parse that the full-text index reuses
+/// (`FullText::add_parsed`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BodyDigest {
+    /// Whether the message has attachments (parts that are not the message text).
+    pub has_attachments: bool,
+    /// The list-row preview of the message.
+    pub snippet: Option<String>,
+    /// The parsed message.
+    pub parsed: ParsedMessage,
+}
+
+/// [`has_attachments`], [`snippet`] and [`parse_message`] of `raw`, parsing it once. Never fails.
+pub fn digest(raw: &[u8]) -> BodyDigest {
+    let parsed = parse_message(raw);
+    BodyDigest {
+        // `parse` lists every part mail-parser files as an attachment, as `has_attachments` counts.
+        has_attachments: !parsed.attachments.is_empty(),
+        snippet: app_core::snippet(&parsed.text),
+        parsed,
+    }
+}
+
 /// Parses a whole raw message into headers, readable text and attachments. Never fails: an
 /// unparsable message yields empty fields.
 pub fn parse_message(raw: &[u8]) -> ParsedMessage {

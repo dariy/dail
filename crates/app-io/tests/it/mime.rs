@@ -78,6 +78,29 @@ fn charsets_are_decoded() {
 }
 
 #[test]
+fn one_digest_parse_gives_what_three_parses_gave() {
+    let dir = manifest_dir().join("tests/corpus");
+    let mut raws: Vec<Vec<u8>> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "eml"))
+        .map(|path| std::fs::read(path).unwrap())
+        .collect();
+    raws.extend([
+        b"".to_vec(),
+        b"\xff\xfe\x00".to_vec(),
+        b"Content-Type: multipart/mixed\r\n\r\n--".to_vec(),
+    ]);
+    assert!(raws.iter().any(|raw| app_io::mime::has_attachments(raw)));
+    for raw in raws {
+        let digest = app_io::mime::digest(&raw);
+        assert_eq!(digest.has_attachments, app_io::mime::has_attachments(&raw));
+        assert_eq!(digest.snippet, app_io::mime::snippet(&raw));
+        assert_eq!(digest.parsed, parse_message(&raw));
+    }
+}
+
+#[test]
 fn garbage_never_panics() {
     for raw in [
         &b""[..],
