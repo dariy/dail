@@ -1494,7 +1494,7 @@ the desktop and the TUI share the session and gain too. All new text ships in th
   collapsed read ones as background pre-loads; `expand_messages` fetches a body it shows in the foreground
 - [x] FLOW-4 (S) [sync]: the engine loop takes inputs before effect results (`biased;`, with a fairness bound of one
   result after at most 8 inputs in a row)
-- [ ] FLOW-5 (S) [kt][ios]: one pending frame job: a wake queues a frame only when none is queued; iOS publishes only
+- [x] FLOW-5 (S) [kt][ios]: one pending frame job: a wake queues a frame only when none is queued; iOS publishes only
   the newest screen; `blob`, `background` and `import` read the handle without waiting on `dail-ui`
 - [ ] FLOW-6 (S) [mobile]: an action keeps its ID while it stays on screen, so a tap on a frame some builds old still
   works (today a tap behind four frame jobs is ignored) and frames over one state are equal but for `revision`
