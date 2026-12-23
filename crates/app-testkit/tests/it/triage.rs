@@ -683,7 +683,7 @@ async fn a_whole_mailbox_is_backfilled_in_the_background() {
         .iter()
         .filter(|e| e.name() == "fetch_older")
         .count();
-    assert_eq!(batches, 2, "200, then the last 52");
+    assert_eq!(batches, 6, "five of 50, then the last 2");
     session.shutdown().await.unwrap();
 }
 

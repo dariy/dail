@@ -54,17 +54,17 @@ fn a_100k_mailbox() {
         })
     });
     timed(
-        "250 backfill batches of 200",
+        "1000 backfill batches of 50",
         Duration::from_secs(40),
         || {
-            for batch in 0..250_u32 {
-                let high = MESSAGES / 2 - batch * 200;
+            for batch in 0..1000_u32 {
+                let high = MESSAGES / 2 - batch * 50;
                 m.feed(Event::OlderFetched {
                     account: m.account,
                     mailbox: inbox,
                     uid_validity: 7,
-                    envelopes: envelopes(high - 199..=high),
-                    complete: high == 200,
+                    envelopes: envelopes(high - 49..=high),
+                    complete: high == 50,
                 });
             }
         },

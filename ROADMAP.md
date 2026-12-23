@@ -1515,7 +1515,7 @@ the desktop and the TUI share the session and gain too. All new text ships in th
   tap never waits for a parse nor, on a paired phone, a body request for a mutation's round trip
 - [x] FLOW-12 (S) [sync]: fewer round trips per body: `FetchBody` skips the `NOOP` on a session used within 30 s and
   the `EXAMINE` of a mailbox already selected with the same UIDVALIDITY (a dead connection is retried on a fresh one)
-- [ ] FLOW-13 (S) [core][sync]: bound how long one step holds a lane: backfill batches of 50 instead of 200; the first
+- [x] FLOW-13 (S) [core][sync]: bound how long one step holds a lane: backfill batches of 50 instead of 200; the first
   fetch of a large mailbox in batches only if FLOW-22 shows it holding the lane
 - [ ] FLOW-14 (M) [sync]: a paired phone opens what it holds without the server: `get_thread` and `get_message` with
   `include_body` are answered from the mirror when every body is `fetched` there; ADR 0017's routing gets the exception

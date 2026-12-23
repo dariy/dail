@@ -894,8 +894,12 @@ first value is the engine's state after `Engine::new` (which re-queues running o
 12. History backfill (`engine::backfill`): a mailbox keeps its newest `sync_window` messages cached (`set_sync_window`;
    `None` = `settings.initial_window`, `0` = all). Whenever fewer than `min(window, total)` are cached
    (`listing::history`) and `history_complete` is not set, the engine emits `FetchOlder{before_uid: the oldest cached UID,
-   limit: min(what is missing, BACKFILL_BATCH = 200)}`, one per mailbox at a time (`status.backfilling`), after each fetch of
-   the mailbox, after each batch and after `set_sync_window`. Backfill is not counted in `SyncStatus.pending`, so polls and
+   limit: min(what is missing, BACKFILL_BATCH = 50)}`, one per mailbox at a time (`status.backfilling`), after each fetch of
+   the mailbox, after each batch and after `set_sync_window`. A batch of 50 is about 50 KB of headers, under a second on a
+   slow mobile link, so one batch holds the account's lane (`session::Lane`) only that long (FLOW-13). There is no limit
+   on batches per round: each batch asks for the next, so the whole window still fills, in 4× as many shorter steps. The
+   first fetch of a large mailbox (up to `initial_window`, 500 envelopes) stays one step until FLOW-22 measures whether
+   it holds the lane too long. Backfill is not counted in `SyncStatus.pending`, so polls and
    the "synced" status carry on. The runtime (`imap::fetch_older`) `EXAMINE`s, finds the sequence number of `before_uid`
    (`UID FETCH u (UID)`) and fetches the `limit` messages below it by sequence number (an expunged `before_uid` falls back to
    the highest UIDs of `UID SEARCH UID 1:u-1`); `complete` when sequence number 1 is among them. `OlderFetched` merges them
