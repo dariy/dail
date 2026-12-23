@@ -35,7 +35,16 @@
 //! [`RemoteSession::submit`] routes each command by its placement (`Command::placement`):
 //! - `client` and `client_with_blob`: the local session only;
 //! - a query for the server: the server while connected (its receipt, with bodies), else the
-//!   mirror. A query with bodies (`include_body`, the reader's) goes on a connection of its own,
+//!   mirror. The exception is a query with bodies (`get_thread` / `get_message` with
+//!   `include_body`, the reader's) whose every message has its body `fetched` in the mirror and
+//!   in the device's own store: the mirror answers it, with the caller's origin, as it does
+//!   offline (the device's audit log records it, like any query the mirror answers; a query
+//!   changes nothing, so the server's log misses nothing it replays), and nothing is asked of
+//!   the server (FLOW-14). A body the state calls `fetched` but the store lacks (not pre-loaded
+//!   yet) sends the query to the server, and so does `mcp_allow_send`, an origin only the server
+//!   can accept (its `--allow-send`). (A diff ingested between the check and the answer can
+//!   still add a message whose body is not fetched yet: its body is `not_fetched`, as in any
+//!   answer of the mirror.) Any other query with bodies goes on a connection of its own,
 //!   forked in the background from the commands' one on the first such query and kept as long
 //!   as that one lasts, so that it never waits for a mutation's round trip (FLOW-11); until the
 //!   fork is up, or if it failed, it shares the commands';
@@ -63,7 +72,7 @@ use std::time::Duration;
 use std::collections::{HashSet, VecDeque};
 
 use app_core::{
-    AppState, BodyState, Command, CommandKind, Effect, Event, LinkStatus, MailboxRole,
+    AppState, BodyState, Command, CommandKind, Effect, Event, LinkStatus, MailboxRole, MessageId,
     OfflinePolicy, Origin, PREFETCH_MAX_BYTES, Placement, QueuedCommand, RequestId, ServerEndpoint,
 };
 use parking_lot::Mutex;
@@ -925,6 +934,9 @@ impl Backend for RemoteBackend {
 pub struct RemoteSession {
     local: SessionClient,
     link: Arc<RemoteLink>,
+    /// The device's own store (the local backend behind [`RemoteBackend`]): the bodies it
+    /// holds open without the server (FLOW-14).
+    store: Arc<dyn Backend>,
     seeds: Arc<dyn SeedSource>,
     clock: Arc<dyn Clock>,
 }
@@ -948,12 +960,14 @@ impl RemoteSession {
     pub(crate) fn new(
         local: SessionClient,
         link: Arc<RemoteLink>,
+        store: Arc<dyn Backend>,
         seeds: Arc<dyn SeedSource>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
             local,
             link,
+            store,
             seeds,
             clock,
         }
@@ -1011,6 +1025,11 @@ impl RemoteSession {
             return match client {
                 Some(client) => {
                     claimable(&client, origin)?;
+                    // What the device holds opens without the server (FLOW-14), for an origin
+                    // the server accepts whatever its options: it decides the others.
+                    if settled_origin(&client, origin) && self.holds_bodies(&cmd).await {
+                        return self.local.submit(cmd, origin).await;
+                    }
                     let seed = self.seeds.next_seed();
                     // The reader's bodies on a connection of their own (FLOW-11); a lost one
                     // is forgotten and the query asked again on the commands'.
@@ -1133,6 +1152,48 @@ impl RemoteSession {
                 Err(err)
             }
         }
+    }
+
+    /// Whether `cmd` asks for bodies (`get_thread` / `get_message` with `include_body`) that
+    /// the mirror can answer with alone: every message it returns is in the mirror with its body
+    /// `fetched`, and that body is in the device's own store (or its parse in the session's
+    /// cache). Nothing is parsed here: the answer's `attach_bodies` parses each body once.
+    /// `false` sends the query to the server, which downloads a missing body.
+    async fn holds_bodies(&self, cmd: &Command) -> bool {
+        let Some(rich) = crate::bodies::wants_bodies(cmd) else {
+            return false;
+        };
+        let blobs = {
+            let state = self.local.state();
+            let messages: Vec<MessageId> = match cmd {
+                // The messages `get_thread` returns: those of the thread the state has.
+                Command::GetThread { id, .. } => match state.threads.get(id) {
+                    Some(thread) => thread
+                        .messages
+                        .iter()
+                        .copied()
+                        .filter(|m| state.messages.contains_key(m))
+                        .collect(),
+                    None => return false,
+                },
+                Command::GetMessage { id, .. } => vec![*id],
+                _ => return false,
+            };
+            let mut blobs = Vec::with_capacity(messages.len());
+            for id in messages {
+                match state.messages.get(&id).map(|m| &m.body) {
+                    Some(BodyState::Fetched { blob }) => blobs.push(blob.clone()),
+                    _ => return false,
+                }
+            }
+            blobs
+        };
+        for blob in blobs {
+            if !crate::bodies::held(self.store.as_ref(), self.local.bodies(), &blob, rich).await {
+                return false;
+            }
+        }
+        true
     }
 
     /// Whether nothing waits in the offline queue.
@@ -1274,6 +1335,13 @@ impl RemoteSession {
 /// Whether `err` means the connection is gone (not a refusal by a working server).
 const fn is_lost(err: &SyncError) -> bool {
     !matches!(err, SyncError::Refused { .. })
+}
+
+/// Whether the server accepts `origin` from this device whatever its options: `claimable`
+/// leaves `mcp_allow_send` to the server (its `--allow-send`), so a query with that origin is
+/// never answered by the mirror while connected (FLOW-14).
+fn settled_origin(client: &RemoteClient, origin: Origin) -> bool {
+    crate::serve::origin_allowed(client.hello().device.role, origin, false)
 }
 
 /// Refuses an origin the device's role may never claim on its server (`hello` names the

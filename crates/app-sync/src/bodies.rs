@@ -157,25 +157,13 @@ async fn attach(backend: &dyn Backend, cache: &BodyCache, message: &mut Value, r
     else {
         return;
     };
-    let (parsed, error) = match cache.get(&blob, rich) {
-        Some(body) => (Value::clone(&body), None),
-        None => match backend.get_blob(&blob).await {
-            Ok(Some(raw)) => match tokio::task::spawn_blocking(move || parse(&raw, rich)).await {
-                Ok((body, bytes)) => {
-                    cache.put(&blob, rich, Arc::new(body.clone()), bytes);
-                    (body, None)
-                }
-                Err(err) => {
-                    tracing::warn!(error = %err, "a body parse failed");
-                    (Value::Null, Some("the body could not be parsed".to_owned()))
-                }
-            },
-            Ok(None) => (
-                Value::Null,
-                Some("body is not in the local store".to_owned()),
-            ),
-            Err(err) => (Value::Null, Some(err.to_string())),
-        },
+    let (parsed, error) = match parsed(backend, cache, &blob, rich).await {
+        Ok(Some(body)) => (body, None),
+        Ok(None) => (
+            Value::Null,
+            Some("body is not in the local store".to_owned()),
+        ),
+        Err(error) => (Value::Null, Some(error)),
     };
     message["body"] = match error {
         Some(error) => json!({ "state": "fetched", "error": error }),
@@ -185,6 +173,41 @@ async fn attach(backend: &dyn Backend, cache: &BodyCache, message: &mut Value, r
         && let Some(object) = untrusted.as_object_mut()
     {
         object.insert("body".to_owned(), parsed);
+    }
+}
+
+/// Whether `cache` has the parsed body of blob `blob` or `store` holds the blob, so that a
+/// receipt gets its body without asking anyone: a paired phone answers a body query from its
+/// mirror then (FLOW-14). Nothing is parsed here: [`attach_bodies`] parses the body once.
+pub async fn held(store: &dyn Backend, cache: &BodyCache, blob: &str, rich: bool) -> bool {
+    cache.get(blob, rich).is_some() || matches!(store.get_blob(blob).await, Ok(Some(_)))
+}
+
+/// The parsed body of blob `blob`, from `cache` or read from `backend` and parsed on a blocking
+/// thread (then kept in `cache`). `None`: `backend` does not have it; the error is for people.
+async fn parsed(
+    backend: &dyn Backend,
+    cache: &BodyCache,
+    blob: &str,
+    rich: bool,
+) -> Result<Option<Value>, String> {
+    if let Some(body) = cache.get(blob, rich) {
+        return Ok(Some(Value::clone(&body)));
+    }
+    let raw = match backend.get_blob(blob).await {
+        Ok(Some(raw)) => raw,
+        Ok(None) => return Ok(None),
+        Err(err) => return Err(err.to_string()),
+    };
+    match tokio::task::spawn_blocking(move || parse(&raw, rich)).await {
+        Ok((body, bytes)) => {
+            cache.put(blob, rich, Arc::new(body.clone()), bytes);
+            Ok(Some(body))
+        }
+        Err(err) => {
+            tracing::warn!(error = %err, "a body parse failed");
+            Err("the body could not be parsed".to_owned())
+        }
     }
 }
 

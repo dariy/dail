@@ -1290,8 +1290,17 @@ set; `config.toml` keeps no accounts, ERR108 unchanged); the engine writes `[rem
   notification of at most `rpc::SNAPSHOT_LIMIT` (256 MiB); a longer line ends the connection.
 - **`Connection::Remote`** (`RemoteSession::submit(cmd, origin)`), by `Command::placement()`: `client` and
   `client_with_blob` → the local session only. Without a pinned link everything is local. A `server` query → the server
-  while connected (its receipt, with bodies), else the mirror. A query with bodies (`include_body`, the reader's) goes
-  on a connection of its own (`RemoteLink::reader`), forked in the background from the commands' connection on the
+  while connected (its receipt, with bodies), else the mirror. **Bodies the device holds** (FLOW-14): `get_thread` and
+  `get_message` with `include_body` are answered by the mirror, with the caller's origin, when every message they
+  return is in the mirror with its body `fetched` and that body is in the device's own store, pre-loaded or downloaded
+  there (`bodies::held`: the parse in the session's `BodyCache`, or the blob in the local backend; nothing is parsed
+  for the check, `attach_bodies` parses each body once). The answer is the server's (the same engine query and
+  `attach_bodies`); the device's audit log records it like any query the mirror answers, and the server is asked
+  nothing, not even for the reader's connection. A body the state calls `fetched` that the store lacks (not
+  pre-loaded yet), a message the mirror has without a body, or the origin `mcp_allow_send` (only the server, with
+  its `--allow-send`, can accept it) sends the query to the server, which downloads a missing body. A diff ingested
+  between the check and the answer can still add a message whose body is `not_fetched`, as in any mirror answer. Any other query with
+  bodies (`include_body`, the reader's) goes on a connection of its own (`RemoteLink::reader`), forked in the background from the commands' connection on the
   first such query and kept until that one changes, so it never waits behind a mutation's round trip (an `RpcClient`
   makes one call at a time, FLOW-11). Until the fork is up, or if it failed, the query shares the commands'
   connection; a lost reader is dropped and the query asked again on the commands'. Any other `server`/`server_with_upload` command →

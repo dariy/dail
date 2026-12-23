@@ -490,6 +490,157 @@ async fn body_queries_go_on_a_connection_of_their_own() {
     assert!(starred(&server.session().unwrap().state(), thread));
 }
 
+/// FLOW-14: a paired phone opens what it holds without the server. A body query whose every
+/// body is `fetched` in the mirror and in the device's store is answered by the mirror, with the
+/// server's answer, and asks the server nothing (the reader's connection, which the first body
+/// query for the server opens, never opens). A thread whose body the device lacks still goes to
+/// the server, and its answer has the body.
+#[tokio::test]
+async fn a_body_the_device_holds_opens_without_the_server() {
+    let server = server("held", Fixture::builtin("basic").unwrap()).await;
+    let session = server.session().unwrap();
+    let threads: Vec<ThreadId> = session.state().threads.keys().copied().collect();
+    assert!(threads.len() >= 2, "two threads");
+    let open = |id: ThreadId| Command::GetThread {
+        id,
+        include_body: true,
+        rich_body: true,
+    };
+    // The server downloads every body (a query starts it).
+    for id in &threads {
+        session
+            .submit(open(*id), Origin::Cli)
+            .await
+            .unwrap()
+            .unwrap();
+    }
+    session.flush().await.unwrap();
+    let blobs = |state: &AppState, id: ThreadId| -> Vec<String> {
+        state.threads[&id]
+            .messages
+            .iter()
+            .map(|m| match &state.messages[m].body {
+                app_core::BodyState::Fetched { blob } => blob.clone(),
+                other => panic!("not fetched on the server: {other:?}"),
+            })
+            .collect()
+    };
+    let (held, missing) = (threads[0], threads[1]);
+    let held_blobs = blobs(&session.state(), held);
+    assert!(
+        blobs(&session.state(), missing)
+            .iter()
+            .all(|b| !held_blobs.contains(b))
+    );
+
+    let device = server.device(DeviceRole::User, 1, options()).await.unwrap();
+    let conn = device.session.connection();
+    let remote = device.session.remote().unwrap();
+    assert_eq!(remote.wait_settled().await, Some(LinkStatus::Online));
+    conn.flush().await.unwrap();
+    // The device holds the first thread's bodies, as the pre-loading leaves them.
+    for blob in &held_blobs {
+        let raw = app_io::Store::get_blob(server.backend().store(), blob)
+            .unwrap()
+            .unwrap();
+        app_io::Store::put_blob(device.backend.store(), &raw).unwrap();
+    }
+    let mirror = device.session.state();
+    assert_eq!(
+        blobs(&mirror, held),
+        held_blobs,
+        "the mirror has them fetched"
+    );
+    let message = mirror.threads[&held].messages[0];
+
+    let before = server.connections();
+    let from_server = session
+        .submit(open(held), Origin::Gui)
+        .await
+        .unwrap()
+        .unwrap();
+    for _ in 0..3 {
+        let answered = conn.submit(open(held), Origin::Gui).await.unwrap().unwrap();
+        assert_eq!(answered.data, from_server.data, "the server's answer");
+        assert!(
+            answered.data["messages"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|m| m["untrusted_content"]["body"]["text"].is_string()),
+            "{}",
+            answered.data
+        );
+    }
+    let one = conn
+        .submit(
+            Command::GetMessage {
+                id: message,
+                include_body: true,
+            },
+            Origin::Gui,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        one.data["message"]["untrusted_content"]["body"]["text"].is_string(),
+        "{}",
+        one.data
+    );
+    // A request for the server would have opened the reader's connection by now.
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(server.connections(), before, "nothing asked of the server");
+
+    // A body the device lacks: the server answers, with the body, over the reader's connection.
+    let answered = conn
+        .submit(open(missing), Origin::Gui)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        answered.data["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|m| m["untrusted_content"]["body"]["text"].is_string()
+                && m["body"]["error"].is_null()),
+        "{}",
+        answered.data
+    );
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while server.connections() == before {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the reader's connection opens");
+
+    // `mcp_allow_send` is the server's to accept (it runs without `--allow-send` here): an
+    // agent device holding the bodies still asks it, and gets its refusal.
+    let agent = server
+        .device(DeviceRole::Agent, 1 << 20, options())
+        .await
+        .unwrap();
+    let remote = agent.session.remote().unwrap();
+    assert_eq!(remote.wait_settled().await, Some(LinkStatus::Online));
+    agent.session.connection().flush().await.unwrap();
+    for blob in &held_blobs {
+        let raw = app_io::Store::get_blob(server.backend().store(), blob)
+            .unwrap()
+            .unwrap();
+        app_io::Store::put_blob(agent.backend.store(), &raw).unwrap();
+    }
+    let conn = agent.session.connection();
+    let held_by_mcp = conn.submit(open(held), Origin::Mcp).await.unwrap().unwrap();
+    assert_eq!(held_by_mcp.data, from_server.data, "mcp: from the mirror");
+    let refused = conn.submit(open(held), Origin::McpAllowSend).await;
+    assert!(
+        matches!(refused, Err(SyncError::Refused { .. })),
+        "{refused:?}"
+    );
+}
+
 #[tokio::test]
 async fn the_device_resyncs_after_the_server_restarts() {
     let mut server = server("restart", Fixture::builtin("basic").unwrap()).await;

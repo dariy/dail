@@ -1517,7 +1517,7 @@ the desktop and the TUI share the session and gain too. All new text ships in th
   the `EXAMINE` of a mailbox already selected with the same UIDVALIDITY (a dead connection is retried on a fresh one)
 - [x] FLOW-13 (S) [core][sync]: bound how long one step holds a lane: backfill batches of 50 instead of 200; the first
   fetch of a large mailbox in batches only if FLOW-22 shows it holding the lane
-- [ ] FLOW-14 (M) [sync]: a paired phone opens what it holds without the server: `get_thread` and `get_message` with
+- [x] FLOW-14 (M) [sync]: a paired phone opens what it holds without the server: `get_thread` and `get_message` with
   `include_body` are answered from the mirror when every body is `fetched` there; ADR 0017's routing gets the exception
 - [ ] FLOW-15 (M) [mobile][kt][ios]: bodies cross once: an expanded body's blocks travel only when they change (keyed
   by blob and fold state); Kotlin draws them as lazy items and marks the frame types `@Immutable` (after FLOW-6),

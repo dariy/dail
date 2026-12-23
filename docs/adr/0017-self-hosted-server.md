@@ -202,3 +202,17 @@ undo the rule that only the server talks to mail servers, and with it mirror mod
   `start_pairing` and phones (which pair no devices) keep `all`. A scoped device shows the rules without their edit
   controls and says why. On a linked device the Accounts settings start with *These accounts live on <server>;
   changes apply there.*
+
+## Amendment 2 — bodies the device holds (2026-12-23, FLOW-14)
+
+A query for the server goes to the server while the link is online (*The device (B)*). One exception: `get_thread`
+and `get_message` with `include_body` are answered by the device's mirror when every message they return has its
+body `fetched` in the mirror and that body is in the device's own store (pre-loaded, or downloaded there, as for
+`save_attachments`). A body the server's answer carried is not kept in the store, so it does not count. The answer
+is the one the server would give: the same engine query and the same body parse (`app_sync::bodies`). The query
+runs with the caller's origin, after the same check of the origin against the device's role. An origin that only
+the server can accept (`mcp_allow_send`, which depends on its `--allow-send`) always goes to the server. A query changes
+nothing, so the server's audit log misses nothing it would replay; the device's own log records the query. If a body
+is missing from the store, the query goes to the server, which downloads the body if it does not have it either. A
+paired phone then opens what it holds with no round trip, no parse on the server and no parsed document on the
+network (docs/reviews/2026-12-21-mobile-responsiveness.md, F13).

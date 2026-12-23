@@ -163,9 +163,14 @@ impl Session {
         let backend = Arc::new(RemoteBackend::new(Arc::clone(&inner), Arc::clone(&link)));
         let mut session =
             Self::open_audited(backend, Arc::clone(&clock), Arc::clone(&seeds), audit).await?;
-        let task = link.spawn(session.client(), secrets, Arc::clone(&clock), inner);
+        let task = link.spawn(
+            session.client(),
+            secrets,
+            Arc::clone(&clock),
+            Arc::clone(&inner),
+        );
         session.remote = Some(RemoteParts {
-            session: RemoteSession::new(session.client(), link, seeds, clock),
+            session: RemoteSession::new(session.client(), link, inner, seeds, clock),
             task,
         });
         Ok(session)
@@ -281,6 +286,11 @@ impl SessionClient {
     ) -> Result<SubmitResult, SyncError> {
         self.submit_with(cmd, origin, Some(seed), Some(device))
             .await
+    }
+
+    /// The parsed bodies of the receipts' messages ([`crate::bodies`]).
+    pub(crate) fn bodies(&self) -> &BodyCache {
+        &self.bodies
     }
 
     async fn submit_with(
