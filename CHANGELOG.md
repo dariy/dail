@@ -3,6 +3,10 @@
 One section per release, newest first. `cargo xtask release bump <x.y.z>` adds the stub; the release notes are
 the section of the tagged version.
 
+## 0.1.17
+
+- Wave 19: what the user touches comes first (FLOW-1 to FLOW-14)
+
 ## 0.1.16
 
 - Android update banner for sideloaded installs (MISC-55), MISC-54 plan
