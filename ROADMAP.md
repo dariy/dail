@@ -1519,7 +1519,7 @@ the desktop and the TUI share the session and gain too. All new text ships in th
   fetch of a large mailbox in batches only if FLOW-22 shows it holding the lane
 - [x] FLOW-14 (M) [sync]: a paired phone opens what it holds without the server: `get_thread` and `get_message` with
   `include_body` are answered from the mirror when every body is `fetched` there; ADR 0017's routing gets the exception
-- [ ] FLOW-15 (M) [mobile][kt][ios]: bodies cross once: an expanded body's blocks travel only when they change (keyed
+- [x] FLOW-15 (M) [mobile][kt][ios]: bodies cross once: an expanded body's blocks travel only when they change (keyed
   by blob and fold state); Kotlin draws them as lazy items and marks the frame types `@Immutable` (after FLOW-6),
   SwiftUI uses `Equatable` views. A frame contract change
 - [ ] FLOW-16 (S) [front][mobile][kt][ios]: the open message while its body loads: the card keeps its place, shows
