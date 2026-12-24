@@ -635,7 +635,11 @@ The **parity tests** (`app-core/tests/it/registry.rs`, `app-mcp/tests/it/parity.
 ### 5.1 Session
 `Session::open(profile_dir, Backend)` loads config and state snapshot from the Store, then spawns:
 
-- the **engine task**: the single-writer loop over `mpsc<Input{Command|Event}>`;
+- the **engine task**: the single-writer loop over `mpsc<Input{Command|Event}>`. Its `select!` is `biased;` (FLOW-4), in
+  the order stop, inputs, effect results, timers, so a command the user or an agent submits is dispatched before the
+  results already queued. A fairness turn keeps either from starving: after 8 inputs in a row the loop takes one waiting
+  result, and after 8 picks of anything else since the last timer it takes a ready timer (a result's turn goes first, so
+  a ready timer waits at most 9 picks under a steady stream of inputs and results);
 - the **effect executor**: one worker task that runs the store and network effects of every account one at a time, in
   order (the backend keeps one IMAP session per account; SMTP connects per submission; retries and back-off are engine
   state, §5.2);
@@ -651,7 +655,14 @@ session wraps one in `RemoteBackend` (`Session::open_remote`, §5.6). Besides `e
 (`body: {state: "fetched", blob}`) of a `get_thread`/`get_message` receipt with `include_body` itself (`app_sync::bodies`): it
 parses each blob with `app_io::mime::parse_message` and puts `{text, text_source, attachments}` into the message's
 `untrusted_content.body`, dropping the blob ID. A `get_thread` with `rich_body` also gets the `document` of each HTML body
-(`parse_message_with_document`, §6); agents don't ask for it, `text` holds the same content.
+(`parse_message_with_document`, §6); agents don't ask for it, `text` holds the same content. The bodies are attached
+after the engine answered, in the caller's task, so the engine loop never waits for them; each parse runs on a blocking
+thread (`spawn_blocking`), never on an async worker, and its result is kept in the session's `BodyCache` (shared by
+every `SessionClient`) by blob ID and `rich` (FLOW-11). Blobs are content-addressed, so an entry never goes stale, and
+the parse reads nothing but the blob (no setting is part of the key). The cache holds at most
+`bodies::BODY_CACHE_BYTES` (4 MiB) of bodies, counted as their JSON, and drops the least recently used first; a body
+larger than that is not kept, and neither is a read or a parse that failed. A thread whose bodies arrive one by one
+thus reads and parses each body once, however often the reader asks for the thread.
 `LiveBackend::new(store, secrets, verifier, imap)` takes a `Store` (`ProfileStore` in production), a `SecretStore` (`KeyringSecrets`:
 the OS keyring via `keyring`, called on blocking threads), an `AccountVerifier` (`NetVerifier`) and an `ImapConnector`
 (`NetImap`: TCP → TLS or STARTTLS → greeting → LOGIN, 30 s timeout). `VerifyAccount` reads
@@ -682,8 +693,14 @@ Mail effects (`app_sync::imap`) run on an `ImapSession` (an async-imap session o
 through `tokio::io::duplex` with a scripted server). `LiveBackend` keeps one session per account between effects: a
 cached session is checked with `NOOP` before use and replaced if the server dropped it; an operation that fails on a
 reused session is retried once on a fresh one; a session that saw an error is discarded. Each operation has a 120 s
-timeout. Mail-effect failures are reported as `SyncFailed` events, never with the password in the message. A string
-in a command line is either a mailbox name (async-imap refuses CR/LF in those) or quoted with `imap::quoted` (`"` and `\`
+timeout. `FetchBody` saves two round trips (FLOW-12): it skips the `NOOP` on a session used within 30 s (the backend's
+injected `Clock`), and the `EXAMINE` when the session's last effect was a `FetchBody` of the same mailbox with the
+same UIDVALIDITY (`CachedSession::examined`, set only by `imap::fetch_body`, cleared before any other effect runs on
+the session and with every new session). Only `FetchBody` may skip them: its empty answer is an error, so a dead
+connection fails it and the retry on a fresh session (with `EXAMINE`) fetches the body, and a message that is gone is
+still reported as gone.
+Mail-effect failures are reported as `SyncFailed` events, never with the password in the message. A string in a
+command line is either a mailbox name (async-imap refuses CR/LF in those) or quoted with `imap::quoted` (`"` and `\`
 escaped, control characters replaced by spaces), so neither a search query nor a Message-ID can end the line and inject
 another command.
 `ListMailboxes` runs `LIST "" "*"` and maps RFC 6154 attributes (and Gmail's legacy `\Spam`/`\AllMail`/`\Starred`) to
@@ -699,7 +716,16 @@ shutdown waits for all of them. `ScheduleTick` and `WatchMailbox` effects run co
 watches wait for the world). A failed
 effect becomes `Effect::failure_event(error)` and is ingested like any other event. So does an effect whose backend
 panics (STORE-4): `run_effect` catches the unwind, logs the panic's text and reports `ERR201` with a fixed reason, and
-the lane's worker keeps running. `Session::flush()` waits until all
+the lane's worker keeps running. Within a lane only `FetchBody` changes place (`session::LaneQueue`, three tiers,
+each first in, first out): a body the user waits on (`background: false`, FLOW-1) runs before everything else queued,
+a pre-load (`background: true`, MISC-29) after it. A body fetch is read-only (`BODY.PEEK[]`, UIDVALIDITY checked) and
+its result merges the same in any order; every other effect keeps the lane's order, which draft deletes, the op queue
+and the modseq rule (§5.2 step 3) rely on. A lane keeps one `FetchBody` per message (FLOW-2; the same account, message,
+path, UIDVALIDITY and UID), queued or running, in the higher tier: a foreground fetch replaces a queued pre-load of its
+message, and a fetch of a message already queued in the foreground or running is dropped, as that one's `BodyFetched`
+answers both. The worker takes new effects while one runs, so it sees a duplicate of the running fetch. Every effect a
+lane takes reports to the engine loop once, a dropped one with no events, so the loop's count of effects in flight
+stays right. `Session::flush()` waits until all
 effects but timers and watches (and the effects they cause) have been ingested; `shutdown()` ingests `Closing` (unsaved drafts are saved
 now), flushes, then stops the engine task.
 `Ctx` is built from injected `Clock` (`SystemClock`, `VirtualClock` on tokio's paused time for tests) and `SeedSource`
@@ -740,21 +766,34 @@ first value is the engine's state after `Engine::new` (which re-queues running o
    the resync's `SELECT` and merged after the resync was emitted, and a change in between would lie below the new modseq
    forever (a stale flag, with QRESYNC a message that never goes). Then the old modseq stays; a failed resync never skips
    changes; a new UIDVALIDITY forgets it.
-4. Bodies are lazy: `FetchBody` runs when a thread is opened (`open_thread`, which records it in `status.bodies_in_flight`), for
+4. Bodies are lazy: `FetchBody` runs when a thread is opened (`open_thread`, which records it in `status.bodies_in_flight`;
+   FLOW-3: what shows first is fetched first, by the reader's own rule, `listing::is_expanded`: the expanded messages'
+   missing bodies newest first in the foreground, asked again while in flight (FLOW-2), then the collapsed ones newest
+   first as background pre-loads, which skip a body in flight), when `expand_messages` shows a message without a body
+   (a foreground fetch, also while in flight), for
    `get_thread`/`get_message` with `include_body` (a Query: the download is not recorded, but one already in flight is not
    repeated) and as a prefetch of the newest 20 unread INBOX messages
    without a body after each INBOX `EnvelopesFetched`. Navigation pre-loads too (MISC-29, `engine/preload.rs`): after
    `select_threads` and `open_thread`, the selected thread, the 3 rows ahead in the direction of travel and the 1 row
    behind; after `open_mailbox` and `open_unified_inbox`, the first 3 rows; at most 8 messages per navigation, newest
    message of a thread first. Prefetch and pre-load effects carry `background: true`: each account's worker in
-   `app-sync` runs them only when nothing else is queued on its lane, so a body the user opens goes first. The prefetch skips bodies over 1 MiB (`PREFETCH_MAX_BYTES`, by
+   `app-sync` runs them only when nothing else is queued on its lane. A body the user waits on (`background: false`)
+   goes the other way (FLOW-1): the worker runs it before every other effect queued on the lane, behind only the one
+   already running, so an open thread's body never waits for a sync's fetches and ops (§5.1, *Effect execution*). An
+   open of a message whose pre-load still waits promotes it (FLOW-2): `open_thread` (for an expanded message) and
+   `expand_messages` emit the foreground fetch even
+   while the body is in flight, and the lane keeps one fetch per message, the foreground one. A second answer for a
+   body is harmless: the same blob (content-addressed) and the index entry replaced, and a failure after the body
+   arrived leaves the body as it is. The prefetch skips bodies over 1 MiB (`PREFETCH_MAX_BYTES`, by
    `RFC822.SIZE`), and neither it nor history backfill runs while `status.metered` (STORE-8): Android reports the
    default network's metered state as `UiEvent::Network`, which the host ingests as `Event::NetworkChanged`, and
-   before each background job; the next fetch after the network is unmetered catches up. `status.bodies_in_flight` prevents duplicate requests. The runtime
-   fetches `BODY.PEEK[]` (stays unread), checks UIDVALIDITY, stores the raw RFC 822 with `Store::put_blob` and reports
-   `BodyFetched` (the envelope's `body` becomes `fetched{blob}` and `has_attachments` is corrected from the full parse,
-   `app_io::mime::has_attachments`, and `snippet` set from `app_io::mime::snippet`; the engine cleans it again with
-   `app_core::snippet`: quoted lines, controls and bidi formatting dropped, whitespace collapsed, at most 140 chars) or `BodyFetchFailed` (`body` becomes `failed{error}`). Bodies don't count as sync pending. A crash-loop breaker guards the
+   before each background job; the next fetch after the network is unmetered catches up. `status.bodies_in_flight` prevents duplicate requests from the prefetch, pre-loads, replies and queries; the lane drops the duplicates of `open_thread` and `expand_messages`. The runtime
+   fetches `BODY.PEEK[]` (stays unread), checks UIDVALIDITY, stores the raw RFC 822 with `Store::put_blob`, parses it
+   once (`app_io::mime::digest`, FLOW-10) and reports `BodyFetched` (the envelope's `body` becomes `fetched{blob}` and
+   `has_attachments` is corrected from the full parse, and `snippet` set from it; the engine cleans it again with
+   `app_core::snippet`: quoted lines, controls and bidi formatting dropped, whitespace collapsed, at most 140 chars) or
+   `BodyFetchFailed` (`body` becomes `failed{error}`). The same parse then goes to the full-text index's queue (step 10),
+   so the body never waits for the index. Bodies don't count as sync pending. A crash-loop breaker guards the
    parse (`app_io::breaker`, STORE-7): a mark `breaker/parsing-<message>` is on disk while a body is parsed; a mark
    left by a dead process poisons that message at the next open (`breaker/poisoned`), and its fetch then fails with a
    fixed reason instead of parsing it again. The parsers are fuzzed nightly (`fuzz/`, `.github/workflows/fuzz.yml`).
@@ -827,9 +866,16 @@ first value is the engine's state after `Engine::new` (which re-queues running o
    `SearchIndex{search, words: the non-negated text terms, limit: 500}`; the runtime looks for messages whose subject,
    senders or body contain every word (tokenized like the indexed text, never parsed as query syntax) and reports
    `IndexSearched{search, hits}`, kept in `status.index_searches` (the latest 8 queries) and matched like server hits.
-   The runtime indexes each body it stores (`FetchBody`), drops messages a `PersistState` removes, and at start indexes
-   the stored bodies the index lacks on a thread of its own (`app_sync::fulltext::index_missing`). An index that can't
-   be opened is deleted and rebuilt; without one, `SearchIndex` finds nothing. `MemoryBackend` keeps one in RAM.
+   The runtime indexes each body it stores (`FetchBody`) after it reports it, and drops messages a `PersistState`
+   removes, on the index's own thread (`app_sync::fulltext::IndexQueue`, `dail-index-queue`, FLOW-10): a std thread fed
+   by a channel, in order, from the parse `FetchBody` made (`FullText::add_parsed`; no second parse). At most
+   `QUEUE_BOUND` (256) bodies wait; past that a body is not indexed now. Removals are never dropped. `SearchIndex` first
+   waits for the changes queued before it (`IndexQueue::settle`), so a search finds the bodies fetched before it. When the
+   backend is dropped the thread finishes its queue, commits and ends; a process that exits first loses the rest, like
+   uncommitted changes after a crash. At start the stored bodies the index lacks, those included, are indexed on a thread
+   of their own (`app_sync::fulltext::index_missing`). An index that can't
+   be opened is deleted and rebuilt; without one, `SearchIndex` finds nothing. `MemoryBackend` keeps one in RAM and
+   indexes each body as it stores it.
    `search {order: relevance}` puts threads with a full-text hit first, in the order of their best hit (tantivy's score
    order; `listing::by_relevance`), then the rest newest first; `newest` (the default, and the GUI list) is by date.
 11. Push (IMAP IDLE, `engine::watch`): the first successful INBOX `EnvelopesFetched` of an account emits `WatchMailbox` and
@@ -848,8 +894,12 @@ first value is the engine's state after `Engine::new` (which re-queues running o
 12. History backfill (`engine::backfill`): a mailbox keeps its newest `sync_window` messages cached (`set_sync_window`;
    `None` = `settings.initial_window`, `0` = all). Whenever fewer than `min(window, total)` are cached
    (`listing::history`) and `history_complete` is not set, the engine emits `FetchOlder{before_uid: the oldest cached UID,
-   limit: min(what is missing, BACKFILL_BATCH = 200)}`, one per mailbox at a time (`status.backfilling`), after each fetch of
-   the mailbox, after each batch and after `set_sync_window`. Backfill is not counted in `SyncStatus.pending`, so polls and
+   limit: min(what is missing, BACKFILL_BATCH = 50)}`, one per mailbox at a time (`status.backfilling`), after each fetch of
+   the mailbox, after each batch and after `set_sync_window`. A batch of 50 is about 50 KB of headers, under a second on a
+   slow mobile link, so one batch holds the account's lane (`session::Lane`) only that long (FLOW-13). There is no limit
+   on batches per round: each batch asks for the next, so the whole window still fills, in 4× as many shorter steps. The
+   first fetch of a large mailbox (up to `initial_window`, 500 envelopes) stays one step until FLOW-22 measures whether
+   it holds the lane too long. Backfill is not counted in `SyncStatus.pending`, so polls and
    the "synced" status carry on. The runtime (`imap::fetch_older`) `EXAMINE`s, finds the sequence number of `before_uid`
    (`UID FETCH u (UID)`) and fetches the `limit` messages below it by sequence number (an expunged `before_uid` falls back to
    the highest UIDs of `UID SEARCH UID 1:u-1`); `complete` when sequence number 1 is among them. `OlderFetched` merges them
@@ -866,6 +916,16 @@ first value is the engine's state after `Engine::new` (which re-queues running o
 - *Refresh on open*: `open_mailbox` (and `focus_mailbox`) emits `FetchEnvelopes` when the mailbox's `last_fetch_ms`
   (set by `EnvelopesFetched`) is older than `stale_secs` and `status.fetching` (fetches in flight, cleared by
   `EnvelopesFetched`/`SyncFailed{mailbox}` and on restart) does not hold it; the receipt says `fetching`.
+- *What is on screen first* (FLOW-9, `tests/replay/on_screen_first.jsonl`): `sync_now` emits, for each account it
+  starts, the fetch of the mailbox the list shows (`view.mailbox`, or the account's inbox for the unified inbox) before
+  the account's `ListMailboxes`, so on the account's lane it runs first. It is the same `FetchEnvelopes` the round
+  emits (counted in `SyncStatus.pending`, resynced after it as step 3 says). A mailbox never fetched (no UIDVALIDITY),
+  one already in `status.fetching`, or one of another account gets none. The lane runs an account's effects in order
+  and reports each result before the next starts, so the early fetch has ended when `MailboxesListed` arrives: the
+  mailboxes fetched early are recorded in `SyncStatus.early` (runtime state, not stored), which the listing skips and
+  clears. A failed early fetch (`SyncFailed{mailbox}`) takes its mailbox out, so the round fetches it; a failed step
+  without a mailbox (the listing) clears the list. The listing also skips a shown mailbox whose fetch is in
+  `status.fetching` (a refresh on open queued behind it).
 - Each due poll, per idle account: a *full round* (`ListMailboxes` → a fetch of each mailbox) when `full_sync_secs` is
   not 0 and `SyncStatus.last_full_ms` (also set by `sync_now`) is that old; else INBOX (unless IDLE watches it) and the
   open mailbox (`view.mailbox`, if not in flight).
@@ -971,9 +1031,15 @@ channel), until either side closes it. `Connection::subscribe()` gives every fro
 channel fed by a task that watches on a second connection and reads `state` again after each notification, one read
 at a time. Its `changed()` fails once the owner goes away.
 
-`app_sync::Bridge<T>` connects a front-end whose UI thread never awaits (the GUI, the TUI) to a `Connection`. The UI
-calls `submit(tag, command)`; a task submits in order with the front-end's origin and returns `Reply { tag, name,
-result }` through a channel the UI drains (`replies()`); `state()` is the latest snapshot of `Connection::subscribe`.
+`app_sync::Bridge<T>` connects a front-end whose UI thread never awaits (the GUI, the TUI, the phones) to a
+`Connection`. The UI calls `submit(tag, command)`; a task submits in order with the front-end's origin and returns
+`Reply { tag, name, result }` through a channel the UI drains (`replies()`); `state()` is the latest snapshot of
+`Connection::subscribe`. The reader's body requests (`get_thread`/`get_message` with `include_body`,
+`bodies::wants_bodies`) go on a queue of their own, submitted in order among themselves next to the commands' queue
+(FLOW-11): a tap never waits for a body's read and parse, nor on a paired phone a body request for a mutation's round
+trip. Replies are in order within each queue; a body's may come before an earlier command's. A body request is a
+query: the engine answers it against its state when it takes it, at least as new as the state the UI read when it
+asked. Both queues stop when the session goes away; closing the bridge lets each finish what it holds.
 Every state change and reply calls the front-end's wake-up callback. `Bridge::own(session)` shuts the session down
 (drafts saved) when the bridge closes; `Bridge::attach(conn)` leaves the owner running. `is_gone()` says that the
 session went away (shut down, or the owner process ended). Only the `tui`, `cli`, `batch`, `mcp`
@@ -1041,8 +1107,10 @@ serve` (§5.6) runs the server; remote profiles (§5.6 *Remote profiles*, `app_s
   `agent` only `mcp` (and `mcp_allow_send` with `ServeOptions::allow_send`); others get `-32004`. `seed` (a `u128` as a
   decimal string) is the dispatch's `Ctx::id_seed` and the authenticated device its `Ctx::device`
   (`SessionClient::submit_from_device`), so IDs equal those the device made offline and an account it adds joins its
-  scope. The answers to each device's last 1024 `request_id`s are kept (`REPLAY_MEMORY`): a resend gets
-  the stored answer without a dispatch. Those of commands that are not queries (and not `start_pairing`, whose
+  scope. A query runs at once, outside the replay memory and its per-device lock: it changes nothing, so a resend
+  may run it again, and it never waits for the device's other submissions nor holds them up (a reader's body parse,
+  FLOW-11). The answers to each device's last 1024 other `request_id`s are kept (`REPLAY_MEMORY`), one submission of
+  a device at a time: a resend gets the stored answer without a dispatch. Those of commands (not `start_pairing`, whose
   receipt holds the pairing code) are also written to `<profile>/serve/answers/<device-id>.json` (user-only
   permissions, at most 1024, oldest first, rewritten after each such submission; read when the device first submits
   after a start; removed on `revoke_device`), so a device's replay after a restart of the server is not dispatched
@@ -1222,7 +1290,20 @@ set; `config.toml` keeps no accounts, ERR108 unchanged); the engine writes `[rem
   notification of at most `rpc::SNAPSHOT_LIMIT` (256 MiB); a longer line ends the connection.
 - **`Connection::Remote`** (`RemoteSession::submit(cmd, origin)`), by `Command::placement()`: `client` and
   `client_with_blob` → the local session only. Without a pinned link everything is local. A `server` query → the server
-  while connected (its receipt, with bodies), else the mirror. Any other `server`/`server_with_upload` command →
+  while connected (its receipt, with bodies), else the mirror. **Bodies the device holds** (FLOW-14): `get_thread` and
+  `get_message` with `include_body` are answered by the mirror, with the caller's origin, when every message they
+  return is in the mirror with its body `fetched` and that body is in the device's own store, pre-loaded or downloaded
+  there (`bodies::held`: the parse in the session's `BodyCache`, or the blob in the local backend; nothing is parsed
+  for the check, `attach_bodies` parses each body once). The answer is the server's (the same engine query and
+  `attach_bodies`); the device's audit log records it like any query the mirror answers, and the server is asked
+  nothing, not even for the reader's connection. A body the state calls `fetched` that the store lacks (not
+  pre-loaded yet), a message the mirror has without a body, or the origin `mcp_allow_send` (only the server, with
+  its `--allow-send`, can accept it) sends the query to the server, which downloads a missing body. A diff ingested
+  between the check and the answer can still add a message whose body is `not_fetched`, as in any mirror answer. Any other query with
+  bodies (`include_body`, the reader's) goes on a connection of its own (`RemoteLink::reader`), forked in the background from the commands' connection on the
+  first such query and kept until that one changes, so it never waits behind a mutation's round trip (an `RpcClient`
+  makes one call at a time, FLOW-11). Until the fork is up, or if it failed, the query shares the commands'
+  connection; a lost reader is dropped and the query asked again on the commands'. Any other `server`/`server_with_upload` command →
   dispatched locally first with a fresh seed (optimistic). If the engine queued it (the link is not `online`) or
   refused it offline (ERR014), that is the answer: the command waits for the replay. Else `submit {origin, command,
   request_id, seed}` with the same seed (so the server creates the same IDs) and `request_id` = the seed as a UUID.
@@ -1463,7 +1544,7 @@ the language: each front-end resolves it per frame (`Lang::resolve`, the system 
 variables, or the device's locale) and calls `i18n::set_current`; code with no `Lang` at hand uses `i18n::s`/`f`.
 The GUI also carries it on `Tokens` (`t.s`, `t.f`). Kotlin and Swift compose a few texts themselves and read them
 from the frame's `labels` map. There is also a pseudo-locale (`DAIL_LANG=pseudo`): accented, a third longer and
-bracketed, so hard-coded and clipped strings show. Not translated: `app-core`'s error texts and undo labels. Right-to-left: egui 0.37 lays text out left to right with no bidi algorithm, so Hebrew or Arabic
+bracketed, so hard-coded and clipped strings show. Not translated: `app-core`'s error texts and undo labels. Right-to-left: egui 0.38 lays text out left to right with no bidi algorithm, so Hebrew or Arabic
 mail shows in logical order and the layout is not mirrored; bidi control characters from mail cannot reorder the UI
 (the TUI replaces them, `text::is_unsafe`; notifications drop them).
 
@@ -2078,7 +2159,9 @@ toolkit, tokio or JNI. The Android host (`app-android`, below) submits its reque
 with `Origin::Gui` and hands its frames to Compose as JSON.
 
 - **API.** `frame(&state) -> Frame` (the next screen), `event(UiEvent, &state) -> Vec<Request>` (what to submit),
-  `refresh(&state) -> Vec<Request>` (bodies for the open thread, before each frame), `replies(Vec<Reply>, &state) ->
+  `refresh(&state) -> Vec<Request>` (bodies for the open thread, before each frame: one `Purpose::Bodies` request per
+  thread out at a time, a body state that changes meanwhile asked for after its answer; the bridge runs them on its
+  bodies' queue, so a tap never waits for them, FLOW-11), `replies(Vec<Reply>, &state) ->
   Vec<Request>` (results; a new draft opens in the composer) and `externals() -> Vec<External>` (what only Android
   does: `haptic`, `pick_files {draft}`, `import_files {draft, uris}`, `sending {draft}`, `open_url {url}`, `copy {text}`, `save_files {blob, files}`, `schedule {sync, interval_mins}`). `Reply` is `app_sync::Reply` with the runtime error as its message, so the crate needs no
   app-sync. The clock is injected (`Mobile::with_clock`); so is the time zone (`Mobile::with_zone`: `app-host` passes `app_sync::clock::local_offset_ms`, else UTC, MISC-46).
@@ -2092,7 +2175,25 @@ with `Origin::Gui` and hands its frames to Compose as JSON.
   first `app_front::status` problem and its fix (for a dail server's refusal, `Fix::Refused`, *Retry all* and a `dismiss` = *Dismiss* from `actions::rejection_actions`, SRV-7); with no problem, news with `info: true` and a second `dismiss` button:
   the first-run question about update checks, or a new version with *Open* = the release page and *Skip*), `snackbar` (a send counting down with Undo = `cancel_send`, a
   rejection, or the latest undoable action with Undo for 6 s), `theme`, `about`, `palette`, `result` (below), `menu`
-  (below), `back` and `wants_tick`.
+  (below), `back` and `next_tick_ms`. Two frames over one state are equal but for `revision`: an action on screen keeps
+  its ID (FLOW-6, *Actions* below), and `theme` comes only with the first frame and after a change.
+- **Ticks** (FLOW-7). `next_tick_ms` (`Mobile::next_tick_ms`) is the milliseconds until something on screen changes
+  with the clock alone, at least 50 (a due time already past never spins), or `null` when nothing does: a change of
+  state comes with a frame of its own. The host waits that long, re-armed by each frame (the newer frame cancels the
+  older wait), then sends `tick`. The causes, each at its own due time: a scheduled send's countdown at its next whole
+  second; the snackbar's notice or undo offer at its end; typed composer text at the pause that writes it back
+  (`Buffers::idle_at`); *Connect to a dail server*'s grace before an unchanged error counts
+  (`ConnectFlow::grace_ends`); the open message's mark-as-read timer (a probe of a copy of `AutoRead`; none once it
+  fired, or while hidden); the top bar's `synced 2m ago · next in 45s` when its age or its countdown moves on
+  (`status::sync_text_changes_at`: the next whole minute, hour or day since the sync, `format::age_changes_at`; the
+  poll's next second, minute or hour, `format::until_changes_at`); the pull spinner's 15 s cap (FLOW-8); and the
+  list's dates and date groups at local midnight (`format::next_local_midnight`, early rather than late when the
+  offset changes that night). One fallback has no due time of its own: while the settings or a query's result is open, the next minute of the clock (the
+  synced settings' and the devices' ages, *checked 5m ago*, the Appearance preview's times). A quiet inbox so makes
+  no frame until its age next moves on, and an open message none once it is marked read. A frame reads the clock
+  once (`Mobile::frame`): what it shows and its `next_tick_ms` count from the same moment, so a due time cannot fall
+  between two reads and be lost. Since polls are now rare, `AutoRead` counts the time between two polls only when both
+  saw the message on screen: time covered (a preview, the palette, the drawer, Settings) never counts.
 - **Folder actions** (TCH-4). A long press on a folder in the drawer (`DrawerItem.long_press`, an optional action id,
   omitted when absent) opens `menu`, an `ActionSheet { title, items: [Button], close }`: a generic list of actions on
   one thing, today a folder's. `title` is the folder's name (`mailbox_name`, cleaned plain text), `items` are
@@ -2192,11 +2293,25 @@ with `Origin::Gui` and hands its frames to Compose as JSON.
   top bar): zooming in hides the sidebar, then the list; zooming out brings them back, one step per
   gesture; the text size never changes and the step stays across threads. Kotlin's drawer sheet and rail take no window
   insets of their own (the Scaffold's padding has them), which kept the landscape drawer too wide and misaligned.
-- **Actions.** Everything tappable carries an action ID from the frame's table (`Tap`, `LongPress`, `Swipe`). IDs only
-  grow, and the table holds those of the four newest frames (`KEPT_FRAMES`): a tick or a reply can make a frame the host
-  has not drawn yet, and a tap on the one on screen must not be lost. An older ID is ignored, never taken for another
-  action. An earlier frame's palette row, palette Back or setup button runs only while that frame showed the step and
-  rows the current one does (`steps`): once the step changed, it would mean something else.
+- **Actions.** Everything tappable carries an action ID from the frame's table (`Tap`, `LongPress`, `Swipe`;
+  `mobile/table.rs`). An action keeps its ID while it stays on screen (FLOW-6): a frame gives an action that one of the
+  four newest frames (`KEPT_FRAMES`) showed that frame's ID, found through an index keyed by the hash of the action's
+  `Debug` text (`Act` holds commands, which have no `Hash`) and confirmed by `==`. So a tap on a frame many builds old
+  still runs while its action is on screen (ticks and replies make frames the host has not drawn yet), and frames over
+  one state are equal but for `revision`, so the apps can skip what did not change. A new action gets a new ID (they
+  only grow); an ID is unique within a frame (the apps key palette rows and setup tabs by it) and never given to another
+  action. Once no kept frame shows an action, its ID is forgotten and ignored, so the table holds at most four frames'
+  actions. A frame walks each fingerprint's IDs once (a cursor per fingerprint), so a body with thousands of links to
+  one target costs no lookup per pair. Since a stale tap runs against the current state, an action names everything
+  it acts on: a file's remove button its path as well as its index (`Act::RemoveFile`, which runs only while the draft
+  has that file there, and once until its answer), the snackbar's Undo the step it offered (`Act::Undo`, once: a tap hides the offer at once), the
+  reader's close button its thread, a suggested contact its draft. A palette row or Back keeps its ID only within its
+  step, and runs only while the newest frame shows that step (`Steps`: the prompt, query, sections and rows); a setup
+  button the same with the setup's title and step: once the step changed, it would mean something else. A tap that
+  leaves the palette's step (a row, Back, a flow) ends it at once, and a setup button that changes the setup's step
+  does the same, so the second tap of a double tap before the next frame does nothing; a provider and then *Next* of
+  the same step both run. Toggles (a fold, the quote, maximize, the sidebar, raw data) and Back act on what is there
+  when the tap comes, as before.
   So a callback that outlives a frame (a remembered swipe state's `confirmValueChange`) must read the current frame's
   row through `rememberUpdatedState`, never the one it was created with (MISC-1). Kotlin never builds a command. A row's tap opens its thread (toggles its check while threads are checked), a long
   press checks it (with `haptic`), a swipe to the start archives and to the end trashes (with `haptic`). While
@@ -2240,8 +2355,10 @@ with `Origin::Gui` and hands its frames to Compose as JSON.
   triage, draft and attachment saves, at most 3 min) and `check` (periodic every `interval_mins`, network required,
   persisted across reboots with `RECEIVE_BOOT_COMPLETED`; `sync_now` as `runtime`, then waits until no account is
   syncing), scheduled unless `sync` is 0 (push keeps it as the fallback). While the activity is started, a default
-  network callback (`ACCESS_NETWORK_STATE`) sends `UiEvent::Online` when a network comes back, which syncs if the app
-  is visible and has an account.
+  network callback (`ACCESS_NETWORK_STATE`) sends `UiEvent::Online` when a network comes back. If the app is visible
+  and has an account, it acts like a pull (FLOW-9): `open_thread` for the open thread (its missing and failed bodies
+  again, in the foreground), then `sync_now` for every account (the open mailbox first, §5.2 *Periodic sync*). It
+  turns no spinner (the pull spinner below answers the user only).
 - **Notifications** (A5, `app_mobile::notify`). `app_front::alerts` now carry their threads (new mail) or draft
   (a failed send, an approval). The host's alert watcher (`watch_alerts`, a runtime task) diffs each new state while
   no activity is visible (the last `visible` event) and hands every `app_mobile::Notification` as JSON to
@@ -2374,7 +2491,7 @@ with `Origin::Gui` and hands its frames to Compose as JSON.
   tap in it also sends `focus_pane list`, which closes it. Back closes the About screen, a query's result, the folder
   sheet (`menu`), the link sheet, a preview or the palette (above) first, then a modal drawer (`focus_pane list`), else is the first `Escape` binding that resolves (`app_front::keymap`: close the composer, the thread, the search, the
   settings; inside a section of a compact window's settings Back first returns to their root, TCH-6), else unchecks the checked threads. `frame.back` says whether Back is taken; otherwise Android handles it.
-  `Refresh` (pull to refresh) is `sync_now`.
+  `Refresh` (pull to refresh) is `sync_now`, which fetches the open mailbox before the round's listing (FLOW-9).
 - **Hardware keyboards** (`app_mobile::keys`). `MainActivity.onKeyDown` gets the keys that no view took (text fields
   take typing; Back, Home and volume stay the system's) and sends `KeyDown{code, unicode, ctrl, shift, alt, meta}`,
   with the character as typed with Shift only. `keys::chord_of` maps it onto the keymap's chords (named keys by key
@@ -2386,9 +2503,24 @@ with `Origin::Gui` and hands its frames to Compose as JSON.
   default keys has one Android delivers, in both presets, and some key event produces each of them.
 - **The list** is a window of rows around what Kotlin reports visible (`Scrolled{first, count}`, ±20 rows), with
   `total` for `LazyColumn`; the thread IDs are cached per `AppState.revision`. Rows come in the `list_density`
-  (cozy, compact, preview) and carry the account's tag with two accounts or more; `refreshing` is true while a sync
-  runs (`!status::can_sync`), and the list has an empty text per case. `tests/it/list.rs` has an ignored measurement,
-  `scale_a_frame_over_100k_threads` (`--release --ignored`): with the listing cached a frame takes well under 8 ms.
+  (cozy, compact, preview) and carry the account's tag with two accounts or more, and the list has an empty text per
+  case. `tests/it/list.rs` has an ignored measurement, `scale_a_frame_over_100k_threads` (`--release --ignored`): with
+  the listing cached a frame takes well under 8 ms.
+- **The pull spinner** (FLOW-8). `List.refreshing` and `Reader.refreshing` answer the user's pull only: `refresh` (the
+  list's pull) and the reader's reload (MISC-57) start a `mobile::pull::Pull`, and it ends once what the screen shows
+  is fresh, or 15 s after the pull (`pull::CAP_MS`, a cause of `next_tick_ms`). The presenter reads that from the
+  state it projects. The list is fresh once each mailbox it shows (`view.mailbox`, every inbox for the unified inbox)
+  was seen in `status.fetching` and left it (`envelopes_fetched` or its `sync_failed`), or its account was seen
+  syncing and stopped (a failed listing). Frames are coalesced, so a step can start and end between two of them:
+  the times the state keeps count as well, each at or after the pull: the mailbox's `last_fetch_ms`, its account's
+  `last_error.at_ms` (for that mailbox, or for the whole account without one). A search shows no mailbox and waits
+  for a round to end (an account seen syncing, or a `last_sync_ms` since the pull, and none syncing). What the reader
+  shows is its bodies: the reload submits `open_thread` for the thread (it fetches each body that is not fetched,
+  failed ones included, and holds them in `status.bodies_in_flight` until each ends), then `sync_now` for its
+  account. The reader is fresh once its bodies answer the thread as it is (`Bodies::fresh`) and none of its messages
+  is in `status.bodies_in_flight` or still `not_fetched`; with every body fetched, that is once the shown bodies are
+  read again. It stops when another thread opens. A poll, an IDLE wake, a refresh on open or `online` turn no
+  spinner: background sync shows only in the top bar's subtitle. `tests/it/pull.rs`.
 - **The message page** (MISC-18; it replaced MISC-17's sheet).
   - **The frame.** On a compact window an open thread keeps `layout.panes = [list]` and carries the message as
     `layout.page = reader`. The top bar is the list's, there is no floating button, and Back closes the page.
@@ -2513,8 +2645,14 @@ lifecycle that Dependabot keeps current. compileSdk 37.2 (Compose 1.12 needs it)
   with the `media` fixture (`basic` plus a photo and PDFs, MISC-19); `BuildConfig.BACKEND` is `open`'s `backend`.
 - **Classes.** `Native` (the six calls) and `Listener`; `DailApplication` holds the `Host`, opened on first use; `Host`
   runs `open`, `event` and `frame` on one thread, "dail-ui", and publishes the decoded frame as a `StateFlow`;
+  `FramePump` is that thread's queue (FLOW-5): a wake queues a frame job only when none is queued (an atomic flag the
+  job clears when it starts, before it reads the frame, so a wake during a build queues the next job and no change is
+  missed), and a frame job that starts while an event is queued builds nothing, because the event's answer carries the
+  newer frame, so a tap waits at most for the job that runs. `blob` and `background` (and so `import` and `save`) read
+  the handle from a volatile field and never wait on dail-ui, but for `background`'s open of a session not open yet;
   `MainActivity` draws it edge to edge, sends `configure` on every configuration change, `visible` on start and stop,
-  `tick` every second while `wants_tick`, and Back through `BackHandler(frame.back)` (predictive back is on in the
+  one `tick` after each frame's `next_tick_ms` (a `LaunchedEffect` keyed on the frame's revision and the wait, so a
+  newer frame cancels it), and Back through `BackHandler(frame.back)` (predictive back is on in the
   manifest). `ui/Frame.kt` holds the frame types (kotlinx.serialization), `ui/UiEvent.kt` the events, `ui/DrawerScreen.kt`
   the drawer (Material's `ModalNavigationDrawer` while `modal`, whose swipe or scrim closes it by sending Back; a
   `PermanentDrawerSheet` pane, or a `NavigationRail` while `rail`; an item with `long_press` sends `LongPress`,
@@ -2636,6 +2774,11 @@ credential store and the logs. It builds and is tested on every host; the iOS-on
   drawn yet: the long press and the sheet are IOS-6.
 - **The views** (`ios/Dail/Views`, as Kotlin's `ui/`). `Host.swift` runs every call on one serial queue ("dail-ui"),
   as Android's thread, and publishes `Screen` (opening / ready / failed) on the main actor; a wake takes the frame.
+  `FramePump.swift` mirrors Kotlin's pump (FLOW-5): one frame job queued at most, cleared when it starts, and events
+  before it; `Newest` posts only the newest screen to the main queue (a screen put while one waits replaces it), and
+  `blob` and the picked files' `import` read the handle from a `Locked` value, not through dail-ui. Each frame `take`s
+  on dail-ui arms one `tick` after its `next_tick_ms` (a `DispatchWorkItem` on dail-ui, `asyncAfter`) and cancels the
+  one the last frame armed (FLOW-7); before, iOS never ticked.
   `RootView` sends `configure` (points as dp; the Dynamic Type size as the font scale) on every size or look change,
   and the app `visible` on scene changes. `FrameView` draws the top or bulk bar, the banner, the layout's panes in a
   row (drawer, list, reader, composer: `ComposerView.swift`, MISC-30, whose fields reload only on a new `version`,
@@ -2707,7 +2850,7 @@ credential store and the logs. It builds and is tested on every host; the iOS-on
 |---|---|---|---|
 | `get_settings` | Query | — | M0 |
 | `set_keybinding` / `set_key_preset` | Mutation | `command, keys?` (none: back to the preset's; `[]`: unbound) / `preset: gmail | vim`; in `settings` (`config.toml`), undoable | Wave 2 |
-| `set_setting` | Mutation | `key: SettingKey, value` (`language`, `undo_send_ms`, `poll_secs`, `initial_window`, `history_cap`, `theme`: 0 system / 1 light / 2 dark (3 and 4 still accepted: they set dark mode with `dail-dark-hc` or light mode with `dail-light-hc`), `text_scale`: 50–300 %, `notifications`: 0 off / 1 on, `list_density`: 0 cozy / 1 compact / 2 preview, `tui_colors`: 0 terminal / 1 theme truecolor, `background_sync` (Android only): 0 while open / 1 periodic (default) / 2 push, `background_interval_mins` (Android only): 15–720, default 30, `stale_secs`: 0–86400, default 60 — `open_mailbox` fetches a mailbox whose `last_fetch_ms` is older (UX-6), `full_sync_secs`: 0 off or 60–86400, default 900 — the poll's full rounds, `after_triage`: 0 next (default) / 1 previous / 2 list — after the open thread is archived, trashed or moved, the GUI and the TUI submit `app_front::advance::after`'s `open_thread` of the neighbour (rows triaged with it skipped; the other side at the ends) or `close_thread` right after it (UX-12), `mark_read_after_ms`: 0 never or 250–60000, default 2000 — the GUI and the TUI run the timer (`app_front::autoread::AutoRead`, UX-5): once the open thread has been open that long (counted only while the GUI window has the focus) its unread expanded messages get one ordinary, undoable `mark_read` from the user; leaving the thread cancels it, the user's `mark_unread` disarms it until another thread opens; agents' `open_thread` never marks anything read; the TUI checks once a second; the phone's presenter (`Mobile`) polls it before each frame and on each `tick`, counting only while the app is `visible` and the message on screen (its pane or page shown, no modal drawer, About, setup, palette, result or preview over it; `visible` brings the timer up to date first, so background time never counts), and keeps `wants_tick` on while a thread is open and the setting is not 0, MISC-47) | M0 |
+| `set_setting` | Mutation | `key: SettingKey, value` (`language`, `undo_send_ms`, `poll_secs`, `initial_window`, `history_cap`, `theme`: 0 system / 1 light / 2 dark (3 and 4 still accepted: they set dark mode with `dail-dark-hc` or light mode with `dail-light-hc`), `text_scale`: 50–300 %, `notifications`: 0 off / 1 on, `list_density`: 0 cozy / 1 compact / 2 preview, `tui_colors`: 0 terminal / 1 theme truecolor, `background_sync` (Android only): 0 while open / 1 periodic (default) / 2 push, `background_interval_mins` (Android only): 15–720, default 30, `stale_secs`: 0–86400, default 60 — `open_mailbox` fetches a mailbox whose `last_fetch_ms` is older (UX-6), `full_sync_secs`: 0 off or 60–86400, default 900 — the poll's full rounds, `after_triage`: 0 next (default) / 1 previous / 2 list — after the open thread is archived, trashed or moved, the GUI and the TUI submit `app_front::advance::after`'s `open_thread` of the neighbour (rows triaged with it skipped; the other side at the ends) or `close_thread` right after it (UX-12), `mark_read_after_ms`: 0 never or 250–60000, default 2000 — the GUI and the TUI run the timer (`app_front::autoread::AutoRead`, UX-5): once the open thread has been open that long (counted only while the GUI window has the focus) its unread expanded messages get one ordinary, undoable `mark_read` from the user; leaving the thread cancels it, the user's `mark_unread` disarms it until another thread opens; agents' `open_thread` never marks anything read; the TUI checks once a second; the phone's presenter (`Mobile`) polls it before each frame and on each `tick`, counting only while the app is `visible` and the message on screen (its pane or page shown, no modal drawer, About, setup, palette, result or preview over it; `visible` brings the timer up to date first, so background time never counts), and its frame's `next_tick_ms` counts down to the timer while it runs, FLOW-7, MISC-47) | M0 |
 | `set_theme` | Mutation | `mode?: system | light | dark, light?, dark?` (theme names, slugs; at least one field); sets `theme`, `theme_light`, `theme_dark` in one undo step; agents allowed (only the look changes); an unknown name falls back to the mode's default in the GUI with a notice | UI-11 |
 | `undo` / `redo` | Mutation (not recorded) | — | M0 |
 | `open_palette` / `close_palette` | View | — | M0 |
@@ -2743,7 +2886,7 @@ credential store and the logs. It builds and is tested on every host; the iOS-on
 | `set_mailbox_identity` | Mutation | `mailbox, email?`: the From of new drafts written from it | Wave 2 |
 | `set_draft_from` | Mutation | `id, email` (an identity of any connected account, the draft's own account first; the own address clears `draft.from`; another account's address moves the draft there with its threading and quote, and its server copy moves too, MISC-36); an agent's change withdraws its send request | Wave 2 |
 | `check_threads` / `uncheck_threads` | View | `ids?` (none: every thread the list shows / all) → `{checked}`; `view.checked`, cleared when the list shows another mailbox or search; triage from the GUI and the TUI acts on it when not empty (`palette::targets`) | Wave 2 |
-| `expand_messages` / `collapse_messages` | View | `ids?: [MessageId]` of the open thread (none: all) → `{messages, expanded}`; sets `view.expanded`, cleared when another thread opens or the reader closes; error without an open thread | Wave 2 |
+| `expand_messages` / `collapse_messages` | View | `ids?: [MessageId]` of the open thread (none: all) → `{messages, expanded}`; sets `view.expanded`, cleared when another thread opens or the reader closes; `expand_messages` fetches a missing body it shows in the foreground (FLOW-3); error without an open thread | Wave 2 |
 | `search` (Wave 2 additions) | Query | `order = newest | relevance` (full-text hits first, best first) | Wave 2 |
 | `set_sync_window` | Mutation | `mailbox, window?` (newest messages to keep cached; 0 = all; none = `initial_window`) → `{mailbox, window, previous}`; starts the history backfill (§5.2); undo restores the previous window | Wave 2 |
 | `compact_store` | Mutation (no history) | — → `{bodies_kept}`; emits `CompactStore` (§6); outcome in `status.compaction` | Wave 2 |
@@ -2753,7 +2896,7 @@ credential store and the logs. It builds and is tested on every host; the iOS-on
 | `skip_update_version` | Mutation | `version` (`x.y.z`, or null to offer every version again) → `settings.updates.skipped_version`; an `available` of that version becomes `idle`; undoable | Wave 7 |
 | `set_update_policy` | Mutation | `checks?: unset | on | off, interval_hours?` (1–720, default 24) → `settings.updates`; undoable. With `on`, a check is due `interval_hours` after `update.last_check_ms` (at once if none): it starts on `update_host_detected`, on a tick or on this command, otherwise a `ScheduleTick` is emitted once for the due time (`update.next_check_ms`) | Wave 7 |
 | `open_unified_inbox` | View | — (`g u`) → `{threads}`: `view.unified`, the list shows every account's inbox newest first (`listing::unified_threads`); `open_mailbox` leaves it, a search shows instead of it | Wave 2 |
-| `open_mailbox` / `select_threads` / `open_thread` / `close_thread` | View | `id` / `ids` / `id` / — (`open_mailbox` clears selection and reader; `open_thread` selects the thread unless it is already selected and downloads missing bodies; nothing is marked read) | M3 |
+| `open_mailbox` / `select_threads` / `open_thread` / `close_thread` | View | `id` / `ids` / `id` / — (`open_mailbox` clears selection and reader; `open_thread` selects the thread unless it is already selected and downloads missing bodies: the expanded ones newest first in the foreground, the collapsed ones newest first in the background, FLOW-3; nothing is marked read) | M3 |
 | `mark_mailbox_read` | Mutation | `id` → the `mark_read` receipt for the cached unread messages located in the mailbox plus `mailbox`, `uncached_affected`; when the server counts more unread than are cached, a second op `flag_mailbox{mailbox, flag, value}` runs `RemoteStep::StoreAll` (`UID STORE 1:* +FLAGS.SILENT (\\Seen)`); the mailbox's `unread` drops to 0 until the next fetch; undo (*Mark all read (n messages)*) restores only the cached ones; no default key; the palette and the GUI toolbar ask first above 50 unread (`palette::MARK_ALL_CONFIRM_ABOVE`); agents allowed | UX-7 |
 | `set_list_filter` | View | `unread?, starred?, attachments?: bool` (given ones replace) → `{filter, threads}`; `view.filter`, saved in `[view]` as `list_filter`; `listing::visible_threads` keeps the threads passing every filter that is on (`list_threads`/`search` are not filtered); checked threads it hides are unchecked; the palette asks for words (`unread starred attachments`) | UX-7 |
 | `mark_read` / `mark_unread` | Mutation | `ids?: [ThreadId], messages?: [MessageId]` (at least one; a thread means all its messages, a message includes its copies in other folders) → `{changed, ops, cancelled}`; undo restores exactly `changed` | M3 |
@@ -2944,7 +3087,7 @@ allowlist; bot PRs are merged like any other.
 | MCP | `rmcp` | Official Rust SDK; schemars 1.x |
 | HTTP server | `hyper` 1 + `hyper-util` (app-mcp) | `dail mcp --http` on loopback (ADR 0007); pure Rust |
 | TUI | `ratatui` 0.30 (crossterm 0.29 through `ratatui::crossterm`), `ratatui-textarea` 0.9 | Immediate-mode terminal UI with a `TestBackend` for headless tests; pure Rust (ADR 0004) |
-| GUI | `eframe`/`egui` 0.37 (MSRV 1.95; glow, accesskit, wayland, x11); `egui_kittest` for tests | Immediate mode suits a projection-of-state UI |
+| GUI | `eframe`/`egui` 0.38 (MSRV 1.95; glow, accesskit, wayland, x11); `egui_kittest` for tests | Immediate mode suits a projection-of-state UI |
 | Design tokens | `app-theme` (serde only) | Themes stay data, (de)serializable for theme files later (ADR 0008) |
 | Fuzzy | `nucleo-matcher` | Helix's matcher; fast palette |
 | IPC | `interprocess` | Cross-platform local sockets / named pipes |

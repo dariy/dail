@@ -550,7 +550,7 @@
       "type": "object"
     },
     {
-      "description": "A network came back while the app is visible: syncs, as a pull would (nothing while the\napp is off screen or has no account).",
+      "description": "A network came back, or another one became the default (a VPN came up), while the app\nis visible: syncs, as a pull would (nothing while the app is off screen or has no\naccount). A device of a dail server dials it again, even over a live connection.",
       "properties": {
         "event": {
           "const": "online",
@@ -752,7 +752,7 @@
       "type": "object"
     },
     {
-      "description": "The clock moved on (sent every second while the frame's `wants_tick` is true).",
+      "description": "The clock moved on: sent once the newest frame's `next_tick_ms` has passed.",
       "properties": {
         "event": {
           "const": "tick",

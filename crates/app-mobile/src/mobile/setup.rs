@@ -325,6 +325,25 @@ impl Setup {
         }
     }
 
+    /// The sheet's title and step line.
+    fn heading(&self) -> (&'static str, String) {
+        let title = if self.step == Step::Servers {
+            app_front::servers::Form::title()
+        } else if self.existing {
+            i18n::s(Key::ChangePassword)
+        } else {
+            i18n::s(Key::AddAnAccount)
+        };
+        let step = match (self.existing, self.step) {
+            (true, _) | (_, Step::Servers) => clean(&self.email),
+            (false, Step::Preset) => i18n::s(Key::Provider1).to_owned(),
+            (false, Step::Address) => i18n::s(Key::Address2).to_owned(),
+            (false, Step::Password) => i18n::s(Key::Password3).to_owned(),
+            (false, Step::Test) => i18n::s(Key::Connection4).to_owned(),
+        };
+        (title, step)
+    }
+
     fn fail(&mut self, error: String) {
         self.error = Some(error);
         self.step = Step::Password;
@@ -432,8 +451,16 @@ impl Mobile {
         }
     }
 
-    /// A setup button.
+    /// A setup button. A button of the step it left runs no more, until the next frame (a
+    /// double tap of *Next* would act in the next step); one of the same step still does (a
+    /// provider, then *Next*).
     pub(super) fn setup_act(&mut self, act: SetupAct, state: &AppState) -> Vec<Request> {
+        let out = self.setup_act_now(act, state);
+        self.steps.setup = self.setup_step();
+        out
+    }
+
+    fn setup_act_now(&mut self, act: SetupAct, state: &AppState) -> Vec<Request> {
         let mut out = Vec::new();
         if act == SetupAct::Open {
             self.open_setup();
@@ -480,21 +507,19 @@ impl Mobile {
         Some(sheet)
     }
 
+    /// The setup's step, for its buttons' scope (`table::Steps::setup`): its title and step, or
+    /// *Connect to a dail server* over it.
+    pub(super) fn setup_step(&self) -> Option<u64> {
+        if self.connect.is_some() {
+            return Some(super::table::digest("connect"));
+        }
+        self.setup
+            .as_ref()
+            .map(|setup| super::table::digest(("setup", setup.heading())))
+    }
+
     fn draw_setup(&mut self, setup: &mut Setup, state: &AppState) -> SetupSheet {
-        let title = if setup.step == Step::Servers {
-            app_front::servers::Form::title()
-        } else if setup.existing {
-            i18n::s(Key::ChangePassword)
-        } else {
-            i18n::s(Key::AddAnAccount)
-        };
-        let step = match (setup.existing, setup.step) {
-            (true, _) | (_, Step::Servers) => clean(&setup.email),
-            (false, Step::Preset) => i18n::s(Key::Provider1).to_owned(),
-            (false, Step::Address) => i18n::s(Key::Address2).to_owned(),
-            (false, Step::Password) => i18n::s(Key::Password3).to_owned(),
-            (false, Step::Test) => i18n::s(Key::Connection4).to_owned(),
-        };
+        let (title, step) = setup.heading();
         let field = |field, label: &str, hint: &str, input, text: &str| SetupField {
             field,
             label: label.to_owned(),

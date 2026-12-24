@@ -18,6 +18,7 @@ use tokio::task::{JoinHandle, JoinSet};
 
 use crate::audit::{AuditLog, AuditWriter};
 use crate::backend::Backend;
+use crate::bodies::BodyCache;
 use crate::clock::{Clock, SeedSource};
 use crate::connection::Connection;
 use crate::error::SyncError;
@@ -88,6 +89,8 @@ impl Drop for RemoteParts {
 #[derive(Clone)]
 pub struct SessionClient {
     backend: Arc<dyn Backend>,
+    /// The parsed bodies of the receipts' messages, shared by every client ([`crate::bodies`]).
+    bodies: Arc<BodyCache>,
     input: mpsc::Sender<Input>,
     state: watch::Receiver<Arc<AppState>>,
 }
@@ -133,6 +136,7 @@ impl Session {
         Ok(Self {
             client: SessionClient {
                 backend,
+                bodies: Arc::default(),
                 input: input_tx,
                 state: state_rx,
             },
@@ -159,9 +163,14 @@ impl Session {
         let backend = Arc::new(RemoteBackend::new(Arc::clone(&inner), Arc::clone(&link)));
         let mut session =
             Self::open_audited(backend, Arc::clone(&clock), Arc::clone(&seeds), audit).await?;
-        let task = link.spawn(session.client(), secrets, Arc::clone(&clock), inner);
+        let task = link.spawn(
+            session.client(),
+            secrets,
+            Arc::clone(&clock),
+            Arc::clone(&inner),
+        );
         session.remote = Some(RemoteParts {
-            session: RemoteSession::new(session.client(), link, seeds, clock),
+            session: RemoteSession::new(session.client(), link, inner, seeds, clock),
             task,
         });
         Ok(session)
@@ -247,7 +256,8 @@ impl std::fmt::Debug for SessionClient {
 impl SessionClient {
     /// Dispatches a command. The outer error means the session is gone; the inner one is the
     /// engine's rejection. Message bodies requested with `include_body` are read from the store
-    /// and added to the receipt ([`crate::bodies`]).
+    /// and added to the receipt after the engine answered, parsed on a blocking thread or taken
+    /// from the session's cache of parsed bodies ([`crate::bodies`]).
     pub async fn submit(&self, cmd: Command, origin: Origin) -> Result<SubmitResult, SyncError> {
         self.submit_with(cmd, origin, None, None).await
     }
@@ -278,6 +288,11 @@ impl SessionClient {
             .await
     }
 
+    /// The parsed bodies of the receipts' messages ([`crate::bodies`]).
+    pub(crate) fn bodies(&self) -> &BodyCache {
+        &self.bodies
+    }
+
     async fn submit_with(
         &self,
         cmd: Command,
@@ -285,17 +300,7 @@ impl SessionClient {
         seed: Option<u128>,
         device: Option<DeviceId>,
     ) -> Result<SubmitResult, SyncError> {
-        let bodies = match cmd {
-            Command::GetThread {
-                include_body: true,
-                rich_body,
-                ..
-            } => Some(rich_body),
-            Command::GetMessage {
-                include_body: true, ..
-            } => Some(false),
-            _ => None,
-        };
+        let bodies = crate::bodies::wants_bodies(&cmd);
         let (reply, response) = oneshot::channel();
         self.input
             .send(Input::Command {
@@ -309,7 +314,13 @@ impl SessionClient {
             .map_err(|_| SyncError::SessionClosed)?;
         let mut result = response.await.map_err(|_| SyncError::SessionClosed)?;
         if let (Some(rich), Ok(receipt)) = (bodies, &mut result) {
-            crate::bodies::attach_bodies(self.backend.as_ref(), &mut receipt.data, rich).await;
+            crate::bodies::attach_bodies(
+                self.backend.as_ref(),
+                &self.bodies,
+                &mut receipt.data,
+                rich,
+            )
+            .await;
         }
         Ok(result)
     }
@@ -441,6 +452,18 @@ impl SessionClient {
     }
 }
 
+/// The engine loop's fairness bound (FLOW-4): after this many inputs in a row a waiting effect
+/// result goes next, and after this many picks of anything else a ready timer does.
+const FAIR_TURN: usize = 8;
+
+/// What the engine loop takes next.
+enum Next {
+    Input(Option<Input>),
+    Result(Vec<Event>),
+    Timer(Result<Vec<Event>, tokio::task::JoinError>),
+    Stop,
+}
+
 struct EngineLoop {
     engine: Engine,
     backend: Arc<dyn Backend>,
@@ -458,6 +481,8 @@ impl EngineLoop {
         let mut in_flight: usize = 0;
         let mut flush_waiters: Vec<oneshot::Sender<()>> = Vec::new();
         let mut input_open = true;
+        let mut inputs_in_row: usize = 0;
+        let mut picks_since_timer: usize = 0;
 
         loop {
             if in_flight == 0 {
@@ -468,16 +493,65 @@ impl EngineLoop {
                     break;
                 }
             }
-            let effects = tokio::select! {
-                next = input.recv(), if input_open => match next {
-                    Some(Input::Command { cmd, origin, seed, device, reply }) => {
+            // FLOW-4: inputs (the user's and agents' commands) before effect results, results
+            // before timers; a fairness turn serves a waiting result after `FAIR_TURN` inputs in
+            // a row, and a ready timer after `FAIR_TURN` other picks, so neither starves.
+            let fair_result = if inputs_in_row >= FAIR_TURN {
+                done_rx.try_recv().ok().map(Next::Result)
+            } else {
+                None
+            };
+            let fair_timer = if fair_result.is_none() && picks_since_timer >= FAIR_TURN {
+                timers.try_join_next().map(Next::Timer)
+            } else {
+                None
+            };
+            let next = match fair_result.or(fair_timer) {
+                Some(next) => next,
+                None => tokio::select! {
+                    biased;
+                    // The owner is gone or shutting down: refuse further inputs.
+                    _ = &mut stop, if input_open => Next::Stop,
+                    next = input.recv(), if input_open => Next::Input(next),
+                    Some(events) = done_rx.recv() => Next::Result(events),
+                    Some(joined) = timers.join_next(), if !timers.is_empty() => Next::Timer(joined),
+                    // Input closed and the worker is gone: nothing can make progress any more.
+                    else => break,
+                },
+            };
+            match &next {
+                Next::Input(_) => inputs_in_row = inputs_in_row.saturating_add(1),
+                Next::Result(_) => inputs_in_row = 0,
+                Next::Timer(_) | Next::Stop => {}
+            }
+            picks_since_timer = match &next {
+                Next::Timer(_) => 0,
+                _ => picks_since_timer.saturating_add(1),
+            };
+            let effects = match next {
+                Next::Input(next) => match next {
+                    Some(Input::Command {
+                        cmd,
+                        origin,
+                        seed,
+                        device,
+                        reply,
+                    }) => {
                         let (result, effects) = self.dispatch(cmd, origin, seed, device);
                         let _ = reply.send(result);
                         effects
                     }
                     Some(Input::Event(event)) => self.ingest(event),
-                    Some(Input::Preview { cmd, origin, device, reply }) => {
-                        let ctx = Ctx { device, ..self.ctx(origin) };
+                    Some(Input::Preview {
+                        cmd,
+                        origin,
+                        device,
+                        reply,
+                    }) => {
+                        let ctx = Ctx {
+                            device,
+                            ..self.ctx(origin)
+                        };
                         let _ = reply.send(self.engine.preview(cmd, &ctx));
                         Vec::new()
                     }
@@ -490,27 +564,28 @@ impl EngineLoop {
                         Vec::new()
                     }
                 },
-                Some(events) = done_rx.recv() => {
+                Next::Result(events) => {
                     in_flight = in_flight.saturating_sub(1);
-                    events.into_iter().flat_map(|event| self.ingest(event)).collect()
+                    events
+                        .into_iter()
+                        .flat_map(|event| self.ingest(event))
+                        .collect()
                 }
-                Some(joined) = timers.join_next(), if !timers.is_empty() => {
-                    match joined {
-                        Ok(events) => events.into_iter().flat_map(|event| self.ingest(event)).collect(),
-                        Err(err) => {
-                            tracing::warn!(error = %err, "timer task failed");
-                            Vec::new()
-                        }
+                Next::Timer(joined) => match joined {
+                    Ok(events) => events
+                        .into_iter()
+                        .flat_map(|event| self.ingest(event))
+                        .collect(),
+                    Err(err) => {
+                        tracing::warn!(error = %err, "timer task failed");
+                        Vec::new()
                     }
-                }
-                // The owner is gone or shutting down: refuse further inputs.
-                _ = &mut stop, if input_open => {
+                },
+                Next::Stop => {
                     input_open = false;
                     input.close();
                     Vec::new()
                 }
-                // Input closed and the worker is gone: nothing can make progress any more.
-                else => break,
             };
             for effect in effects {
                 match effect {
@@ -704,8 +779,12 @@ impl Lanes {
     }
 }
 
-/// Runs one lane's effects one at a time, in order, except that a background body fetch
-/// (`FetchBody { background: true }`, MISC-29) waits until nothing else is queued.
+/// Runs one lane's effects one at a time, in order, except that a body fetch the user waits on
+/// (`FetchBody { background: false }`, FLOW-1) goes before everything else queued, and a
+/// background one (`FetchBody { background: true }`, MISC-29) waits until nothing else is. It
+/// takes new effects while one runs, so that a duplicate of the body fetch that runs is dropped
+/// (FLOW-2). Every effect it takes reports to `done` exactly once, a dropped one with no events,
+/// or the engine loop's `in_flight` count and `flush` go wrong.
 async fn worker(
     backend: Arc<dyn Backend>,
     clock: Arc<dyn Clock>,
@@ -713,50 +792,166 @@ async fn worker(
     done: mpsc::UnboundedSender<Vec<Event>>,
 ) {
     let mut queue = LaneQueue::default();
+    let mut open = true;
     loop {
+        let mut dropped = 0;
         while let Ok(effect) = work.try_recv() {
-            queue.push(effect);
+            dropped += queue.push(effect);
+        }
+        if !report_dropped(&done, dropped) {
+            break;
         }
         let effect = match queue.pop() {
             Some(effect) => effect,
-            None => match work.recv().await {
-                Some(effect) => effect,
+            None if open => match work.recv().await {
+                Some(effect) => {
+                    if !report_dropped(&done, queue.push(effect)) {
+                        break;
+                    }
+                    continue;
+                }
                 None => break,
             },
+            None => break,
         };
-        let events = run_effect(backend.as_ref(), clock.as_ref(), effect).await;
+        let run = run_effect(backend.as_ref(), clock.as_ref(), effect);
+        tokio::pin!(run);
+        let events = loop {
+            tokio::select! {
+                events = &mut run => break events,
+                next = work.recv(), if open => match next {
+                    Some(effect) => {
+                        if !report_dropped(&done, queue.push(effect)) {
+                            return;
+                        }
+                    }
+                    None => open = false,
+                },
+            }
+        };
+        queue.finish();
         if done.send(events).is_err() {
             break;
         }
     }
 }
 
-/// A lane's waiting effects: background body fetches behind everything else.
-#[derive(Default)]
-struct LaneQueue {
-    urgent: std::collections::VecDeque<Effect>,
-    background: std::collections::VecDeque<Effect>,
+/// Reports `count` dropped effects to `done`, each as an empty result; `false` if the engine
+/// loop is gone.
+fn report_dropped(done: &mpsc::UnboundedSender<Vec<Event>>, count: usize) -> bool {
+    (0..count).all(|_| done.send(Vec::new()).is_ok())
 }
 
-impl LaneQueue {
-    fn push(&mut self, effect: Effect) {
-        if matches!(
-            effect,
+/// Which message a `FetchBody` downloads, for the lane's one-fetch-per-message rule (FLOW-2):
+/// the engine's message and where it lives on the server. Two fetches of one message from
+/// different places (it moved in between) are not duplicates: both run, as before.
+#[derive(Clone, PartialEq, Eq)]
+struct BodyKey {
+    account: AccountId,
+    message: app_core::MessageId,
+    path: String,
+    uid_validity: u32,
+    uid: u32,
+}
+
+impl BodyKey {
+    fn of(effect: &Effect) -> Option<Self> {
+        match effect {
             Effect::FetchBody {
-                background: true,
+                account,
+                message,
+                path,
+                uid_validity,
+                uid,
                 ..
-            }
-        ) {
-            self.background.push_back(effect);
-        } else {
-            self.urgent.push_back(effect);
+            } => Some(Self {
+                account: *account,
+                message: *message,
+                path: path.clone(),
+                uid_validity: *uid_validity,
+                uid: *uid,
+            }),
+            _ => None,
         }
     }
 
+    /// Whether `effect` fetches this message (without building its key).
+    fn fetched_by(&self, effect: &Effect) -> bool {
+        matches!(effect, Effect::FetchBody {
+            account,
+            message,
+            path,
+            uid_validity,
+            uid,
+            ..
+        } if *account == self.account
+            && *message == self.message
+            && *path == self.path
+            && *uid_validity == self.uid_validity
+            && *uid == self.uid)
+    }
+}
+
+/// A lane's waiting effects in three tiers, each first in, first out: body fetches the user
+/// waits on (FLOW-1), then every other effect in the lane's order, then background body fetches
+/// (MISC-29). Only `FetchBody` changes place: it is read-only (`BODY.PEEK[]`, UIDVALIDITY
+/// checked) and its result merges the same in any order, whereas draft deletes, the op queue and
+/// the modseq rule rely on the order of everything else.
+///
+/// It keeps one `FetchBody` per message, queued or running, in the higher tier (FLOW-2): a
+/// foreground fetch replaces a queued background one, and a fetch of a message that is already
+/// queued in the foreground or runs is dropped, as its `BodyFetched` answers both.
+#[derive(Default)]
+struct LaneQueue {
+    foreground: std::collections::VecDeque<Effect>,
+    ordered: std::collections::VecDeque<Effect>,
+    background: std::collections::VecDeque<Effect>,
+    /// The body fetch that runs, taken by [`Self::pop`] and ended by [`Self::finish`].
+    running: Option<BodyKey>,
+}
+
+impl LaneQueue {
+    /// Queues `effect`; returns how many effects it dropped (the new one, or a queued background
+    /// fetch it replaces), each of which owes the engine loop an empty result.
+    fn push(&mut self, effect: Effect) -> usize {
+        let Some(key) = BodyKey::of(&effect) else {
+            self.ordered.push_back(effect);
+            return 0;
+        };
+        let same = |queued: &Effect| key.fetched_by(queued);
+        if self.running.as_ref() == Some(&key) || self.foreground.iter().any(same) {
+            return 1;
+        }
+        if let Effect::FetchBody {
+            background: true, ..
+        } = effect
+        {
+            if self.background.iter().any(same) {
+                return 1;
+            }
+            self.background.push_back(effect);
+            return 0;
+        }
+        let before = self.background.len();
+        self.background.retain(|queued| !same(queued));
+        self.foreground.push_back(effect);
+        before - self.background.len()
+    }
+
+    /// The next effect to run, recorded as running until [`Self::finish`].
     fn pop(&mut self) -> Option<Effect> {
-        self.urgent
+        let effect = self
+            .foreground
             .pop_front()
-            .or_else(|| self.background.pop_front())
+            .or_else(|| self.ordered.pop_front())
+            .or_else(|| self.background.pop_front())?;
+        self.running = BodyKey::of(&effect);
+        Some(effect)
+    }
+
+    /// The effect [`Self::pop`] gave has run.
+    fn finish(&mut self) {
+        self.running = None;
     }
 }
 
@@ -797,11 +992,114 @@ mod tests {
     #[test]
     fn background_fetches_wait_behind_every_other_effect_in_order() {
         let mut queue = LaneQueue::default();
-        queue.push(body(1, true));
-        queue.push(body(2, false));
-        queue.push(body(3, true));
-        queue.push(body(4, false));
+        for effect in [body(1, true), body(2, false), body(3, true), body(4, false)] {
+            assert_eq!(queue.push(effect), 0);
+        }
         let order: Vec<_> = std::iter::from_fn(|| uid(queue.pop())).collect();
         assert_eq!(order, vec![2, 4, 1, 3]);
+    }
+
+    fn tick(at_ms: i64) -> Effect {
+        Effect::ScheduleTick { at_ms }
+    }
+
+    #[test]
+    fn user_fetches_go_first_and_other_effects_keep_their_order() {
+        let mut queue = LaneQueue::default();
+        queue.push(tick(10));
+        queue.push(body(1, true));
+        queue.push(tick(20));
+        queue.push(body(2, false));
+        queue.push(tick(30));
+        queue.push(body(3, false));
+        queue.push(body(4, true));
+        let order: Vec<_> = std::iter::from_fn(|| queue.pop())
+            .map(|effect| match effect {
+                Effect::FetchBody {
+                    uid, background, ..
+                } => format!("{}{uid}", if background { "bg" } else { "fg" }),
+                Effect::ScheduleTick { at_ms } => format!("tick{at_ms}"),
+                other => format!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(
+            order,
+            vec!["fg2", "fg3", "tick10", "tick20", "tick30", "bg1", "bg4"]
+        );
+    }
+
+    fn label(effect: Option<Effect>) -> Option<String> {
+        match effect? {
+            Effect::FetchBody {
+                uid, background, ..
+            } => Some(format!("{}{uid}", if background { "bg" } else { "fg" })),
+            other => Some(format!("{other:?}")),
+        }
+    }
+
+    #[test]
+    fn a_user_fetch_promotes_the_queued_pre_load_of_its_message() {
+        let mut queue = LaneQueue::default();
+        assert_eq!(queue.push(body(1, true)), 0);
+        assert_eq!(queue.push(tick(10)), 0);
+        assert_eq!(queue.push(body(2, true)), 0);
+        // The pre-load of UID 2 is dropped (it owes an empty result) and the fetch goes first.
+        assert_eq!(queue.push(body(2, false)), 1);
+        let order: Vec<_> = std::iter::from_fn(|| label(queue.pop())).collect();
+        assert_eq!(order, vec!["fg2", "ScheduleTick { at_ms: 10 }", "bg1"]);
+    }
+
+    #[test]
+    fn a_lane_keeps_one_fetch_per_message() {
+        let mut queue = LaneQueue::default();
+        assert_eq!(queue.push(body(1, false)), 0);
+        // A second fetch of a message queued in the foreground, in either tier, is dropped.
+        assert_eq!(queue.push(body(1, false)), 1);
+        assert_eq!(queue.push(body(1, true)), 1);
+        assert_eq!(queue.push(body(2, true)), 0);
+        assert_eq!(queue.push(body(2, true)), 1);
+        assert_eq!(label(queue.pop()).as_deref(), Some("fg1"));
+        // UID 1 runs: its `BodyFetched` answers a fetch of it pushed meanwhile.
+        assert_eq!(queue.push(body(1, false)), 1);
+        assert_eq!(queue.push(body(1, true)), 1);
+        queue.finish();
+        // Once it has run, a new fetch of it is queued again.
+        assert_eq!(queue.push(body(1, false)), 0);
+        assert_eq!(label(queue.pop()).as_deref(), Some("fg1"));
+        queue.finish();
+        assert_eq!(label(queue.pop()).as_deref(), Some("bg2"));
+        // The pre-load that runs answers the user's fetch too.
+        assert_eq!(queue.push(body(2, false)), 1);
+        queue.finish();
+        assert_eq!(label(queue.pop()), None);
+    }
+
+    #[test]
+    fn fetches_of_one_message_from_two_places_are_not_duplicates() {
+        let mut queue = LaneQueue::default();
+        assert_eq!(queue.push(body(1, true)), 0);
+        let moved = match body(1, false) {
+            Effect::FetchBody {
+                account,
+                message,
+                imap,
+                uid_validity,
+                uid,
+                background,
+                ..
+            } => Effect::FetchBody {
+                account,
+                message,
+                path: "Archive".into(),
+                imap,
+                uid_validity,
+                uid,
+                background,
+            },
+            other => other,
+        };
+        assert_eq!(queue.push(moved), 0);
+        let order: Vec<_> = std::iter::from_fn(|| label(queue.pop())).collect();
+        assert_eq!(order, vec!["fg1", "bg1"]);
     }
 }

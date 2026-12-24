@@ -142,7 +142,7 @@
     "checked": 0,
     "density": "cozy",
     "offset": 0,
-    "refreshing": true,
+    "refreshing": false,
     "rows": [
       {
         "a11y": "unread, Carol, Lunch?, Nov 14",
@@ -184,6 +184,7 @@
     "title": "Inbox",
     "total": 2
   },
+  "next_tick_ms": 57600000,
   "revision": 1,
   "theme": {
     "chrome": {
@@ -452,6 +453,5 @@
     "overflow": [],
     "subtitle": "⟳ loading new mail · Inbox (+6)",
     "title": "Inbox"
-  },
-  "wants_tick": true
+  }
 }

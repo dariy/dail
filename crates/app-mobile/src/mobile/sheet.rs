@@ -52,8 +52,22 @@ impl Result {
 }
 
 impl Mobile {
+    /// The palette's step was left: until the next frame shows the new one, no row or Back of
+    /// the old one runs (a second tap of a double tap would choose in the next step). The setup
+    /// may have opened meanwhile.
+    fn stepped(&mut self) {
+        self.steps.palette = None;
+        self.steps.setup = self.setup_step();
+    }
+
     /// Back in the palette: leaves its step, else closes it.
     pub(super) fn palette_back(&mut self) -> Vec<Request> {
+        let out = self.palette_back_now();
+        self.stepped();
+        out
+    }
+
+    fn palette_back_now(&mut self) -> Vec<Request> {
         if self.palette.back() {
             self.palette_version += 1;
             Vec::new()
@@ -69,6 +83,12 @@ impl Mobile {
 
     /// A row of the palette chosen.
     pub(super) fn palette_choose(&mut self, target: Target, state: &AppState) -> Vec<Request> {
+        let out = self.palette_choose_now(target, state);
+        self.stepped();
+        out
+    }
+
+    fn palette_choose_now(&mut self, target: Target, state: &AppState) -> Vec<Request> {
         let chosen = self.palette.choose(state, target);
         self.palette_version += 1;
         if chosen.wizard {
@@ -94,6 +114,12 @@ impl Mobile {
 
     /// What a palette flow (a key binding's or a button's) leads to.
     pub(super) fn ask(&mut self, flow: Flow, state: &AppState) -> Vec<Request> {
+        let out = self.ask_now(flow, state);
+        self.stepped();
+        out
+    }
+
+    fn ask_now(&mut self, flow: Flow, state: &AppState) -> Vec<Request> {
         match flow {
             Flow::Run(cmd) => vec![Request::user(cmd)],
             Flow::Ask(step) => {
@@ -146,22 +172,39 @@ impl Mobile {
         if sections.is_empty() {
             sections.push((String::new(), 0..rows.len()));
         }
-        let mut out = Vec::new();
+        // The rows shown, by section (at most `MAX_ROWS`).
         let mut budget = MAX_ROWS;
-        for (title, range) in sections {
+        let shown: Vec<(String, &[palette::Row])> = sections
+            .into_iter()
+            .map(|(title, range)| {
+                let rows = rows.get(range).unwrap_or_default();
+                let rows = &rows[..rows.len().min(budget)];
+                budget -= rows.len();
+                (title, rows)
+            })
+            .collect();
+        let prompt = self.palette.step().map(|s| clean(&s.prompt));
+        let query = clean(self.palette.query());
+        // The step its rows and Back are given in (FLOW-6): what it shows, but the action IDs.
+        let texts: Vec<(&str, Vec<(String, String)>)> = shown
+            .iter()
+            .map(|(title, rows)| {
+                let rows = rows.iter().map(|r| (clean(&r.title), clean(&r.detail)));
+                (title.as_str(), rows.collect())
+            })
+            .collect();
+        self.steps.palette = Some(super::table::digest((&prompt, &query, &texts)));
+        let mut out = Vec::new();
+        for ((title, rows), (_, texts)) in shown.iter().zip(texts) {
             let mut section = PaletteSection {
-                title,
+                title: title.clone(),
                 rows: Vec::new(),
             };
-            for row in rows.get(range).unwrap_or_default() {
-                if budget == 0 {
-                    break;
-                }
-                budget -= 1;
+            for (row, (title, detail)) in rows.iter().zip(texts) {
                 let action = self.add(Act::Choose(row.target.clone()));
                 section.rows.push(PaletteRow {
-                    title: clean(&row.title),
-                    detail: clean(&row.detail),
+                    title,
+                    detail,
                     // A hint only for a key Android delivers.
                     keys: match &row.target {
                         Target::Command(name) => crate::keys::deliverable(&state.settings, *name)
@@ -178,10 +221,10 @@ impl Mobile {
         }
         let close = self.button("close", i18n::s(Key::Close), Act::PaletteBack);
         Some(PaletteSheet {
-            prompt: self.palette.step().map(|s| clean(&s.prompt)),
+            prompt,
             hint: self.palette.hint(),
             query: TextValue {
-                text: clean(self.palette.query()),
+                text: query,
                 version: self.palette_version,
             },
             sections: out,

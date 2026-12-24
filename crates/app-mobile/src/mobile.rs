@@ -34,14 +34,22 @@ use crate::frame::{
 use crate::request::{Purpose, Reply, Request};
 
 mod connect;
+mod pull;
 mod reader;
 pub use reader::preview_text;
 mod settings;
 mod setup;
 mod sheet;
+mod table;
 
 /// How long a notice or an undo offer stays in the snackbar.
 const NOTICE_MS: i64 = 6_000;
+
+/// The least wait before a tick (`Mobile::next_tick_ms`).
+const MIN_TICK_MS: i64 = 50;
+
+/// A minute, in ms.
+const MINUTE_MS: i64 = 60_000;
 
 /// Rows sent around the visible ones, before and after.
 const MARGIN: usize = 20;
@@ -66,8 +74,23 @@ enum Act {
     AboutPage(usize),
     /// Maximize the message pane, or restore the panes (MISC-14).
     Maximize,
-    /// Add a suggested contact to a recipient field.
-    Suggest(Field, Addr),
+    /// Reload the open message (MISC-57): fetch its missing and failed bodies again (`open_thread`),
+    /// read them again and sync its account.
+    Reload(AccountId),
+    /// Add a suggested contact to a recipient field of this draft, while the composer has it.
+    Suggest(DraftId, Field, Addr),
+    /// `remove_attachment` of this file, at this index: only while the draft still has it there
+    /// (another channel may have removed one before it, and an index names another file then).
+    RemoveFile {
+        draft: DraftId,
+        index: u32,
+        path: String,
+    },
+    /// `undo` of the step this snackbar offered (`Mobile::undo_offer`): only while it is still
+    /// the latest, or the offer would undo a later step.
+    Undo(u64),
+    /// `close_thread` of this thread, while it is the open one.
+    CloseThread(ThreadId),
     /// Expand or fold the composer's quote.
     ToggleQuote,
     /// Ask the host for files to attach to a draft.
@@ -121,33 +144,10 @@ enum Act {
     CloseMenu,
 }
 
-/// How many frames' action tables are kept: the current one and the three before it. A burst of
-/// replies makes a few frames before the host draws one.
+/// How many frames' actions are kept: the current one's and the three before it. An action
+/// still on screen keeps its ID (FLOW-6); one that left it works while a kept frame showed it,
+/// for a tap on a frame the host drew before the action left.
 const KEPT_FRAMES: usize = 4;
-
-/// What the palette and the setup show, but for their action IDs and what is typed in a field:
-/// two frames with the same value show the same step and the same rows, so a row or a button of
-/// the one means the same in the other.
-fn steps(
-    palette: Option<&crate::frame::PaletteSheet>,
-    setup: Option<&crate::frame::SetupSheet>,
-) -> u64 {
-    use std::hash::{Hash, Hasher};
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    if let Some(palette) = palette {
-        (&palette.prompt, &palette.query.text).hash(&mut hasher);
-        for section in &palette.sections {
-            section.title.hash(&mut hasher);
-            for row in &section.rows {
-                (&row.title, &row.detail).hash(&mut hasher);
-            }
-        }
-    }
-    if let Some(setup) = setup {
-        (&setup.title, &setup.step).hash(&mut hasher);
-    }
-    hasher.finish()
-}
 
 /// The window, as the host last configured it.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -217,6 +217,8 @@ struct Panes {
 /// UI-local state that is not part of `AppState`.
 pub struct Mobile {
     clock: fn() -> i64,
+    /// The clock's time for the frame being built, read once at its start (`Mobile::frame`).
+    frame_now: Option<i64>,
     /// The local time zone of the dates shown (MISC-46); the host passes the system's in.
     zone: format::Zone,
     lang: Lang,
@@ -227,12 +229,10 @@ pub struct Mobile {
     /// The first visible row and how many are visible (`scrolled`).
     scrolled: (usize, usize),
     rows: RowCache,
-    /// The action tables of the last [`KEPT_FRAMES`] frames, oldest first.
-    actions: Vec<(ActionId, Act)>,
-    /// Where each kept frame's table starts in `actions`, and the step its palette and setup
-    /// were at ([`steps`]); the last is the current frame's.
-    frame_starts: Vec<(usize, u64)>,
-    next_action: ActionId,
+    /// The action IDs of the last [`KEPT_FRAMES`] frames (FLOW-6).
+    actions: table::Table,
+    /// The steps the newest frame shows, for the actions that hang on them.
+    steps: table::Steps,
     revision: u64,
     bodies: Bodies,
     keys: KeyState,
@@ -241,6 +241,11 @@ pub struct Mobile {
     notice: Option<(String, i64)>,
     /// Until when the snackbar offers to undo the latest action.
     undo_until: i64,
+    /// The number of the latest step the snackbar can undo: counts the user's undoable
+    /// receipts, so an Undo drawn for one step never undoes a later one (`Act::Undo`).
+    undo_offer: u64,
+    /// The draft a `remove_attachment` was asked for, until its answer (`Act::RemoveFile`).
+    removing: Option<DraftId>,
     /// The draft whose send this presenter scheduled, while it can be cancelled.
     sending: Option<DraftId>,
     externals: Vec<External>,
@@ -291,6 +296,8 @@ pub struct Mobile {
     offered: bool,
     /// Mark as read after a delay (UX-5, MISC-47): the desktop's timer, counted while visible.
     autoread: app_front::autoread::AutoRead,
+    /// The user's pull, while its spinner turns (FLOW-8).
+    pull: Option<pull::Pull>,
 }
 
 impl Default for Mobile {
@@ -333,6 +340,7 @@ impl Mobile {
     pub fn with_clock(clock: fn() -> i64) -> Self {
         Self {
             clock,
+            frame_now: None,
             zone: format::utc,
             lang: Lang::default(),
             system_lang: Lang::default(),
@@ -343,15 +351,16 @@ impl Mobile {
             visible: true,
             scrolled: (0, FIRST_WINDOW),
             rows: RowCache::default(),
-            actions: Vec::new(),
-            frame_starts: Vec::new(),
-            next_action: 1,
+            actions: table::Table::default(),
+            steps: table::Steps::default(),
             revision: 0,
             bodies: Bodies::rich(),
             keys: KeyState::default(),
             last: LastAction::default(),
             notice: None,
             undo_until: 0,
+            undo_offer: 0,
+            removing: None,
             sending: None,
             externals: Vec::new(),
             scanning: false,
@@ -377,6 +386,7 @@ impl Mobile {
             connect: None,
             offered: false,
             autoread: app_front::autoread::AutoRead::default(),
+            pull: None,
         }
     }
 
@@ -395,7 +405,7 @@ impl Mobile {
 
     /// The time the presenter shows (Unix ms).
     pub fn now_ms(&self) -> i64 {
-        (self.clock)()
+        self.frame_now.unwrap_or_else(self.clock)
     }
 
     /// The window class of the last `configure`.
@@ -538,15 +548,28 @@ impl Mobile {
                 Vec::new()
             }
             UiEvent::Back => self.back(state),
-            UiEvent::Refresh => vec![Request::user(Command::SyncNow { account: None })],
+            UiEvent::Refresh => {
+                self.pull = Some(pull::Pull::new(pull::On::List, now));
+                vec![Request::user(Command::SyncNow { account: None })]
+            }
             UiEvent::Notification { act } => {
                 act.commands(state).into_iter().map(Request::user).collect()
             }
             // The host ingests it as an event (STORE-8); nothing to draw.
             UiEvent::Network { .. } => Vec::new(),
+            // A network that comes back acts like a pull (FLOW-9): the open thread's missing and
+            // failed bodies, then every account's sync, which fetches the open mailbox first. The
+            // spinner does not turn: it answers only the user's own pull (FLOW-8).
             UiEvent::Online => {
                 if self.visible && !state.accounts.is_empty() {
-                    vec![Request::user(Command::SyncNow { account: None })]
+                    let open = state
+                        .view
+                        .thread
+                        .filter(|thread| state.threads.contains_key(thread))
+                        .map(|id| Request::user(Command::OpenThread { id }));
+                    open.into_iter()
+                        .chain([Request::user(Command::SyncNow { account: None })])
+                        .collect()
                 } else {
                     Vec::new()
                 }
@@ -646,6 +669,9 @@ impl Mobile {
         let mut out = Vec::new();
         let now = self.now_ms();
         for mut reply in replies {
+            if reply.name == CommandName::RemoveAttachment {
+                self.removing = None;
+            }
             if matches!(reply.purpose, Purpose::Shared(_))
                 && let Purpose::Shared(files) = std::mem::replace(&mut reply.purpose, Purpose::User)
             {
@@ -688,6 +714,10 @@ impl Mobile {
                         if self.last.label().is_some() && self.last.label() != before.as_deref() {
                             self.undo_until = now + NOTICE_MS;
                         }
+                        // A new step to undo: the snackbar's Undo names it (`Act::Undo`).
+                        if receipt.undo_label.is_some() && self.last.label().is_some() {
+                            self.undo_offer += 1;
+                        }
                         if let Some(result) = sheet::Result::of(reply.name, receipt) {
                             self.result = Some(result);
                         }
@@ -708,43 +738,89 @@ impl Mobile {
         out
     }
 
-    /// Whether the screen changes with the clock: a send counts down, an age is shown, a
-    /// message is about to leave the snackbar, or the open thread may be marked read.
-    pub fn wants_tick(&self, state: &AppState) -> bool {
+    /// When the screen next changes with the clock alone (FLOW-7), in ms from now (at least
+    /// [`MIN_TICK_MS`], so a due time that has passed does not spin), or `None` when nothing on it
+    /// does. A change of state comes with a frame of its own; only time is counted here:
+    ///
+    /// - a scheduled send's countdown (`Sending in 7 s`), at its next second;
+    /// - the snackbar's notice or undo offer, at its end;
+    /// - typed text written back once typing pauses (`Buffers::idle_at`);
+    /// - *Connect to a dail server*'s grace before an unchanged error counts as the failure;
+    /// - the mark-as-read timer of the open message (none once it fired, or while hidden);
+    /// - the top bar's `synced 2m ago · next in 45s`, when its age or countdown moves on;
+    /// - the list's dates (`09:41`, `Nov 14`, the date groups), at local midnight;
+    /// - the pull's spinner, at its cap (`pull::CAP_MS`) if what it waits for has not come;
+    /// - the fallback, the next minute of the clock, for ages with no due time of their own:
+    ///   the settings (the synced settings' and the devices' ages, the Appearance preview's
+    ///   times) and a query's result.
+    pub fn next_tick_ms(&self, state: &AppState) -> Option<u64> {
         let now = self.now_ms();
-        !state.accounts.is_empty()
-            || state.drafts.values().any(|d| d.send_at.is_some())
-            || self.notice.as_ref().is_some_and(|(_, until)| *until > now)
-            || self.undo_until > now
-            || self.compose.is_dirty()
-            // *Connect to a dail server* waits for the server (its failures count after a while).
-            || self.connect.as_ref().is_some_and(connect::Connect::is_waiting)
-            // A thread is open: its unread messages may be marked read (MISC-47).
-            || (state.view.thread.is_some() && state.settings.mark_read_after_ms > 0)
+        let future = |at: &i64| *at > now;
+        let sends = state
+            .drafts
+            .values()
+            .filter(|d| !d.sending)
+            .filter_map(|d| d.send_at)
+            .filter(future)
+            // `compose::seconds_left` rounds up: it moves on at each whole second before the send.
+            .map(|at| at - (at - now - 1) / 1000 * 1000);
+        let notice = self.notice.as_ref().map(|(_, until)| *until).filter(future);
+        let undo = Some(self.undo_until).filter(future);
+        let typing = self.compose.idle_at(state);
+        let connect = self
+            .connect
+            .as_ref()
+            .and_then(connect::Connect::grace_ends)
+            .filter(future);
+        let focused = self.visible && self.reader_on_screen(state);
+        let autoread = match self.autoread.clone().poll(state, now, focused) {
+            app_front::autoread::Poll::Wait(ms) => {
+                Some(now.saturating_add(i64::try_from(ms).unwrap_or(i64::MAX)))
+            }
+            app_front::autoread::Poll::Fire(_) => Some(now),
+            app_front::autoread::Poll::Idle => None,
+        };
+        let accounts = !state.accounts.is_empty();
+        let synced = accounts
+            .then(|| status::sync_text_changes_at(state, now))
+            .flatten();
+        let dates = accounts.then(|| format::next_local_midnight(now, self.zone));
+        let fallback = (state.view.settings.is_some() || self.result.is_some())
+            .then(|| (now.div_euclid(MINUTE_MS) + 1).saturating_mul(MINUTE_MS));
+        let pull = self.pull.as_ref().map(pull::Pull::ends_at).filter(future);
+        let due = sends
+            .chain(
+                [
+                    notice, undo, typing, connect, autoread, synced, dates, fallback, pull,
+                ]
+                .into_iter()
+                .flatten(),
+            )
+            .min()?;
+        u64::try_from(due.saturating_sub(now).max(MIN_TICK_MS)).ok()
     }
 
     fn act(&mut self, action: ActionId, state: &AppState) -> Vec<Request> {
-        let Some(at) = self.actions.iter().position(|(id, _)| *id == action) else {
+        let Some((act, scope)) = self.actions.get(action) else {
             return Vec::new();
         };
-        let act = self.actions[at].1.clone();
-        // An earlier frame's action runs only if it names what it acts on. A step of the palette
-        // or of the setup means something else once the step has changed: it runs only while the
-        // frame it came from showed the step the current one does.
-        if matches!(act, Act::Choose(_) | Act::PaletteBack | Act::Setup(_)) {
-            let step = |(_, step): &(usize, u64)| *step;
-            let from = self
-                .frame_starts
-                .iter()
-                .rev()
-                .find(|(start, _)| at >= *start);
-            if from.map(step) != self.frame_starts.last().map(step) {
-                return Vec::new();
-            }
+        // An earlier frame's action runs if it names what it acts on. A step of the palette or of
+        // the setup means something else once the step has changed: it runs only while the
+        // newest frame shows the step it was given in.
+        if scope != self.steps.scope(act) {
+            return Vec::new();
         }
+        let act = act.clone();
         // About is over everything: a command from elsewhere (a mailbox in the drawer) moves on
         // from it, or the panes would change unseen beneath it (MISC-12).
-        if matches!(act, Act::Run(_) | Act::Many(_)) {
+        if matches!(
+            act,
+            Act::Run(_)
+                | Act::Many(_)
+                | Act::RemoveFile { .. }
+                | Act::Undo(_)
+                | Act::CloseThread(_)
+        ) {
             self.about = false;
             self.about_page = None;
         }
@@ -762,6 +838,20 @@ impl Mobile {
             }
             Act::Many(cmds) => cmds.into_iter().map(Request::user).collect(),
             Act::Back => self.back(state),
+            Act::Reload(account) => {
+                self.bodies.reload();
+                // `open_thread` fetches its missing and failed bodies again, in flight in the
+                // state (`bodies_in_flight`) until each ends: what the pull's spinner waits for.
+                let open = state.view.thread.map(|thread| {
+                    self.pull = Some(pull::Pull::new(pull::On::Reader(thread), self.now_ms()));
+                    Request::user(Command::OpenThread { id: thread })
+                });
+                open.into_iter()
+                    .chain([Request::user(Command::SyncNow {
+                        account: Some(account),
+                    })])
+                    .collect()
+            }
             Act::Maximize => {
                 // The largest pinch step (MISC-6), or back to none; it stays across threads.
                 self.pane_step = if self.pane_step >= 2 { 0 } else { 2 };
@@ -776,7 +866,42 @@ impl Mobile {
                 self.about_page = Some(at);
                 Vec::new()
             }
-            Act::Suggest(field, addr) => self.compose.suggest(field, addr, state),
+            Act::Suggest(draft, field, addr) => {
+                if self.compose.draft(state).map(|d| d.id) != Some(draft) {
+                    return Vec::new();
+                }
+                self.compose.suggest(field, addr, state)
+            }
+            Act::RemoveFile { draft, index, path } => {
+                let here = state
+                    .drafts
+                    .get(&draft)
+                    .and_then(|d| d.attachments.get(usize::try_from(index).ok()?))
+                    .is_some_and(|file| file.path == path);
+                // A second tap before the first one's answer would see the old list.
+                if !here || self.removing == Some(draft) {
+                    return Vec::new();
+                }
+                self.removing = Some(draft);
+                vec![Request::user(Command::RemoveAttachment { draft, index })]
+            }
+            Act::Undo(offer) => {
+                if offer != self.undo_offer {
+                    return Vec::new();
+                }
+                // Once: a second tap would undo the step before. The snackbar hides at once too
+                // (a frame drawn before the answer would offer the step before), until the next
+                // undoable step offers again.
+                self.undo_offer += 1;
+                self.undo_until = 0;
+                vec![Request::user(Command::Undo {})]
+            }
+            Act::CloseThread(thread) => {
+                if state.view.thread != Some(thread) {
+                    return Vec::new();
+                }
+                vec![Request::user(Command::CloseThread {})]
+            }
             Act::ToggleQuote => {
                 self.compose.quote_open = !self.compose.quote_open;
                 Vec::new()
@@ -1077,6 +1202,11 @@ impl Mobile {
 
     /// Whether the open message is on screen: its pane or page is shown and nothing covers it
     /// (a modal drawer, About, the setup, the palette, a result or a preview).
+    /// Whether the reader's reload of `thread` turns the pull's spinner (FLOW-8).
+    fn pulling_on(&self, thread: ThreadId) -> bool {
+        self.pull.as_ref().map(pull::Pull::on) == Some(pull::On::Reader(thread))
+    }
+
     fn reader_on_screen(&self, state: &AppState) -> bool {
         let panes = self.panes(state, self.class());
         (panes.kinds.contains(&PaneKind::Reader) || panes.page.is_some())
@@ -1095,11 +1225,10 @@ impl Mobile {
             && !state.accounts.is_empty()
     }
 
+    /// The ID of `act` in this frame: the one it has on a kept frame, else a new one (FLOW-6).
     fn add(&mut self, act: Act) -> ActionId {
-        let id = self.next_action;
-        self.next_action = self.next_action.wrapping_add(1).max(1);
-        self.actions.push((id, act));
-        id
+        let scope = self.steps.scope(&act);
+        self.actions.give(act, scope)
     }
 
     /// The button of an action of `app_front::actions` (PAR-1).
@@ -1125,23 +1254,26 @@ impl Mobile {
         }
     }
 
-    /// The next screen. The action IDs of the [`KEPT_FRAMES`] newest frames work: the host may
-    /// not have drawn this one yet when a finger lands on the one before (a tick or a reply made
-    /// it meanwhile), and that tap must not be lost. Older IDs stop working.
+    /// The next screen. An action keeps its ID while it stays on screen, and the action IDs of
+    /// the [`KEPT_FRAMES`] newest frames work: the host may not have drawn this one yet when a
+    /// finger lands on one before (ticks or replies made it meanwhile), and that tap must not be
+    /// lost. The IDs of actions no kept frame shows stop working (FLOW-6).
+    ///
+    /// The clock is read once per frame: what it shows and its `next_tick_ms` count from the same
+    /// moment, so a due time cannot fall between the two and be lost (FLOW-7).
     pub fn frame(&mut self, state: &AppState) -> Frame {
+        self.frame_now = Some((self.clock)());
+        let frame = self.build(state);
+        self.frame_now = None;
+        frame
+    }
+
+    fn build(&mut self, state: &AppState) -> Frame {
         self.lang = Lang::resolve(state.settings.language, self.system_lang);
         i18n::set_current(self.lang);
         self.compose.sync(state);
         self.palette_sync(state);
-        self.frame_starts.push((self.actions.len(), 0));
-        if self.frame_starts.len() > KEPT_FRAMES {
-            self.frame_starts.remove(0);
-            let cut = self.frame_starts.first().map_or(0, |(start, _)| *start);
-            self.actions.drain(..cut);
-            for (start, _) in &mut self.frame_starts {
-                *start -= cut;
-            }
-        }
+        self.actions.begin();
         self.revision += 1;
         // A device of a dail server is set up: its mail comes from the server (SRV-7).
         if !self.offered
@@ -1149,6 +1281,18 @@ impl Mobile {
         {
             self.offered = true;
             self.open_setup();
+        }
+        // The palette's step is known once its rows are (`palette_sheet`).
+        self.steps = table::Steps {
+            palette: None,
+            setup: self.setup_step(),
+        };
+        // The pull's spinner stops once what the screen shows is fresh, or at its cap (FLOW-8).
+        let now = self.now_ms();
+        if let Some(mut pull) = self.pull.take()
+            && pull.turns(state, &self.bodies, now)
+        {
+            self.pull = Some(pull);
         }
         let class = self.class();
         let Panes {
@@ -1172,7 +1316,7 @@ impl Mobile {
             .then(|| self.drawer(state, modal, rail, side, chosen.tags.len()));
         let list = kinds
             .contains(&PaneKind::List)
-            .then(|| self.list(state, chosen.tags.len()));
+            .then(|| self.list(state, chosen.tags.len(), drawer.is_some()));
         let mut reader = if kinds.contains(&PaneKind::Reader) || page.is_some() {
             // TCH-1: the reader carries the palette only where the top bar's search is not on
             // screen: a phone's page covers the top bar, a maximized message clears its actions.
@@ -1252,9 +1396,6 @@ impl Mobile {
         }
         // Nothing floats over a preview (its pages zoom under the whole screen).
         let fab = fab.filter(|_| preview.is_none());
-        if let Some((_, step)) = self.frame_starts.last_mut() {
-            *step = steps(palette.as_ref(), setup.as_ref());
-        }
         let back = self.about
             || setup.is_some()
             || palette.is_some()
@@ -1292,7 +1433,7 @@ impl Mobile {
             preview,
             menu,
             back,
-            wants_tick: self.wants_tick(state),
+            next_tick_ms: self.next_tick_ms(state),
         }
     }
 
@@ -1614,7 +1755,8 @@ impl Mobile {
         }
     }
 
-    fn list(&mut self, state: &AppState, tags: usize) -> List {
+    /// The thread list; `drawer` is on screen already (a pane, or the modal drawer open).
+    fn list(&mut self, state: &AppState, tags: usize, drawer: bool) -> List {
         let title = list_title(state);
         let density = density_of(state);
         if state.accounts.is_empty() {
@@ -1628,6 +1770,7 @@ impl Mobile {
                 rows: Vec::new(),
                 server: None,
                 empty: Some(i18n::s(Text::NoAccountsYetAddOneToRead).to_owned()),
+                empty_action: None,
             };
         }
         let ids = self.rows.get(state).to_vec();
@@ -1734,16 +1877,26 @@ impl Mobile {
             }
             .to_owned()
         });
+        // Nothing is open yet: the whole empty list is the way to the mailboxes, as the top bar's
+        // menu button (a phone held in a bumper case reaches the middle sooner than a corner).
+        let empty_action =
+            (total == 0 && state.view.search.is_none() && state.view.mailbox.is_none() && !drawer)
+                .then(|| {
+                    self.add(Act::Run(Command::FocusPane {
+                        pane: Pane::Sidebar,
+                    }))
+                });
         List {
             title,
             total,
             offset,
             density,
             checked: state.view.checked.len(),
-            refreshing: !status::can_sync(state),
+            refreshing: self.pull.as_ref().map(pull::Pull::on) == Some(pull::On::List),
             rows,
             server: sheet::server_state(state),
             empty,
+            empty_action,
         }
     }
 
@@ -1838,7 +1991,7 @@ impl Mobile {
                     suggestions.push(Button {
                         icon: None,
                         label,
-                        action: self.add(Act::Suggest(field, addr)),
+                        action: self.add(Act::Suggest(draft.id, field, addr)),
                     });
                 }
             }
@@ -1888,10 +2041,11 @@ impl Mobile {
                 .then(|| u32::try_from(i).ok())
                 .flatten()
                 .map(|index| {
-                    self.add(Act::Run(Command::RemoveAttachment {
+                    self.add(Act::RemoveFile {
                         draft: draft.id,
                         index,
-                    }))
+                        path: file.path.clone(),
+                    })
                 });
             attachments.push(OutgoingFile {
                 name: clean(&file.name),
@@ -2112,7 +2266,7 @@ impl Mobile {
         if self.undo_until > now
             && let Some(label) = self.last.label().map(str::to_owned)
         {
-            let action = self.add(Act::Run(Command::Undo {}));
+            let action = self.add(Act::Undo(self.undo_offer));
             return Some(Snackbar {
                 text: clean(&label),
                 action: Some(Button {

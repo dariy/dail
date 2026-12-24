@@ -340,14 +340,17 @@ impl MemoryBackend {
             } => Ok(vec![match self.body(&imap, &path, uid_validity, uid) {
                 Ok(raw) => {
                     let blob = self.store.put_blob(&raw)?;
+                    // One parse, as the live backend (FLOW-10); indexed at once, so that a
+                    // script's search finds the body it fetched just before.
+                    let digest = app_io::mime::digest(&raw);
                     if let Some(index) = self.fulltext() {
-                        index.add(message, &raw)?;
+                        index.add_parsed(message, &digest.parsed)?;
                     }
                     Event::BodyFetched {
                         message,
                         blob,
-                        has_attachments: app_io::mime::has_attachments(&raw),
-                        snippet: app_io::mime::snippet(&raw),
+                        has_attachments: digest.has_attachments,
+                        snippet: digest.snippet,
                     }
                 }
                 Err(error) => Event::BodyFetchFailed { message, error },

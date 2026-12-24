@@ -1,0 +1,984 @@
+---
+source: crates/app-core/tests/it/replay.rs
+expression: first
+---
+{
+  "final_state": {
+    "accounts": {
+      "00000000-0000-0003-0000-000000000000": {
+        "display_name": "me@example.com",
+        "email": "me@example.com",
+        "id": "00000000-0000-0003-0000-000000000000",
+        "imap": {
+          "host": "imap.hostinger.com",
+          "port": 993,
+          "security": "tls"
+        },
+        "preset": "hostinger",
+        "secret": {
+          "service": "dail",
+          "user": "account/00000000-0000-0003-0000-000000000000"
+        },
+        "smtp": {
+          "host": "smtp.hostinger.com",
+          "port": 465,
+          "security": "tls"
+        },
+        "status": {
+          "state": "unverified"
+        }
+      }
+    },
+    "approvals": {},
+    "drafts": {},
+    "mailboxes": {
+      "00000000-0000-0004-0000-000000000000": {
+        "account": "00000000-0000-0003-0000-000000000000",
+        "delimiter": "/",
+        "id": "00000000-0000-0004-0000-000000000000",
+        "last_fetch_ms": 1700000002000,
+        "path": "INBOX",
+        "role": "inbox",
+        "total": 5,
+        "uid_next": 6,
+        "uid_validity": 3,
+        "unread": 1
+      }
+    },
+    "messages": {
+      "00000000-0000-0005-0000-000000000001": {
+        "account": "00000000-0000-0003-0000-000000000000",
+        "body": {
+          "state": "not_fetched"
+        },
+        "cc": [],
+        "date_ms": 1699000000000,
+        "flags": {
+          "answered": false,
+          "draft": false,
+          "flagged": false,
+          "seen": true
+        },
+        "from": [],
+        "has_attachments": false,
+        "id": "00000000-0000-0005-0000-000000000001",
+        "in_reply_to": null,
+        "mailbox": "00000000-0000-0004-0000-000000000000",
+        "message_id_hdr": "one@x",
+        "references": [],
+        "size": 0,
+        "subject": "Plans",
+        "thread": "00000000-0000-0005-0000-000000000000",
+        "to": [],
+        "uid": 1
+      },
+      "00000000-0000-0005-0000-000000000002": {
+        "account": "00000000-0000-0003-0000-000000000000",
+        "body": {
+          "blob": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "state": "fetched"
+        },
+        "cc": [],
+        "date_ms": 1699000001000,
+        "flags": {
+          "answered": false,
+          "draft": false,
+          "flagged": false,
+          "seen": true
+        },
+        "from": [],
+        "has_attachments": false,
+        "id": "00000000-0000-0005-0000-000000000002",
+        "in_reply_to": "one@x",
+        "mailbox": "00000000-0000-0004-0000-000000000000",
+        "message_id_hdr": "two@x",
+        "references": [],
+        "size": 0,
+        "snippet": "Hello",
+        "subject": "Re: Plans",
+        "thread": "00000000-0000-0005-0000-000000000000",
+        "to": [],
+        "uid": 2
+      },
+      "00000000-0000-0005-0000-000000000003": {
+        "account": "00000000-0000-0003-0000-000000000000",
+        "body": {
+          "state": "not_fetched"
+        },
+        "cc": [],
+        "date_ms": 1699000002000,
+        "flags": {
+          "answered": false,
+          "draft": false,
+          "flagged": false,
+          "seen": false
+        },
+        "from": [],
+        "has_attachments": false,
+        "id": "00000000-0000-0005-0000-000000000003",
+        "in_reply_to": "two@x",
+        "mailbox": "00000000-0000-0004-0000-000000000000",
+        "message_id_hdr": "three@x",
+        "references": [],
+        "size": 0,
+        "subject": "Re: Plans",
+        "thread": "00000000-0000-0005-0000-000000000000",
+        "to": [],
+        "uid": 3
+      },
+      "00000000-0000-0005-0000-000000000004": {
+        "account": "00000000-0000-0003-0000-000000000000",
+        "body": {
+          "state": "not_fetched"
+        },
+        "cc": [],
+        "date_ms": 1699000003000,
+        "flags": {
+          "answered": false,
+          "draft": false,
+          "flagged": false,
+          "seen": true
+        },
+        "from": [],
+        "has_attachments": false,
+        "id": "00000000-0000-0005-0000-000000000004",
+        "in_reply_to": "three@x",
+        "mailbox": "00000000-0000-0004-0000-000000000000",
+        "message_id_hdr": "four@x",
+        "references": [],
+        "size": 0,
+        "subject": "Re: Plans",
+        "thread": "00000000-0000-0005-0000-000000000000",
+        "to": [],
+        "uid": 4
+      },
+      "00000000-0000-0005-0000-000000000005": {
+        "account": "00000000-0000-0003-0000-000000000000",
+        "body": {
+          "state": "not_fetched"
+        },
+        "cc": [],
+        "date_ms": 1699000004000,
+        "flags": {
+          "answered": false,
+          "draft": false,
+          "flagged": false,
+          "seen": true
+        },
+        "from": [],
+        "has_attachments": false,
+        "id": "00000000-0000-0005-0000-000000000005",
+        "in_reply_to": "four@x",
+        "mailbox": "00000000-0000-0004-0000-000000000000",
+        "message_id_hdr": "five@x",
+        "references": [],
+        "size": 0,
+        "subject": "Re: Plans",
+        "thread": "00000000-0000-0005-0000-000000000000",
+        "to": [],
+        "uid": 5
+      }
+    },
+    "outbox": {},
+    "settings": {
+      "after_triage": 0,
+      "background_interval_mins": 30,
+      "background_sync": 1,
+      "full_sync_secs": 900,
+      "history_cap": 200,
+      "initial_window": 500,
+      "language": 0,
+      "list_density": 0,
+      "mark_read_after_ms": 2000,
+      "notifications": 1,
+      "poll_secs": 120,
+      "stale_secs": 60,
+      "text_scale": 100,
+      "theme": 0,
+      "theme_dark": "dail-dark",
+      "theme_light": "dail-light",
+      "tui_colors": 0,
+      "undo_send_ms": 10000,
+      "updates": {
+        "checks": "unset",
+        "interval_hours": 24
+      }
+    },
+    "status": {
+      "bodies_in_flight": [
+        "00000000-0000-0005-0000-000000000001",
+        "00000000-0000-0005-0000-000000000003",
+        "00000000-0000-0005-0000-000000000004",
+        "00000000-0000-0005-0000-000000000005"
+      ],
+      "keyring_error": null,
+      "next_poll_ms": null,
+      "persist_error": null,
+      "sync": {
+        "00000000-0000-0003-0000-000000000000": {
+          "last_error": null,
+          "last_sync_ms": 1700000001000,
+          "pending": 0,
+          "watch": {
+            "state": "watching"
+          }
+        }
+      }
+    },
+    "synced": {
+      "pulled_ms": 1700000001000,
+      "settings": {
+        "schema": 0,
+        "updated_ms": 0
+      },
+      "source": "00000000-0000-0003-0000-000000000000"
+    },
+    "threads": {
+      "00000000-0000-0005-0000-000000000000": {
+        "account": "00000000-0000-0003-0000-000000000000",
+        "id": "00000000-0000-0005-0000-000000000000",
+        "last_date_ms": 1699000004000,
+        "messages": [
+          "00000000-0000-0005-0000-000000000001",
+          "00000000-0000-0005-0000-000000000002",
+          "00000000-0000-0005-0000-000000000003",
+          "00000000-0000-0005-0000-000000000004",
+          "00000000-0000-0005-0000-000000000005"
+        ],
+        "subject": "Plans"
+      }
+    },
+    "update": {
+      "status": {
+        "state": "idle"
+      }
+    },
+    "view": {
+      "composer": null,
+      "expanded": {
+        "00000000-0000-0005-0000-000000000001": true,
+        "00000000-0000-0005-0000-000000000002": true
+      },
+      "focus": "list",
+      "mailbox": null,
+      "palette_open": false,
+      "selected": [
+        "00000000-0000-0005-0000-000000000000"
+      ],
+      "sidebar_collapsed": false,
+      "thread": "00000000-0000-0005-0000-000000000000"
+    }
+  },
+  "steps": [
+    {
+      "line": 3,
+      "result": {
+        "ok": {
+          "effects": [
+            {
+              "args": {
+                "delta": {
+                  "table": "account",
+                  "value": {
+                    "display_name": "me@example.com",
+                    "email": "me@example.com",
+                    "id": "00000000-0000-0003-0000-000000000000",
+                    "imap": {
+                      "host": "imap.hostinger.com",
+                      "port": 993,
+                      "security": "tls"
+                    },
+                    "preset": "hostinger",
+                    "secret": {
+                      "service": "dail",
+                      "user": "account/00000000-0000-0003-0000-000000000000"
+                    },
+                    "smtp": {
+                      "host": "smtp.hostinger.com",
+                      "port": 465,
+                      "security": "tls"
+                    },
+                    "status": {
+                      "state": "unverified"
+                    }
+                  }
+                }
+              },
+              "effect": "persist_state"
+            }
+          ],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "account",
+                "id": "00000000-0000-0003-0000-000000000000"
+              }
+            ],
+            "data": {
+              "display_name": "me@example.com",
+              "email": "me@example.com",
+              "id": "00000000-0000-0003-0000-000000000000",
+              "imap": {
+                "host": "imap.hostinger.com",
+                "port": 993,
+                "security": "tls"
+              },
+              "preset": "hostinger",
+              "secret": {
+                "service": "dail",
+                "user": "account/00000000-0000-0003-0000-000000000000"
+              },
+              "smtp": {
+                "host": "smtp.hostinger.com",
+                "port": 465,
+                "security": "tls"
+              },
+              "status": {
+                "state": "unverified"
+              }
+            },
+            "kind": "mutation",
+            "name": "add_account",
+            "ok": true,
+            "undo_label": "Add account me@example.com"
+          }
+        }
+      }
+    },
+    {
+      "line": 4,
+      "result": {
+        "ok": {
+          "effects": [
+            {
+              "args": {
+                "delta": {
+                  "table": "mail",
+                  "value": {
+                    "mailboxes": [
+                      {
+                        "account": "00000000-0000-0003-0000-000000000000",
+                        "delimiter": "/",
+                        "id": "00000000-0000-0004-0000-000000000000",
+                        "path": "INBOX",
+                        "role": "inbox",
+                        "total": 0,
+                        "uid_next": null,
+                        "uid_validity": null,
+                        "unread": 0
+                      }
+                    ]
+                  }
+                }
+              },
+              "effect": "persist_state"
+            },
+            {
+              "args": {
+                "account": "00000000-0000-0003-0000-000000000000",
+                "imap": {
+                  "login": "me@example.com",
+                  "secret": {
+                    "service": "dail",
+                    "user": "account/00000000-0000-0003-0000-000000000000"
+                  },
+                  "server": {
+                    "host": "imap.hostinger.com",
+                    "port": 993,
+                    "security": "tls"
+                  }
+                },
+                "limit": 500,
+                "mailbox": "00000000-0000-0004-0000-000000000000",
+                "path": "INBOX"
+              },
+              "effect": "fetch_envelopes"
+            }
+          ],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "account",
+                "id": "00000000-0000-0003-0000-000000000000"
+              },
+              {
+                "entity": "mailbox",
+                "id": "00000000-0000-0004-0000-000000000000"
+              }
+            ],
+            "data": {
+              "account": "00000000-0000-0003-0000-000000000000",
+              "added_or_changed": 1,
+              "mailboxes": 1,
+              "removed": 0
+            },
+            "kind": null,
+            "name": "mailboxes_listed",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    },
+    {
+      "line": 5,
+      "result": {
+        "ok": {
+          "effects": [
+            {
+              "args": {
+                "delta": {
+                  "table": "mail",
+                  "value": {
+                    "mailboxes": [
+                      {
+                        "account": "00000000-0000-0003-0000-000000000000",
+                        "delimiter": "/",
+                        "id": "00000000-0000-0004-0000-000000000000",
+                        "last_fetch_ms": 1700000002000,
+                        "path": "INBOX",
+                        "role": "inbox",
+                        "total": 5,
+                        "uid_next": 6,
+                        "uid_validity": 3,
+                        "unread": 1
+                      }
+                    ],
+                    "messages": [
+                      {
+                        "account": "00000000-0000-0003-0000-000000000000",
+                        "body": {
+                          "state": "not_fetched"
+                        },
+                        "cc": [],
+                        "date_ms": 1699000000000,
+                        "flags": {
+                          "answered": false,
+                          "draft": false,
+                          "flagged": false,
+                          "seen": true
+                        },
+                        "from": [],
+                        "has_attachments": false,
+                        "id": "00000000-0000-0005-0000-000000000001",
+                        "in_reply_to": null,
+                        "mailbox": "00000000-0000-0004-0000-000000000000",
+                        "message_id_hdr": "one@x",
+                        "references": [],
+                        "size": 0,
+                        "subject": "Plans",
+                        "thread": "00000000-0000-0005-0000-000000000000",
+                        "to": [],
+                        "uid": 1
+                      },
+                      {
+                        "account": "00000000-0000-0003-0000-000000000000",
+                        "body": {
+                          "state": "not_fetched"
+                        },
+                        "cc": [],
+                        "date_ms": 1699000001000,
+                        "flags": {
+                          "answered": false,
+                          "draft": false,
+                          "flagged": false,
+                          "seen": true
+                        },
+                        "from": [],
+                        "has_attachments": false,
+                        "id": "00000000-0000-0005-0000-000000000002",
+                        "in_reply_to": "one@x",
+                        "mailbox": "00000000-0000-0004-0000-000000000000",
+                        "message_id_hdr": "two@x",
+                        "references": [],
+                        "size": 0,
+                        "subject": "Re: Plans",
+                        "thread": "00000000-0000-0005-0000-000000000000",
+                        "to": [],
+                        "uid": 2
+                      },
+                      {
+                        "account": "00000000-0000-0003-0000-000000000000",
+                        "body": {
+                          "state": "not_fetched"
+                        },
+                        "cc": [],
+                        "date_ms": 1699000002000,
+                        "flags": {
+                          "answered": false,
+                          "draft": false,
+                          "flagged": false,
+                          "seen": false
+                        },
+                        "from": [],
+                        "has_attachments": false,
+                        "id": "00000000-0000-0005-0000-000000000003",
+                        "in_reply_to": "two@x",
+                        "mailbox": "00000000-0000-0004-0000-000000000000",
+                        "message_id_hdr": "three@x",
+                        "references": [],
+                        "size": 0,
+                        "subject": "Re: Plans",
+                        "thread": "00000000-0000-0005-0000-000000000000",
+                        "to": [],
+                        "uid": 3
+                      },
+                      {
+                        "account": "00000000-0000-0003-0000-000000000000",
+                        "body": {
+                          "state": "not_fetched"
+                        },
+                        "cc": [],
+                        "date_ms": 1699000003000,
+                        "flags": {
+                          "answered": false,
+                          "draft": false,
+                          "flagged": false,
+                          "seen": true
+                        },
+                        "from": [],
+                        "has_attachments": false,
+                        "id": "00000000-0000-0005-0000-000000000004",
+                        "in_reply_to": "three@x",
+                        "mailbox": "00000000-0000-0004-0000-000000000000",
+                        "message_id_hdr": "four@x",
+                        "references": [],
+                        "size": 0,
+                        "subject": "Re: Plans",
+                        "thread": "00000000-0000-0005-0000-000000000000",
+                        "to": [],
+                        "uid": 4
+                      },
+                      {
+                        "account": "00000000-0000-0003-0000-000000000000",
+                        "body": {
+                          "state": "not_fetched"
+                        },
+                        "cc": [],
+                        "date_ms": 1699000004000,
+                        "flags": {
+                          "answered": false,
+                          "draft": false,
+                          "flagged": false,
+                          "seen": true
+                        },
+                        "from": [],
+                        "has_attachments": false,
+                        "id": "00000000-0000-0005-0000-000000000005",
+                        "in_reply_to": "four@x",
+                        "mailbox": "00000000-0000-0004-0000-000000000000",
+                        "message_id_hdr": "five@x",
+                        "references": [],
+                        "size": 0,
+                        "subject": "Re: Plans",
+                        "thread": "00000000-0000-0005-0000-000000000000",
+                        "to": [],
+                        "uid": 5
+                      }
+                    ],
+                    "threads": [
+                      {
+                        "account": "00000000-0000-0003-0000-000000000000",
+                        "id": "00000000-0000-0005-0000-000000000000",
+                        "last_date_ms": 1699000004000,
+                        "messages": [
+                          "00000000-0000-0005-0000-000000000001",
+                          "00000000-0000-0005-0000-000000000002",
+                          "00000000-0000-0005-0000-000000000003",
+                          "00000000-0000-0005-0000-000000000004",
+                          "00000000-0000-0005-0000-000000000005"
+                        ],
+                        "subject": "Plans"
+                      }
+                    ]
+                  }
+                }
+              },
+              "effect": "persist_state"
+            },
+            {
+              "args": {
+                "account": "00000000-0000-0003-0000-000000000000",
+                "background": true,
+                "imap": {
+                  "login": "me@example.com",
+                  "secret": {
+                    "service": "dail",
+                    "user": "account/00000000-0000-0003-0000-000000000000"
+                  },
+                  "server": {
+                    "host": "imap.hostinger.com",
+                    "port": 993,
+                    "security": "tls"
+                  }
+                },
+                "message": "00000000-0000-0005-0000-000000000003",
+                "path": "INBOX",
+                "uid": 3,
+                "uid_validity": 3
+              },
+              "effect": "fetch_body"
+            },
+            {
+              "args": {
+                "account": "00000000-0000-0003-0000-000000000000",
+                "imap": {
+                  "login": "me@example.com",
+                  "secret": {
+                    "service": "dail",
+                    "user": "account/00000000-0000-0003-0000-000000000000"
+                  },
+                  "server": {
+                    "host": "imap.hostinger.com",
+                    "port": 993,
+                    "security": "tls"
+                  }
+                },
+                "mailbox": "00000000-0000-0004-0000-000000000000",
+                "path": "INBOX"
+              },
+              "effect": "watch_mailbox"
+            }
+          ],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "mailbox",
+                "id": "00000000-0000-0004-0000-000000000000"
+              },
+              {
+                "entity": "thread",
+                "id": "00000000-0000-0005-0000-000000000000"
+              }
+            ],
+            "data": {
+              "added": 5,
+              "flags_updated": 0,
+              "located": 0,
+              "mailbox": "00000000-0000-0004-0000-000000000000",
+              "uid_validity_reset": false
+            },
+            "kind": null,
+            "name": "envelopes_fetched",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    },
+    {
+      "line": 6,
+      "result": {
+        "ok": {
+          "effects": [
+            {
+              "args": {
+                "account": "00000000-0000-0003-0000-000000000000",
+                "imap": {
+                  "login": "me@example.com",
+                  "secret": {
+                    "service": "dail",
+                    "user": "account/00000000-0000-0003-0000-000000000000"
+                  },
+                  "server": {
+                    "host": "imap.hostinger.com",
+                    "port": 993,
+                    "security": "tls"
+                  }
+                },
+                "message": "00000000-0000-0005-0000-000000000005",
+                "path": "INBOX",
+                "uid": 5,
+                "uid_validity": 3
+              },
+              "effect": "fetch_body"
+            },
+            {
+              "args": {
+                "account": "00000000-0000-0003-0000-000000000000",
+                "imap": {
+                  "login": "me@example.com",
+                  "secret": {
+                    "service": "dail",
+                    "user": "account/00000000-0000-0003-0000-000000000000"
+                  },
+                  "server": {
+                    "host": "imap.hostinger.com",
+                    "port": 993,
+                    "security": "tls"
+                  }
+                },
+                "message": "00000000-0000-0005-0000-000000000003",
+                "path": "INBOX",
+                "uid": 3,
+                "uid_validity": 3
+              },
+              "effect": "fetch_body"
+            },
+            {
+              "args": {
+                "account": "00000000-0000-0003-0000-000000000000",
+                "background": true,
+                "imap": {
+                  "login": "me@example.com",
+                  "secret": {
+                    "service": "dail",
+                    "user": "account/00000000-0000-0003-0000-000000000000"
+                  },
+                  "server": {
+                    "host": "imap.hostinger.com",
+                    "port": 993,
+                    "security": "tls"
+                  }
+                },
+                "message": "00000000-0000-0005-0000-000000000004",
+                "path": "INBOX",
+                "uid": 4,
+                "uid_validity": 3
+              },
+              "effect": "fetch_body"
+            },
+            {
+              "args": {
+                "account": "00000000-0000-0003-0000-000000000000",
+                "background": true,
+                "imap": {
+                  "login": "me@example.com",
+                  "secret": {
+                    "service": "dail",
+                    "user": "account/00000000-0000-0003-0000-000000000000"
+                  },
+                  "server": {
+                    "host": "imap.hostinger.com",
+                    "port": 993,
+                    "security": "tls"
+                  }
+                },
+                "message": "00000000-0000-0005-0000-000000000002",
+                "path": "INBOX",
+                "uid": 2,
+                "uid_validity": 3
+              },
+              "effect": "fetch_body"
+            },
+            {
+              "args": {
+                "account": "00000000-0000-0003-0000-000000000000",
+                "background": true,
+                "imap": {
+                  "login": "me@example.com",
+                  "secret": {
+                    "service": "dail",
+                    "user": "account/00000000-0000-0003-0000-000000000000"
+                  },
+                  "server": {
+                    "host": "imap.hostinger.com",
+                    "port": 993,
+                    "security": "tls"
+                  }
+                },
+                "message": "00000000-0000-0005-0000-000000000001",
+                "path": "INBOX",
+                "uid": 1,
+                "uid_validity": 3
+              },
+              "effect": "fetch_body"
+            }
+          ],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "view"
+              },
+              {
+                "entity": "thread",
+                "id": "00000000-0000-0005-0000-000000000000"
+              },
+              {
+                "entity": "status"
+              }
+            ],
+            "data": {
+              "fetching_bodies": [
+                "00000000-0000-0005-0000-000000000005",
+                "00000000-0000-0005-0000-000000000003",
+                "00000000-0000-0005-0000-000000000004",
+                "00000000-0000-0005-0000-000000000002",
+                "00000000-0000-0005-0000-000000000001"
+              ],
+              "thread": "00000000-0000-0005-0000-000000000000"
+            },
+            "kind": "view",
+            "name": "open_thread",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    },
+    {
+      "line": 7,
+      "result": {
+        "ok": {
+          "effects": [
+            {
+              "args": {
+                "account": "00000000-0000-0003-0000-000000000000",
+                "imap": {
+                  "login": "me@example.com",
+                  "secret": {
+                    "service": "dail",
+                    "user": "account/00000000-0000-0003-0000-000000000000"
+                  },
+                  "server": {
+                    "host": "imap.hostinger.com",
+                    "port": 993,
+                    "security": "tls"
+                  }
+                },
+                "message": "00000000-0000-0005-0000-000000000001",
+                "path": "INBOX",
+                "uid": 1,
+                "uid_validity": 3
+              },
+              "effect": "fetch_body"
+            }
+          ],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "view"
+              },
+              {
+                "entity": "thread",
+                "id": "00000000-0000-0005-0000-000000000000"
+              },
+              {
+                "entity": "status"
+              }
+            ],
+            "data": {
+              "expanded": true,
+              "messages": [
+                "00000000-0000-0005-0000-000000000001"
+              ]
+            },
+            "kind": "view",
+            "name": "expand_messages",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    },
+    {
+      "line": 8,
+      "result": {
+        "ok": {
+          "effects": [
+            {
+              "args": {
+                "delta": {
+                  "table": "mail",
+                  "value": {
+                    "messages": [
+                      {
+                        "account": "00000000-0000-0003-0000-000000000000",
+                        "body": {
+                          "blob": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                          "state": "fetched"
+                        },
+                        "cc": [],
+                        "date_ms": 1699000001000,
+                        "flags": {
+                          "answered": false,
+                          "draft": false,
+                          "flagged": false,
+                          "seen": true
+                        },
+                        "from": [],
+                        "has_attachments": false,
+                        "id": "00000000-0000-0005-0000-000000000002",
+                        "in_reply_to": "one@x",
+                        "mailbox": "00000000-0000-0004-0000-000000000000",
+                        "message_id_hdr": "two@x",
+                        "references": [],
+                        "size": 0,
+                        "snippet": "Hello",
+                        "subject": "Re: Plans",
+                        "thread": "00000000-0000-0005-0000-000000000000",
+                        "to": [],
+                        "uid": 2
+                      }
+                    ],
+                    "threads": [
+                      {
+                        "account": "00000000-0000-0003-0000-000000000000",
+                        "id": "00000000-0000-0005-0000-000000000000",
+                        "last_date_ms": 1699000004000,
+                        "messages": [
+                          "00000000-0000-0005-0000-000000000001",
+                          "00000000-0000-0005-0000-000000000002",
+                          "00000000-0000-0005-0000-000000000003",
+                          "00000000-0000-0005-0000-000000000004",
+                          "00000000-0000-0005-0000-000000000005"
+                        ],
+                        "subject": "Plans"
+                      }
+                    ]
+                  }
+                }
+              },
+              "effect": "persist_state"
+            }
+          ],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "message",
+                "id": "00000000-0000-0005-0000-000000000002"
+              },
+              {
+                "entity": "status"
+              }
+            ],
+            "data": null,
+            "kind": null,
+            "name": "body_fetched",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    },
+    {
+      "line": 9,
+      "result": {
+        "ok": {
+          "effects": [],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "view"
+              },
+              {
+                "entity": "thread",
+                "id": "00000000-0000-0005-0000-000000000000"
+              }
+            ],
+            "data": {
+              "expanded": true,
+              "messages": [
+                "00000000-0000-0005-0000-000000000002"
+              ]
+            },
+            "kind": "view",
+            "name": "expand_messages",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    }
+  ]
+}

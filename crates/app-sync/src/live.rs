@@ -14,7 +14,9 @@ use app_io::fulltext::FullText;
 use parking_lot::Mutex;
 
 use crate::backend::{Backend, BoxFuture};
+use crate::clock::{Clock, SystemClock};
 use crate::error::SyncError;
+use crate::fulltext::IndexQueue;
 use crate::imap::{self, ImapConnector, ImapSession};
 use crate::outgoing;
 use crate::secrets::SecretStore;
@@ -28,6 +30,9 @@ const OP_TIMEOUT: Duration = Duration::from_secs(120);
 /// Bodies written more recently than this survive a compaction even if no message refers to
 /// them yet.
 const COMPACT_GRACE: Duration = Duration::from_secs(60 * 60);
+/// A cached session used more recently than this (ms) is trusted for `FetchBody` without a
+/// `NOOP` first (FLOW-12).
+const FRESH_MS: i64 = 30_000;
 
 /// An open IMAP session, kept for the next effect of the same account.
 struct CachedSession {
@@ -35,6 +40,11 @@ struct CachedSession {
     session: ImapSession,
     /// Whether QRESYNC is enabled on it ([`imap::enable_qresync`]).
     qresync: bool,
+    /// When the last effect on it succeeded ([`Clock`] ms).
+    used_ms: i64,
+    /// The mailbox `FetchBody`'s own `EXAMINE` left open. Any other effect clears it before
+    /// it runs, since it may select, close or expunge another mailbox (FLOW-12).
+    examined: Option<imap::Examined>,
 }
 
 /// Production backend: local store, OS keyring and IMAP/SMTP servers. Keeps one IMAP session
@@ -50,8 +60,9 @@ pub struct LiveBackend {
     /// watches.
     watchers: Mutex<HashMap<AccountId, CachedSession>>,
     idle_timeout: Duration,
-    /// The full-text index of downloaded bodies (ADR 0005), if the profile has one.
-    fulltext: Option<Arc<FullText>>,
+    /// The full-text index of downloaded bodies (ADR 0005) and its thread, if the profile has
+    /// one.
+    fulltext: Option<Arc<IndexQueue>>,
     /// Where updates of dail are downloaded (the profile's `updates/`); none: no downloads.
     updates_dir: Option<std::path::PathBuf>,
     /// The crash-loop breaker around body parsing (STORE-7), if the profile has one.
@@ -62,6 +73,8 @@ pub struct LiveBackend {
     /// The dail server this profile runs (`dail serve`, ADR 0017); none: pairing codes and
     /// revocations fail.
     serve: Option<Arc<crate::serve::ServeHub>>,
+    /// When a cached session was last used (FLOW-12).
+    clock: Arc<dyn Clock>,
 }
 
 impl LiveBackend {
@@ -88,7 +101,16 @@ impl LiveBackend {
             updates_dir: None,
             draft_files_dir: None,
             serve: None,
+            clock: Arc::new(SystemClock),
         }
+    }
+
+    /// Reads the time a cached session was last used from `clock` instead of the system's
+    /// (tests).
+    #[must_use]
+    pub fn with_clock(mut self, clock: Arc<dyn Clock>) -> Self {
+        self.clock = clock;
+        self
     }
 
     /// Runs the dail server's effects (`OpenPairing`, `RevokeDevice`, `SetDeviceAccounts`) on
@@ -122,11 +144,17 @@ impl LiveBackend {
         self
     }
 
-    /// Keeps `index` up to date with the bodies it stores and searches it for `SearchIndex`.
+    /// Keeps `index` up to date with the bodies it stores, from a thread of its own
+    /// ([`IndexQueue`]), and searches it for `SearchIndex`.
     #[must_use]
     pub fn with_fulltext(mut self, index: Arc<FullText>) -> Self {
-        self.fulltext = Some(index);
+        self.fulltext = Some(Arc::new(IndexQueue::start(index)));
         self
+    }
+
+    /// The full-text index's queue, if the backend has an index.
+    pub fn index_queue(&self) -> Option<&IndexQueue> {
+        self.fulltext.as_deref()
     }
 
     /// Ends each IDLE after `timeout` instead of [`imap::IDLE_TIMEOUT`] (tests).
@@ -173,6 +201,8 @@ impl LiveBackend {
                             login: login.clone(),
                             session,
                             qresync: false,
+                            used_ms: self.clock.now_ms(),
+                            examined: None,
                         },
                     );
                     return Event::MailboxWatched {
@@ -245,7 +275,8 @@ impl LiveBackend {
         Ok(stored.err())
     }
 
-    /// Stores a raw message as a blob; returns its ID and whether it has attachments.
+    /// Stores a raw message as a blob; returns its ID and what one parse of it gives the engine,
+    /// and queues the parse for the full-text index (FLOW-10).
     async fn store_blob(&self, message: MessageId, raw: Vec<u8>) -> Result<Stored, String> {
         let store = Arc::clone(&self.store);
         let fulltext = self.fulltext.clone();
@@ -256,15 +287,15 @@ impl LiveBackend {
                 return Err(app_io::breaker::POISONED_REASON.to_owned());
             }
             let blob = store.put_blob(&raw).map_err(|err| err.to_string())?;
-            let _mark = breaker.as_ref().map(|b| b.parsing(&id));
-            if let Some(index) = fulltext
-                && let Err(err) = index.add(message, &raw)
-            {
-                tracing::warn!(error = %err, "could not index a body");
+            let mark = breaker.as_ref().map(|b| b.parsing(&id));
+            let digest = app_io::mime::digest(&raw);
+            drop(mark);
+            if let Some(queue) = fulltext {
+                queue.add(message, digest.parsed);
             }
             Ok(Stored {
-                has_attachments: app_io::mime::has_attachments(&raw),
-                snippet: app_io::mime::snippet(&raw),
+                has_attachments: digest.has_attachments,
+                snippet: digest.snippet,
                 blob,
             })
         })
@@ -351,18 +382,73 @@ impl LiveBackend {
     where
         F: for<'s> Fn(&'s mut ImapSession, bool) -> BoxFuture<'s, Result<T, String>>,
     {
+        self.with_cached(account, login, false, |session, qresync, _| {
+            op(session, qresync)
+        })
+        .await
+    }
+
+    /// The raw message `uid` of `path` ([`imap::fetch_body`]) on the account's session. Skips
+    /// the `NOOP` on a session used within [`FRESH_MS`] and the `EXAMINE` of the mailbox the
+    /// last `FetchBody` left open with the same UIDVALIDITY. A dead connection then fails the
+    /// fetch, since an empty answer is an error, and is retried on a fresh one (FLOW-12).
+    async fn fetch_body(
+        &self,
+        account: AccountId,
+        login: &ImapLogin,
+        path: &str,
+        uid_validity: u32,
+        uid: u32,
+    ) -> Result<Vec<u8>, String> {
+        self.with_cached(account, login, true, move |session, _, examined| {
+            let path = path.to_owned();
+            Box::pin(
+                async move { imap::fetch_body(session, &path, uid_validity, uid, examined).await },
+            )
+        })
+        .await
+    }
+
+    /// Runs `op` on the account's cached session or a new one, as [`LiveBackend::with_imap`]
+    /// says. `body`: the op is `FetchBody`, which may skip the `NOOP` on a fresh session and
+    /// keeps the session's [`imap::Examined`]; every other op starts with none.
+    async fn with_cached<T, F>(
+        &self,
+        account: AccountId,
+        login: &ImapLogin,
+        body: bool,
+        op: F,
+    ) -> Result<T, String>
+    where
+        F: for<'s> Fn(
+            &'s mut ImapSession,
+            bool,
+            &'s mut Option<imap::Examined>,
+        ) -> BoxFuture<'s, Result<T, String>>,
+    {
         let cached = self
             .sessions
             .lock()
             .remove(&account)
             .filter(|cached| cached.login == *login);
         let mut reused = false;
+        let mut examined = None;
         let (mut session, mut qresync) = match cached {
+            Some(cached)
+                if body && self.clock.now_ms().saturating_sub(cached.used_ms) < FRESH_MS =>
+            {
+                reused = true;
+                examined = cached.examined;
+                (cached.session, cached.qresync)
+            }
             // A cached session may have been dropped by the server meanwhile; a lost connection
             // can look like an empty response, so check it before use.
             Some(mut cached) => match cached.session.noop().await {
                 Ok(()) => {
                     reused = true;
+                    if body {
+                        examined = cached.examined;
+                    }
                     (cached.session, cached.qresync)
                 }
                 Err(err) => {
@@ -373,7 +459,8 @@ impl LiveBackend {
             None => self.open_shared(login).await?,
         };
         loop {
-            let error = match tokio::time::timeout(OP_TIMEOUT, op(&mut session, qresync)).await {
+            let run = op(&mut session, qresync, &mut examined);
+            let error = match tokio::time::timeout(OP_TIMEOUT, run).await {
                 Ok(Ok(value)) => {
                     self.sessions.lock().insert(
                         account,
@@ -381,6 +468,8 @@ impl LiveBackend {
                             login: login.clone(),
                             session,
                             qresync,
+                            used_ms: self.clock.now_ms(),
+                            examined,
                         },
                     );
                     return Ok(value);
@@ -393,6 +482,7 @@ impl LiveBackend {
             }
             tracing::debug!(%error, "IMAP operation failed on a reused session; reconnecting");
             reused = false;
+            examined = None;
             (session, qresync) = self.open_shared(login).await?;
         }
     }
@@ -421,9 +511,9 @@ impl LiveBackend {
     async fn run(&self, effect: Effect) -> Result<Vec<Event>, SyncError> {
         match effect {
             Effect::PersistState { delta } => {
-                if let (Some(index), app_core::PersistDelta::Mail(mail)) = (&self.fulltext, &delta)
+                if let (Some(queue), app_core::PersistDelta::Mail(mail)) = (&self.fulltext, &delta)
                 {
-                    index.remove(&mail.removed_messages);
+                    queue.remove(&mail.removed_messages);
                 }
                 let store = Arc::clone(&self.store);
                 tokio::task::spawn_blocking(move || store.apply(&delta))
@@ -622,12 +712,7 @@ impl LiveBackend {
                 background: _,
             } => {
                 let raw = self
-                    .with_imap(account, &imap, move |session| {
-                        let path = path.clone();
-                        Box::pin(async move {
-                            imap::fetch_body(session, &path, uid_validity, uid).await
-                        })
-                    })
+                    .fetch_body(account, &imap, &path, uid_validity, uid)
                     .await;
                 let stored = match raw {
                     Ok(raw) => self.store_blob(message, raw).await,
@@ -808,14 +893,19 @@ impl LiveBackend {
                 words,
                 limit,
             } => {
-                let Some(index) = self.fulltext.clone() else {
+                let Some(queue) = self.fulltext.clone() else {
                     return Ok(vec![Event::IndexSearched {
                         search,
                         hits: Vec::new(),
                     }]);
                 };
                 let limit = usize::try_from(limit).unwrap_or(usize::MAX);
-                let found = tokio::task::spawn_blocking(move || index.search(&words, limit)).await;
+                // The bodies fetched before the search are in the index first.
+                let found = tokio::task::spawn_blocking(move || {
+                    queue.settle();
+                    queue.index().search(&words, limit)
+                })
+                .await;
                 Ok(vec![match found {
                     Ok(Ok(hits)) => Event::IndexSearched { search, hits },
                     Ok(Err(err)) => Event::IndexSearchFailed {
@@ -1066,8 +1156,12 @@ impl Backend for LiveBackend {
     fn load_state(&self) -> BoxFuture<'_, Result<Option<AppState>, SyncError>> {
         Box::pin(async move {
             let state = self.store.load_snapshot()?;
-            if let (Some(index), Some(state)) = (&self.fulltext, &state) {
-                crate::fulltext::index_missing(Arc::clone(index), Arc::clone(&self.store), state);
+            if let (Some(queue), Some(state)) = (&self.fulltext, &state) {
+                crate::fulltext::index_missing(
+                    Arc::clone(queue.index()),
+                    Arc::clone(&self.store),
+                    state,
+                );
             }
             Ok(state)
         })

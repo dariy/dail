@@ -68,12 +68,19 @@ fn a_window_of_everything_backfills_in_batches() {
         Some("Keep all of INBOX offline")
     );
 
-    let next = m.feed(batch(&m, inbox, 248..=447, false));
-    assert_eq!(older_of(&next.effects), Some((248, 200)));
+    let next = m.feed(batch(&m, inbox, 398..=447, false));
+    assert_eq!(older_of(&next.effects), Some((398, 50)), "a batch of 50");
     let history = listing::history(m.engine.state(), inbox).unwrap();
-    assert_eq!((history.cached, history.wanted), (203, 450));
-    let next = m.feed(batch(&m, inbox, 48..=247, false));
-    assert_eq!(older_of(&next.effects), Some((48, 47)), "only what is left");
+    assert_eq!((history.cached, history.wanted), (53, 450));
+    for high in (97..=397).rev().step_by(50) {
+        let next = m.feed(batch(&m, inbox, high - 49..=high, false));
+        let left = high - 49 - 1;
+        assert_eq!(older_of(&next.effects), Some((high - 49, left.min(50))));
+    }
+    assert_eq!(
+        listing::history(m.engine.state(), inbox).unwrap().cached,
+        403
+    );
     let last = m.feed(batch(&m, inbox, 1..=47, true));
     assert_eq!(older_of(&last.effects), None);
     let state = m.engine.state();

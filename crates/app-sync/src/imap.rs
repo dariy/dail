@@ -727,22 +727,42 @@ fn vanished_ranges<'a, 'r: 'a>(
     UidRange::merged(ranges)
 }
 
+/// The mailbox a session has open read-only after [`fetch_body`]'s `EXAMINE`, with the
+/// UIDVALIDITY the server reported for it (FLOW-12).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Examined {
+    /// The mailbox's path.
+    pub path: String,
+    /// Its UIDVALIDITY when it was examined.
+    pub uid_validity: u32,
+}
+
 /// The raw RFC 822 message with `uid`, without setting `\Seen`. Fails if UIDVALIDITY changed
 /// or the message is gone.
+///
+/// `examined` is what the session has open: if it is `path` with `uid_validity`, the `EXAMINE`
+/// is skipped. It is set to `path` after a successful fetch, and cleared on failure.
 pub async fn fetch_body(
     session: &mut ImapSession,
     path: &str,
     uid_validity: u32,
     uid: u32,
+    examined: &mut Option<Examined>,
 ) -> Result<Vec<u8>, String> {
-    let selected = session
-        .examine(path)
-        .await
-        .map_err(|err| format!("IMAP EXAMINE {path} failed: {err}"))?;
-    if selected.uid_validity != Some(uid_validity) {
-        return Err(format!(
-            "{path}: UIDVALIDITY changed; the message must be re-synced"
-        ));
+    let wanted = Examined {
+        path: path.to_owned(),
+        uid_validity,
+    };
+    if examined.take().as_ref() != Some(&wanted) {
+        let selected = session
+            .examine(path)
+            .await
+            .map_err(|err| format!("IMAP EXAMINE {path} failed: {err}"))?;
+        if selected.uid_validity != Some(uid_validity) {
+            return Err(format!(
+                "{path}: UIDVALIDITY changed; the message must be re-synced"
+            ));
+        }
     }
     let responses: Vec<Fetch> = session
         .uid_fetch(uid.to_string(), "(UID BODY.PEEK[])")
@@ -751,12 +771,14 @@ pub async fn fetch_body(
         .try_collect()
         .await
         .map_err(|err| format!("IMAP UID FETCH BODY in {path} failed: {err}"))?;
-    responses
+    let body = responses
         .iter()
         .find(|fetch| fetch.uid == Some(uid))
         .and_then(Fetch::body)
         .map(<[u8]>::to_vec)
-        .ok_or_else(|| format!("{path}: message UID {uid} is no longer on the server"))
+        .ok_or_else(|| format!("{path}: message UID {uid} is no longer on the server"))?;
+    *examined = Some(wanted);
+    Ok(body)
 }
 
 /// A UID set in IMAP syntax, with consecutive runs collapsed (`1:3,7,9:10`). `uids` must be

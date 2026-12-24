@@ -26,12 +26,28 @@
 //! ([`RemoteOptions::preload_bodies`]). When dialing fails or the connection is lost the task
 //! reports `link_failed` (offline, with the error) and dials again after a back-off that
 //! doubles from [`RemoteOptions::backoff_min`] to [`RemoteOptions::backoff_max`] and starts
-//! over once a connection came up.
+//! over once a connection came up. [`RemoteSession::dial_now`] cuts the back-off short, and a
+//! dial that runs, when the link is down (the app came to the front, a pull to refresh);
+//! [`RemoteSession::network_changed`] dials again even over a live connection (another default
+//! network: the old connection may be dead without knowing it). A connection dropped on
+//! purpose is dialed again at once, without reporting `link_failed`.
 //!
 //! [`RemoteSession::submit`] routes each command by its placement (`Command::placement`):
 //! - `client` and `client_with_blob`: the local session only;
 //! - a query for the server: the server while connected (its receipt, with bodies), else the
-//!   mirror;
+//!   mirror. The exception is a query with bodies (`get_thread` / `get_message` with
+//!   `include_body`, the reader's) whose every message has its body `fetched` in the mirror and
+//!   in the device's own store: the mirror answers it, with the caller's origin, as it does
+//!   offline (the device's audit log records it, like any query the mirror answers; a query
+//!   changes nothing, so the server's log misses nothing it replays), and nothing is asked of
+//!   the server (FLOW-14). A body the state calls `fetched` but the store lacks (not pre-loaded
+//!   yet) sends the query to the server, and so does `mcp_allow_send`, an origin only the server
+//!   can accept (its `--allow-send`). (A diff ingested between the check and the answer can
+//!   still add a message whose body is not fetched yet: its body is `not_fetched`, as in any
+//!   answer of the mirror.) Any other query with bodies goes on a connection of its own,
+//!   forked in the background from the commands' one on the first such query and kept as long
+//!   as that one lasts, so that it never waits for a mutation's round trip (FLOW-11); until the
+//!   fork is up, or if it failed, it shares the commands';
 //! - any other command for the server: applied locally first (optimistic), with a fresh seed.
 //!   If the engine queued it (the link is not online, `OfflinePolicy::Queue`) or refused it
 //!   offline (`ERR014`, `OfflinePolicy::Refuse`), that is the answer. Else it is submitted to the
@@ -56,7 +72,7 @@ use std::time::Duration;
 use std::collections::{HashSet, VecDeque};
 
 use app_core::{
-    AppState, BodyState, Command, CommandKind, Effect, Event, LinkStatus, MailboxRole,
+    AppState, BodyState, Command, CommandKind, Effect, Event, LinkStatus, MailboxRole, MessageId,
     OfflinePolicy, Origin, PREFETCH_MAX_BYTES, Placement, QueuedCommand, RequestId, ServerEndpoint,
 };
 use parking_lot::Mutex;
@@ -109,9 +125,21 @@ enum Control {
     Reconnect,
 }
 
+/// The body queries' connection to the server, so that a body request never waits for a
+/// mutation's round trip on the commands' connection (one call at a time).
+struct Reader {
+    /// The commands' connection it was forked from: a new one gets a new reader.
+    of: crate::rpc::RpcIdentity,
+    /// `None` while the fork runs or after it failed: the body queries share the commands'
+    /// connection.
+    connection: Option<RemoteClient>,
+}
+
 /// The connection to the server, shared by the link task, the backend and the sessions.
 pub struct RemoteLink {
     client: Mutex<Option<RemoteClient>>,
+    /// The connection of the reader's body queries, forked from `client` (FLOW-11).
+    reader: Mutex<Option<Reader>>,
     control: mpsc::UnboundedSender<Control>,
     receiver: Mutex<Option<mpsc::UnboundedReceiver<Control>>>,
     options: RemoteOptions,
@@ -132,6 +160,7 @@ impl RemoteLink {
         let (control, receiver) = mpsc::unbounded_channel();
         Arc::new(Self {
             client: Mutex::new(None),
+            reader: Mutex::new(None),
             control,
             receiver: Mutex::new(Some(receiver)),
             options,
@@ -150,6 +179,48 @@ impl RemoteLink {
 
     fn set_client(&self, client: Option<RemoteClient>) {
         *self.client.lock() = client;
+        self.drop_reader();
+    }
+
+    /// The connection for the reader's body queries while `commands` is the commands' one.
+    /// The first call for a commands' connection forks one from it in the background and
+    /// answers `None`, as it does while the fork runs or after it failed: use `commands` then.
+    /// The fork is kept while `commands` is the current connection.
+    fn reader(self: &Arc<Self>, commands: &RemoteClient) -> Option<RemoteClient> {
+        {
+            let mut reader = self.reader.lock();
+            if let Some(reader) = reader.as_ref()
+                && commands.is(&reader.of)
+            {
+                return reader.connection.clone();
+            }
+            *reader = Some(Reader {
+                of: commands.identity(),
+                connection: None,
+            });
+        }
+        let (link, commands) = (Arc::clone(self), commands.clone());
+        tokio::spawn(async move {
+            let connection = match commands.fork().await {
+                Ok(connection) => connection,
+                Err(err) => {
+                    tracing::debug!(error = %err, "no connection of their own for body queries");
+                    return;
+                }
+            };
+            // Kept only for the commands' connection it was forked from.
+            if let Some(reader) = link.reader.lock().as_mut()
+                && commands.is(&reader.of)
+            {
+                reader.connection = Some(connection);
+            }
+        });
+        None
+    }
+
+    /// Forgets the body queries' connection (lost, or the commands' connection changed).
+    fn drop_reader(&self) {
+        *self.reader.lock() = None;
     }
 
     /// Drops the connection (the session is closing).
@@ -207,8 +278,10 @@ fn pinned(state: &AppState) -> Option<ServerEndpoint> {
 
 /// How a connected period ended.
 enum Ended {
-    /// The connection broke (or was dropped on purpose): dial again.
+    /// The connection broke: report it and dial again after the back-off.
     Lost(String),
+    /// The connection was dropped on purpose (`Control::Reconnect`): dial again at once.
+    Redial,
     /// The link was removed or now names another server.
     Unlinked,
     /// The session is gone.
@@ -217,7 +290,11 @@ enum Ended {
 
 /// How a pause before dialing again ended.
 enum Pause {
+    /// The back-off is over: dial again, and wait longer after the next failure.
     Retry,
+    /// Asked to dial now (the network came back, the app came to the front): dial again, and
+    /// start the back-off over.
+    Nudged,
     Unlinked,
     Gone,
 }
@@ -262,7 +339,19 @@ async fn run(link: Arc<RemoteLink>, mut control: mpsc::UnboundedReceiver<Control
         {
             return;
         }
-        let error = match dial(&server, secrets).await {
+        // A dial that hangs on a network that is gone (a VPN that came up meanwhile) gives way
+        // to a nudge: dial again at once, on the network there is now.
+        let dialed = tokio::select! {
+            dialed = dial(&server, secrets) => dialed,
+            nudged = nudge(&mut control) => {
+                if !nudged {
+                    return;
+                }
+                backoff = link.options.backoff_min;
+                continue;
+            }
+        };
+        let error = match dialed {
             Ok(client) => {
                 let ended = online(&link, &mut control, &task, &mut states, &server, client).await;
                 link.set_client(None);
@@ -270,6 +359,10 @@ async fn run(link: Arc<RemoteLink>, mut control: mpsc::UnboundedReceiver<Control
                     Ended::Lost(error) => {
                         backoff = link.options.backoff_min;
                         error
+                    }
+                    Ended::Redial => {
+                        backoff = link.options.backoff_min;
+                        continue;
                     }
                     Ended::Unlinked => continue,
                     Ended::Gone => return,
@@ -284,8 +377,20 @@ async fn run(link: Arc<RemoteLink>, mut control: mpsc::UnboundedReceiver<Control
         }
         match pause(backoff, &mut control, &mut states, &server).await {
             Pause::Retry => backoff = (backoff * 2).min(link.options.backoff_max),
-            Pause::Unlinked => backoff = link.options.backoff_min,
+            Pause::Nudged | Pause::Unlinked => backoff = link.options.backoff_min,
             Pause::Gone => return,
+        }
+    }
+}
+
+/// Waits for a [`Control::Reconnect`] while a dial runs: `true` then, `false` once the session
+/// is gone. A sync is answered by the drop: there is nothing to sync with yet.
+async fn nudge(control: &mut mpsc::UnboundedReceiver<Control>) -> bool {
+    loop {
+        match control.recv().await {
+            Some(Control::Reconnect) => return true,
+            Some(Control::Sync(_)) => {}
+            None => return false,
         }
     }
 }
@@ -423,9 +528,7 @@ async fn online(
                     }
                     let _ = ack.send(());
                 }
-                Some(Control::Reconnect) => {
-                    return Ended::Lost("the connection was dropped to dial again".to_owned());
-                }
+                Some(Control::Reconnect) => return Ended::Redial,
                 None => return Ended::Gone,
             },
             changed = states.changed() => {
@@ -739,7 +842,7 @@ async fn pause(
         tokio::select! {
             () = &mut sleep => return Pause::Retry,
             ctl = control.recv() => match ctl {
-                Some(Control::Reconnect) => return Pause::Retry,
+                Some(Control::Reconnect) => return Pause::Nudged,
                 // Offline: there is nothing to sync with; the waiter is answered by the drop.
                 Some(Control::Sync(_)) => {}
                 None => return Pause::Gone,
@@ -831,6 +934,9 @@ impl Backend for RemoteBackend {
 pub struct RemoteSession {
     local: SessionClient,
     link: Arc<RemoteLink>,
+    /// The device's own store (the local backend behind [`RemoteBackend`]): the bodies it
+    /// holds open without the server (FLOW-14).
+    store: Arc<dyn Backend>,
     seeds: Arc<dyn SeedSource>,
     clock: Arc<dyn Clock>,
 }
@@ -854,12 +960,14 @@ impl RemoteSession {
     pub(crate) fn new(
         local: SessionClient,
         link: Arc<RemoteLink>,
+        store: Arc<dyn Backend>,
         seeds: Arc<dyn SeedSource>,
         clock: Arc<dyn Clock>,
     ) -> Self {
         Self {
             local,
             link,
+            store,
             seeds,
             clock,
         }
@@ -875,17 +983,25 @@ impl RemoteSession {
         &self.link
     }
 
-    /// Dials the server now instead of waiting out the back-off, when the link is down (a
-    /// phone's network came back). Does nothing while it connects or is connected, or without
-    /// a pinned server.
+    /// Dials the server now instead of waiting out the back-off, when the link is down (the
+    /// app came to the front, the user pulled to refresh). A dial that is running is given up
+    /// for a new one: it may hang on a network that is gone (a VPN that came up meanwhile).
+    /// Does nothing while connected, or without a pinned server.
     pub fn dial_now(&self) {
-        let offline = self
-            .local
-            .state()
-            .link
-            .as_ref()
-            .is_some_and(|link| link.status == LinkStatus::Offline);
-        if offline && self.linked() && !self.link.is_online() {
+        let down = self.local.state().link.as_ref().is_some_and(|link| {
+            matches!(link.status, LinkStatus::Offline | LinkStatus::Connecting)
+        });
+        if down && self.linked() && !self.link.is_online() {
+            self.link.reconnect();
+        }
+    }
+
+    /// The device's network changed (another default network: a VPN came up, Wi-Fi gave way
+    /// to mobile data): dials the server again now, connected or not. A connection made over
+    /// the old network may never hear that it is gone (no keep-alive): it would stay *online*
+    /// and silent until the app restarts.
+    pub fn network_changed(&self) {
+        if self.linked() {
             self.link.reconnect();
         }
     }
@@ -909,7 +1025,23 @@ impl RemoteSession {
             return match client {
                 Some(client) => {
                     claimable(&client, origin)?;
+                    // What the device holds opens without the server (FLOW-14), for an origin
+                    // the server accepts whatever its options: it decides the others.
+                    if settled_origin(&client, origin) && self.holds_bodies(&cmd).await {
+                        return self.local.submit(cmd, origin).await;
+                    }
                     let seed = self.seeds.next_seed();
+                    // The reader's bodies on a connection of their own (FLOW-11); a lost one
+                    // is forgotten and the query asked again on the commands'.
+                    if crate::bodies::wants_bodies(&cmd).is_some()
+                        && let Some(reader) = self.link.reader(&client)
+                    {
+                        let answer = reader.submit(&cmd, origin, request_id(seed), seed).await;
+                        match &answer {
+                            Err(err) if is_lost(err) => self.link.drop_reader(),
+                            _ => return answer,
+                        }
+                    }
                     let answer = client.submit(&cmd, origin, request_id(seed), seed).await;
                     if let Err(err) = &answer
                         && is_lost(err)
@@ -1020,6 +1152,48 @@ impl RemoteSession {
                 Err(err)
             }
         }
+    }
+
+    /// Whether `cmd` asks for bodies (`get_thread` / `get_message` with `include_body`) that
+    /// the mirror can answer with alone: every message it returns is in the mirror with its body
+    /// `fetched`, and that body is in the device's own store (or its parse in the session's
+    /// cache). Nothing is parsed here: the answer's `attach_bodies` parses each body once.
+    /// `false` sends the query to the server, which downloads a missing body.
+    async fn holds_bodies(&self, cmd: &Command) -> bool {
+        let Some(rich) = crate::bodies::wants_bodies(cmd) else {
+            return false;
+        };
+        let blobs = {
+            let state = self.local.state();
+            let messages: Vec<MessageId> = match cmd {
+                // The messages `get_thread` returns: those of the thread the state has.
+                Command::GetThread { id, .. } => match state.threads.get(id) {
+                    Some(thread) => thread
+                        .messages
+                        .iter()
+                        .copied()
+                        .filter(|m| state.messages.contains_key(m))
+                        .collect(),
+                    None => return false,
+                },
+                Command::GetMessage { id, .. } => vec![*id],
+                _ => return false,
+            };
+            let mut blobs = Vec::with_capacity(messages.len());
+            for id in messages {
+                match state.messages.get(&id).map(|m| &m.body) {
+                    Some(BodyState::Fetched { blob }) => blobs.push(blob.clone()),
+                    _ => return false,
+                }
+            }
+            blobs
+        };
+        for blob in blobs {
+            if !crate::bodies::held(self.store.as_ref(), self.local.bodies(), &blob, rich).await {
+                return false;
+            }
+        }
+        true
     }
 
     /// Whether nothing waits in the offline queue.
@@ -1161,6 +1335,13 @@ impl RemoteSession {
 /// Whether `err` means the connection is gone (not a refusal by a working server).
 const fn is_lost(err: &SyncError) -> bool {
     !matches!(err, SyncError::Refused { .. })
+}
+
+/// Whether the server accepts `origin` from this device whatever its options: `claimable`
+/// leaves `mcp_allow_send` to the server (its `--allow-send`), so a query with that origin is
+/// never answered by the mirror while connected (FLOW-14).
+fn settled_origin(client: &RemoteClient, origin: Origin) -> bool {
+    crate::serve::origin_allowed(client.hello().device.role, origin, false)
 }
 
 /// Refuses an origin the device's role may never claim on its server (`hello` names the

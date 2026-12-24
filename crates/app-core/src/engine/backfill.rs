@@ -18,8 +18,9 @@ use crate::receipt::{CommandReceipt, EntityRef, Outcome};
 use super::sync::{CacheChanges, MergeTarget};
 use super::{Applied, Engine, not_found};
 
-/// Envelopes per backfill batch.
-pub const BACKFILL_BATCH: u32 = 200;
+/// Envelopes per backfill batch: about 50 KB of headers, under a second on a slow mobile link,
+/// so that one batch holds the account's lane only that long (FLOW-13).
+pub const BACKFILL_BATCH: u32 = 50;
 
 impl Engine {
     /// The next `FetchOlder` for `mailbox`, if its window wants more and none is in flight.

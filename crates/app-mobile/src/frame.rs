@@ -82,8 +82,11 @@ pub struct Frame {
     pub menu: Option<ActionSheet>,
     /// Whether system Back is taken (send `back`); otherwise Android handles it.
     pub back: bool,
-    /// Whether to send `tick` every second (a countdown or an age is shown).
-    pub wants_tick: bool,
+    /// When to send `tick`: the milliseconds until something on screen changes with the clock
+    /// alone (a send's countdown, the snackbar's end, an age at its next minute, the
+    /// mark-as-read timer), at least 50; `null` when nothing does. Each frame replaces the last
+    /// one's wait: the host cancels the tick it armed and arms this one.
+    pub next_tick_ms: Option<u64>,
 }
 
 /// Material's window size classes, by width.
@@ -281,7 +284,8 @@ pub struct List {
     pub density: Density,
     /// Checked threads (a bulk bar shows while any are).
     pub checked: usize,
-    /// A sync is running (pull to refresh shows its spinner).
+    /// The user's pull to refresh is not answered yet: its spinner shows until the mailboxes on
+    /// screen are fetched, or 15 s pass (FLOW-8). Background sync never sets it.
     pub refreshing: bool,
     /// The rows of the window.
     pub rows: Vec<Row>,
@@ -291,6 +295,10 @@ pub struct List {
     /// What to say when the list is empty.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub empty: Option<String>,
+    /// A tap on the empty list opens the mailboxes (the drawer): no mailbox is open yet, and the
+    /// drawer is not already on screen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub empty_action: Option<ActionId>,
 }
 
 /// One thread in the list.
@@ -404,6 +412,12 @@ pub struct Reader {
     /// it (MISC-18; no button).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<Neighbour>,
+    /// A short pull past the top of the body (MISC-57): syncs the thread's account and reads
+    /// its bodies again. A longer pull turns to [`Reader::previous`]. TalkBack's custom action.
+    pub refresh: Button,
+    /// The user's reload is not answered yet: its spinner shows until the thread's bodies are
+    /// fetched (or failed), or 15 s pass (FLOW-8). Background sync never sets it.
+    pub refreshing: bool,
     /// Where it is in the list (`2 of 14`); not drawn since the pager went (MISC-5).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub position: Option<String>,

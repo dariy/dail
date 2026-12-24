@@ -1253,6 +1253,15 @@
             "null"
           ]
         },
+        "empty_action": {
+          "description": "A tap on the empty list opens the mailboxes (the drawer): no mailbox is open yet, and the\ndrawer is not already on screen.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "offset": {
           "description": "The index of `rows[0]`; rows outside the window are placeholders.",
           "format": "uint",
@@ -1260,7 +1269,7 @@
           "type": "integer"
         },
         "refreshing": {
-          "description": "A sync is running (pull to refresh shows its spinner).",
+          "description": "The user's pull to refresh is not answered yet: its spinner shows until the mailboxes on\nscreen are fetched, or 15 s pass (FLOW-8). Background sync never sets it.",
           "type": "boolean"
         },
         "rows": {
@@ -1743,6 +1752,14 @@
           ],
           "description": "The conversation above it in the list, if any: a pull past the top of the body turns to\nit (MISC-18; no button)."
         },
+        "refresh": {
+          "$ref": "#/$defs/Button",
+          "description": "A short pull past the top of the body (MISC-57): syncs the thread's account and reads\nits bodies again. A longer pull turns to [`Reader::previous`]. TalkBack's custom action."
+        },
+        "refreshing": {
+          "description": "The user's reload is not answered yet: its spinner shows until the thread's bodies are\nfetched (or failed), or 15 s pass (FLOW-8). Background sync never sets it.",
+          "type": "boolean"
+        },
         "subject": {
           "description": "Its subject.",
           "type": "string"
@@ -1758,6 +1775,8 @@
         "close",
         "actions",
         "overflow",
+        "refresh",
+        "refreshing",
         "messages"
       ],
       "type": "object"
@@ -2705,6 +2724,15 @@
       ],
       "description": "A list of actions on one thing, while open: a folder's actions after a long press in the\ndrawer (TCH-4). A bottom sheet; a tap outside, Back or `close` dismisses it."
     },
+    "next_tick_ms": {
+      "description": "When to send `tick`: the milliseconds until something on screen changes with the clock\nalone (a send's countdown, the snackbar's end, an age at its next minute, the\nmark-as-read timer), at least 50; `null` when nothing does. Each frame replaces the last\none's wait: the host cancels the tick it armed and arms this one.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
     "palette": {
       "anyOf": [
         {
@@ -2802,18 +2830,13 @@
     "top_bar": {
       "$ref": "#/$defs/TopBar",
       "description": "The top app bar."
-    },
-    "wants_tick": {
-      "description": "Whether to send `tick` every second (a countdown or an age is shown).",
-      "type": "boolean"
     }
   },
   "required": [
     "revision",
     "layout",
     "top_bar",
-    "back",
-    "wants_tick"
+    "back"
   ],
   "title": "Frame",
   "type": "object"

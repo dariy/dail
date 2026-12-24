@@ -20,6 +20,9 @@ struct ListPane: View {
                     }
                     .padding(.top, 96).padding(.horizontal, Metrics.textStart).frame(maxWidth: .infinity)
                 }
+                // No mailbox open yet: a tap anywhere on the empty list opens the mailboxes.
+                .contentShape(Rectangle())
+                .onTapGesture { if let action = list.emptyAction { send(.tap(action)) } }
             } else {
                 List {
                     if let server = list.server {

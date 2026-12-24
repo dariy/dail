@@ -57,8 +57,8 @@ fn an_open_message_is_marked_read_once_the_delay_has_passed() {
     let thread = unread_threads(&phone)[0];
     let unread = unread_of(&phone, thread);
     open(&mut phone, thread);
-    assert!(phone.frame().wants_tick);
     let delay = i64::try_from(phone.state().settings.mark_read_after_ms).unwrap();
+    assert_eq!(phone.frame().next_tick_ms, Some(delay.unsigned_abs()));
     assert!(
         tick_after(&mut phone, delay - 1).is_empty(),
         "before the delay"
@@ -151,6 +151,40 @@ fn time_in_the_background_does_not_count() {
     assert!(fired.is_empty(), "{fired:?}");
     assert!(tick_after(&mut phone, delay / 2 - 1).is_empty());
     assert_eq!(tick_after(&mut phone, 1).len(), 1);
+}
+
+#[test]
+fn time_with_the_message_covered_does_not_count() {
+    let mut phone = Phone::inbox(360, 800);
+    let thread = unread_threads(&phone)[0];
+    let delay = i64::try_from(phone.state().settings.mark_read_after_ms).unwrap();
+    open(&mut phone, thread);
+    assert!(tick_after(&mut phone, delay / 2).is_empty());
+    // Covered (the palette over it): nothing ticks for it, and no frame comes for a while.
+    phone.dispatch(Command::OpenPalette {});
+    assert_ne!(
+        phone.frame().next_tick_ms,
+        Some((delay - delay / 2).unsigned_abs()),
+        "the timer waits"
+    );
+    advance(30_000);
+    phone.dispatch(Command::ClosePalette {});
+    // Shown again: the 30 s covered do not count, nor is it marked read at once.
+    phone.frame();
+    let fired = |phone: &mut Phone| {
+        requests_of(&phone.take())
+            .into_iter()
+            .filter(|c| matches!(c, Command::MarkRead { .. }))
+            .count()
+    };
+    assert_eq!(fired(&mut phone), 0, "not at once");
+    assert_eq!(
+        phone.frame().next_tick_ms,
+        Some((delay - delay / 2).unsigned_abs()),
+        "the rest of the delay"
+    );
+    assert!(tick_after(&mut phone, delay - delay / 2 - 1).is_empty());
+    assert_eq!(tick_after(&mut phone, 1).len(), 1, "once shown that long");
 }
 
 fn open_composer(phone: &mut Phone) {

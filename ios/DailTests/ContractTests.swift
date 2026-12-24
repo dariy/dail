@@ -26,6 +26,20 @@ final class ContractTests: XCTestCase {
         }
     }
 
+    /// FLOW-7: a frame says when the screen changes with the clock, or nothing.
+    func testFramesSayWhenToTick() throws {
+        let frames = try fixtures("frames")
+        func tick(_ name: String) throws -> Int? {
+            let frame: Frame = try strictly(name, try XCTUnwrap(frames[name]))
+            return frame.nextTickMs
+        }
+        XCTAssertNil(try tick("no_accounts"))
+        XCTAssertEqual(try tick("thread_360x800"), 2000)
+        for name in frames.keys {
+            if let ms = try tick(name) { XCTAssertGreaterThanOrEqual(ms, 50, name) }
+        }
+    }
+
     /// The iPad's portrait drawer is an overlay that shows the folder tree (MISC-10).
     func testThePortraitOverlayDrawerShowsTheFolderTree() throws {
         let data = try XCTUnwrap(try fixtures("frames")["drawer_tree"])

@@ -838,6 +838,11 @@ pub struct SyncStatus {
     /// UX-14), until one succeeds. Listings don't clear it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folder_error: Option<SyncIssue>,
+    /// Mailboxes on screen that `sync_now` fetched ahead of its listing (FLOW-9): the round's
+    /// `MailboxesListed` does not fetch them again, and clears this. A failed fetch takes its
+    /// mailbox out (the round fetches it); a failed step without a mailbox clears it.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub early: BTreeSet<MailboxId>,
 }
 
 const fn is_zero(n: &u32) -> bool {

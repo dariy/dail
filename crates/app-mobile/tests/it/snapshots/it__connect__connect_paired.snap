@@ -12,11 +12,11 @@ expression: "&paired"
   "actions": [
     {
       "label": "Close",
-      "action": 41
+      "action": 17
     }
   ],
   "back": {
     "label": "Close",
-    "action": 42
+    "action": 18
   }
 }

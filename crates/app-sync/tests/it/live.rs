@@ -926,6 +926,121 @@ async fn resync_flags_and_fetch_body_into_the_blob_store() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+/// A clock the test moves by hand.
+#[derive(Debug, Default)]
+struct ManualClock(std::sync::atomic::AtomicI64);
+
+impl app_sync::Clock for ManualClock {
+    fn now_ms(&self) -> i64 {
+        self.0.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+/// The commands of `log` from line `from` on that start with `verb`.
+fn sent(log: &[String], from: usize, verb: &str) -> usize {
+    log[from..]
+        .iter()
+        .filter(|line| line.split(' ').next() == Some(verb))
+        .count()
+}
+
+#[tokio::test]
+async fn bodies_of_one_mailbox_in_a_row_skip_the_noop_and_the_examine() {
+    let dir = scratch("bodies-in-a-row");
+    let dirs = ProfileDirs::at(&dir);
+    let mut inbox = FakeFolder::new("INBOX", "\\HasNoChildren")
+        .with(3, "\\Seen", "a@x", "Plan")
+        .with(5, "", "b@x", "Re: Plan")
+        .with(6, "", "c@x", "Re: Re: Plan");
+    inbox.uid_validity = 7;
+    let imap = FakeImap::new("app-password", vec![inbox]);
+    let id = AccountId::from_uuid(uuid::Uuid::from_u128(1));
+    let secrets = TestSecrets::default();
+    secrets
+        .set(&SecretRef::for_account(id), &Secret::new("app-password"))
+        .unwrap();
+    let clock = Arc::new(ManualClock::default());
+    let backend = LiveBackend::new(
+        Arc::new(ProfileStore::open(&dirs).unwrap()),
+        Arc::new(secrets),
+        verifier(),
+        Arc::new(imap.clone()),
+    )
+    .with_clock(Arc::clone(&clock) as Arc<dyn app_sync::Clock>);
+    let Effect::FetchEnvelopes { imap: login, .. } = fetch("INBOX", None, None, 1) else {
+        unreachable!()
+    };
+    let body = |uid, uid_validity| Effect::FetchBody {
+        account: id,
+        message: app_core::MessageId::from_uuid(uuid::Uuid::from_u128(u128::from(uid))),
+        path: "INBOX".into(),
+        imap: login.clone(),
+        uid_validity,
+        uid,
+        background: false,
+    };
+    let fetched = |events: &[Event]| matches!(events, [Event::BodyFetched { .. }]);
+
+    // Two bodies in a row: one EXAMINE, no NOOP.
+    assert!(fetched(&backend.execute(body(5, 7)).await.unwrap()));
+    assert!(fetched(&backend.execute(body(6, 7)).await.unwrap()));
+    let log = imap.log();
+    assert_eq!(sent(&log, 0, "EXAMINE"), 1, "{log:?}");
+    assert_eq!(sent(&log, 0, "NOOP"), 0, "{log:?}");
+    assert_eq!(sent(&log, 0, "UID"), 2, "{log:?}");
+    assert_eq!(imap.connects(), 1);
+
+    // Another effect may select another mailbox: the next body examines again.
+    let resync = Effect::ResyncFlags {
+        account: id,
+        mailbox: MailboxId::from_uuid(uuid::Uuid::from_u128(2)),
+        path: "INBOX".into(),
+        imap: login.clone(),
+        uid_validity: 7,
+        from_uid: 1,
+        to_uid: 6,
+        changed_since: None,
+    };
+    backend.execute(resync).await.unwrap();
+    let from = imap.log().len();
+    assert!(fetched(&backend.execute(body(3, 7)).await.unwrap()));
+    let log = imap.log();
+    assert_eq!(sent(&log, from, "EXAMINE"), 1, "{log:?}");
+    assert_eq!(sent(&log, from, "NOOP"), 0, "{log:?}");
+
+    // An idle session is checked with a NOOP; its mailbox stays open.
+    clock
+        .0
+        .fetch_add(30_000, std::sync::atomic::Ordering::SeqCst);
+    let from = imap.log().len();
+    assert!(fetched(&backend.execute(body(5, 7)).await.unwrap()));
+    let log = imap.log();
+    assert_eq!(sent(&log, from, "NOOP"), 1, "{log:?}");
+    assert_eq!(sent(&log, from, "EXAMINE"), 0, "{log:?}");
+
+    // Another UIDVALIDITY is examined, and refused.
+    let events = backend.execute(body(5, 6)).await.unwrap();
+    assert!(
+        matches!(&events[..], [Event::BodyFetchFailed { error, .. }] if error.contains("UIDVALIDITY changed")),
+        "{events:?}"
+    );
+
+    // A dead connection is not an empty mailbox: the body comes on a fresh one.
+    assert!(fetched(&backend.execute(body(6, 7)).await.unwrap()));
+    let connects = imap.connects();
+    imap.drop_connections();
+    assert!(fetched(&backend.execute(body(5, 7)).await.unwrap()));
+    assert_eq!(imap.connects(), connects + 1);
+
+    // A message that is gone is still reported as gone.
+    let events = backend.execute(body(4, 7)).await.unwrap();
+    assert!(
+        matches!(&events[..], [Event::BodyFetchFailed { error, .. }] if error.contains("no longer on the server")),
+        "{events:?}"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 fn run_op(steps: Vec<app_core::RemoteStep>) -> Effect {
     let Effect::FetchEnvelopes { imap, account, .. } = fetch("INBOX", None, None, 1) else {
         unreachable!()
@@ -2024,6 +2139,75 @@ async fn fetch_older_walks_down_by_sequence_number() {
     // Another UIDVALIDITY: nothing.
     let got = fetched(backend.execute(older(9, 2, 6)).await.unwrap());
     assert_eq!(got, (vec![], false));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[tokio::test]
+async fn a_body_is_reported_while_the_index_is_blocked() {
+    use app_io::fulltext::FullText;
+
+    let dir = scratch("fulltext-blocked");
+    let dirs = ProfileDirs::at(&dir);
+    let mut inbox = FakeFolder::new("INBOX", "\\HasNoChildren").with(5, "", "b@x", "Re: Plan");
+    inbox.uid_validity = 7;
+    let imap = FakeImap::new("app-password", vec![inbox]);
+    let id = AccountId::from_uuid(uuid::Uuid::from_u128(1));
+    let secrets = TestSecrets::default();
+    secrets
+        .set(&SecretRef::for_account(id), &Secret::new("app-password"))
+        .unwrap();
+    let store = Arc::new(ProfileStore::open(&dirs).unwrap());
+    let index = Arc::new(FullText::in_memory().unwrap());
+    let backend = LiveBackend::new(
+        store as Arc<dyn Store>,
+        Arc::new(secrets),
+        verifier(),
+        Arc::new(imap.clone()),
+    )
+    .with_fulltext(Arc::clone(&index));
+    let Effect::FetchEnvelopes { imap: login, .. } = fetch("INBOX", None, None, 1) else {
+        unreachable!()
+    };
+    let message = app_core::MessageId::from_uuid(uuid::Uuid::from_u128(9));
+    let held = backend.index_queue().unwrap().hold();
+    let fetched = tokio::time::timeout(
+        Duration::from_secs(10),
+        backend.execute(Effect::FetchBody {
+            account: id,
+            message,
+            path: "INBOX".into(),
+            imap: login,
+            uid_validity: 7,
+            uid: 5,
+            background: false,
+        }),
+    )
+    .await
+    .expect("the fetch waited for the index")
+    .unwrap();
+    assert!(
+        matches!(&fetched[..], [Event::BodyFetched { message: m, .. }] if *m == message),
+        "{fetched:?}"
+    );
+    index.commit().unwrap();
+    assert!(!index.contains(message), "indexed before it was reported");
+    // Released, the index catches up, and a search waits for it.
+    drop(held);
+    let events = backend
+        .execute(Effect::SearchIndex {
+            search: "body".into(),
+            words: vec!["body".into()],
+            limit: 10,
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        events,
+        [Event::IndexSearched {
+            search: "body".into(),
+            hits: vec![message]
+        }]
+    );
     std::fs::remove_dir_all(dir).unwrap();
 }
 

@@ -176,7 +176,23 @@ impl std::fmt::Debug for RpcClient {
     }
 }
 
+/// Which connection an [`RpcClient`] is, without keeping it open.
+#[derive(Debug, Clone)]
+pub(crate) struct RpcIdentity(std::sync::Weak<Mutex<RpcConn>>);
+
+impl RpcIdentity {
+    /// Whether `client` is (a clone of) this connection.
+    pub(crate) fn is(&self, client: &RpcClient) -> bool {
+        std::sync::Weak::ptr_eq(&self.0, &Arc::downgrade(&client.inner))
+    }
+}
+
 impl RpcClient {
+    /// Which connection this is ([`RpcIdentity::is`]).
+    pub(crate) fn identity(&self) -> RpcIdentity {
+        RpcIdentity(Arc::downgrade(&self.inner))
+    }
+
     /// A client over `stream`.
     pub fn new<S>(stream: S) -> Self
     where

@@ -15,37 +15,37 @@
     "rows": [
       {
         "a11y": "unread, Carol, Lunch?, Nov 14",
-        "action": 149,
+        "action": 3,
         "attachments": false,
         "checked": false,
         "date": "Nov 14",
-        "long_press": 150,
+        "long_press": 4,
         "messages": 1,
         "selected": true,
         "sender": "Carol",
         "snippet": "Lunch at noon?",
         "starred": false,
         "subject": "Lunch?",
-        "swipe_end": 152,
-        "swipe_start": 151,
+        "swipe_end": 6,
+        "swipe_start": 5,
         "thread": "00000000-0000-0007-0000-000000000002",
         "unread": true
       },
       {
         "a11y": "Bob, Q3 numbers, Nov 14",
-        "action": 153,
+        "action": 7,
         "attachments": false,
         "checked": false,
         "date": "Nov 14",
-        "long_press": 154,
+        "long_press": 8,
         "messages": 1,
         "selected": false,
         "sender": "Bob",
         "snippet": "",
         "starred": false,
         "subject": "Q3 numbers",
-        "swipe_end": 156,
-        "swipe_start": 155,
+        "swipe_end": 10,
+        "swipe_start": 9,
         "thread": "00000000-0000-0007-0000-000000000000",
         "unread": false
       }
@@ -53,10 +53,11 @@
     "title": "Inbox",
     "total": 2
   },
+  "next_tick_ms": 6000,
   "preview": {
     "blob": "b0",
     "close": {
-      "action": 197,
+      "action": 53,
       "icon": "close",
       "label": "Close"
     },
@@ -66,7 +67,7 @@
     "name": "chart.png",
     "part": 2,
     "save": {
-      "action": 196,
+      "action": 52,
       "icon": "download",
       "label": "Save"
     }
@@ -74,28 +75,28 @@
   "reader": {
     "actions": [
       {
-        "action": 157,
+        "action": 11,
         "icon": "archive",
         "label": "Archive"
       },
       {
-        "action": 158,
+        "action": 12,
         "icon": "delete",
         "label": "Trash"
       },
       {
-        "action": 163,
+        "action": 17,
         "icon": "drive_file_move",
         "label": "Move…"
       },
       {
-        "action": 165,
+        "action": 19,
         "icon": "reply",
         "label": "Reply"
       }
     ],
     "close": {
-      "action": 194,
+      "action": 48,
       "icon": "close",
       "label": "Close message"
     },
@@ -103,42 +104,42 @@
       {
         "actions": [
           {
-            "action": 186,
+            "action": 40,
             "icon": "reply",
             "label": "Reply"
           },
           {
-            "action": 187,
+            "action": 41,
             "icon": "reply_all",
             "label": "Reply all"
           },
           {
-            "action": 188,
+            "action": 42,
             "icon": "forward",
             "label": "Forward"
           },
           {
-            "action": 189,
+            "action": 43,
             "icon": "mark_email_read",
             "label": "Mark read"
           },
           {
-            "action": 190,
+            "action": 44,
             "icon": "star",
             "label": "Star"
           },
           {
-            "action": 191,
+            "action": 45,
             "icon": "edit",
             "label": "Make a rule…"
           },
           {
-            "action": 192,
+            "action": 46,
             "icon": "archive",
             "label": "Archive"
           },
           {
-            "action": 193,
+            "action": 47,
             "icon": "delete",
             "label": "Trash"
           }
@@ -147,49 +148,49 @@
           {
             "mime": "image/png",
             "name": "chart.png",
-            "open": 173,
+            "open": 27,
             "part": 2,
-            "save": 174,
+            "save": 28,
             "size": "2 KB"
           },
           {
             "mime": "text/plain",
             "name": "notes.txt",
-            "open": 175,
+            "open": 29,
             "part": 3,
-            "save": 176,
+            "save": 30,
             "size": "12 B"
           },
           {
             "mime": "application/pdf",
             "name": "q3.pdf",
-            "open": 177,
+            "open": 31,
             "part": 4,
-            "save": 178,
+            "save": 32,
             "size": "120 KB"
           },
           {
             "mime": "application/zip",
             "name": "archive.zip",
-            "open": 179,
+            "open": 33,
             "part": 6,
-            "save": 180,
+            "save": 34,
             "size": "5 KB"
           },
           {
             "mime": "application/octet-stream",
             "name": "scan.PDF",
-            "open": 181,
+            "open": 35,
             "part": 7,
-            "save": 182,
+            "save": 36,
             "size": "9 KB"
           },
           {
             "mime": "application/octet-stream",
             "name": "photo.jpg",
-            "open": 183,
+            "open": 37,
             "part": 8,
-            "save": 184,
+            "save": 38,
             "size": "9 KB"
           }
         ],
@@ -210,7 +211,7 @@
               },
               {
                 "bold": true,
-                "link": 169,
+                "link": 23,
                 "text": "the report"
               },
               {
@@ -289,7 +290,7 @@
             "blocks": [],
             "expanded": false,
             "label": "Signature",
-            "toggle": 170,
+            "toggle": 24,
             "type": "fold"
           }
         ],
@@ -300,33 +301,33 @@
           "shown": true,
           "text": "Showing the pictures in this message.",
           "toggle": {
-            "action": 172,
+            "action": 50,
             "icon": "visibility_off",
             "label": "Hide images from carol@example.org"
           }
         },
         "links": [
           {
-            "action": 171,
+            "action": 25,
             "icon": "link",
             "label": "https://example.org/q3"
           }
         ],
         "message": "00000000-0000-0007-0000-000000000003",
         "save_all": {
-          "action": 185,
+          "action": 39,
           "icon": "download",
           "label": "Save all (6)"
         },
         "snippet": "Q3 numbers",
         "to": "alice@example.com",
-        "toggle": 168
+        "toggle": 22
       }
     ],
     "next": {
       "date": "Nov 14",
       "open": {
-        "action": 167,
+        "action": 21,
         "icon": "expand_more",
         "label": "Next conversation"
       },
@@ -335,44 +336,50 @@
     },
     "overflow": [
       {
-        "action": 159,
+        "action": 13,
         "icon": "report",
         "label": "Junk"
       },
       {
-        "action": 160,
+        "action": 14,
         "icon": "mark_email_read",
         "label": "Mark read"
       },
       {
-        "action": 161,
+        "action": 15,
         "icon": "star",
         "label": "Star"
       },
       {
-        "action": 162,
+        "action": 16,
         "icon": "push_pin",
         "label": "Pin"
       },
       {
-        "action": 164,
+        "action": 18,
         "icon": "edit",
         "label": "Make a rule…"
       },
       {
-        "action": 166,
+        "action": 20,
         "icon": "search",
         "label": "Search or run a command"
       }
     ],
     "position": "1 of 2",
+    "refresh": {
+      "action": 49,
+      "icon": "sync",
+      "label": "Refresh"
+    },
+    "refreshing": false,
     "subject": "Lunch?",
     "thread": "00000000-0000-0007-0000-000000000002"
   },
   "revision": 4,
   "snackbar": {
     "action": {
-      "action": 195,
+      "action": 51,
       "label": "Undo"
     },
     "text": "Show images from carol@example.org"
@@ -380,19 +387,18 @@
   "top_bar": {
     "actions": [
       {
-        "action": 148,
+        "action": 2,
         "icon": "search",
         "label": "Search or run a command"
       }
     ],
     "navigation": {
-      "action": 147,
+      "action": 1,
       "icon": "menu",
       "label": "Mailboxes"
     },
     "overflow": [],
     "subtitle": "synced 9h ago",
     "title": "Inbox"
-  },
-  "wants_tick": true
+  }
 }

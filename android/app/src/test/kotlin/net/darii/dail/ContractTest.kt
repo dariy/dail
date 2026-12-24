@@ -37,6 +37,16 @@ class ContractTest {
     }
 
     @Test
+    fun framesSayWhenToTick() {
+        // FLOW-7: the milliseconds until the screen changes with the clock, or null.
+        val frames = fixtures("frames")
+        val tick = { name: String -> strict.decodeFromString(Frame.serializer(), frames.getValue(name)).nextTickMs }
+        assertEquals(null, tick("no_accounts"))
+        assertEquals(2_000L, tick("thread_360x800"))
+        frames.keys.forEach { name -> tick(name)?.let { assertTrue(name, it >= 50) } }
+    }
+
+    @Test
     fun phoneBarsOverflowIntoAMenu() {
         // TCH-2: four icons on a phone, the rest under the ⋯ menu.
         val frames = fixtures("frames")

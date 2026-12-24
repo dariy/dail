@@ -41,7 +41,7 @@ default-members = [
 [workspace.package]
 version = "0.1.16"
 edition = "2024"
-rust-version = "1.95" # eframe/egui-winit 0.37 MSRV
+rust-version = "1.95" # eframe/egui-winit 0.38 MSRV
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/dariy/dail"
 
@@ -155,8 +155,8 @@ clap = { version = "4.6", features = ["derive"] }
 rpassword = "7.5" # no-echo password prompt for `dail account add` (app-cli only)
 
 # --- GUI (desktop-native; wasm deferred) ---
-eframe = { version = "0.37", default-features = false, features = ["default_fonts", "glow", "persistence", "accesskit", "wayland", "x11", "system_fonts", "clipboard"] } # clipboard: without it copy and paste stay inside the app
-egui = { version = "0.37", features = ["monochrome_emoji_fonts"] } # the symbols the UI draws (✉, ⚠, …): default_fonts left them out in 0.37
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "persistence", "accesskit", "wayland", "x11", "system_fonts", "clipboard"] } # clipboard: without it copy and paste stay inside the app
+egui = { version = "0.38", features = ["monochrome_emoji_fonts"] } # the symbols the UI draws (✉, ⚠, …): default_fonts left them out in 0.37
 nucleo-matcher = "0.3"
 rfd = "0.18" # native file dialogs; default = XDG portal (no GTK)
 # Inline (cid:) images in the reader; already in the tree via eframe (png). Pure-Rust decoders only.
@@ -170,7 +170,7 @@ webbrowser = "1.2" # opens links and "open original" in the system browser (app-
 # Desktop notifications (app-gui only): the freedesktop service over D-Bus on Linux (zbus is already in the tree for
 # the keyring), toasts through WinRT on Windows (the `windows` crate is already in the tree for accesskit).
 zbus = { version = "5.19", default-features = false, features = ["blocking-api", "async-io"] }
-windows = { version = "0.62", features = ["Data_Xml_Dom", "UI_Notifications"] }
+windows = { version = "0.101", features = ["Data_Xml_Dom", "UI_Notifications"] }
 
 # --- Terminal UI (app-tui, ADR 0004) ---
 # crossterm comes through `ratatui::crossterm` (0.29), so the two never drift.
@@ -187,7 +187,7 @@ tracing-logcat = "0.1"
 # Android secrets (ADR 0009): keyring 4's Android store (Keystore-wrapped SharedPreferences) as keyring-core's
 # default store; ndk-context hands it the VM and the application context. keyring's `v1` Entry refuses Android.
 keyring-core = "1"
-android-native-keyring-store = "1"
+android-native-keyring-store = "2"
 # iOS secrets (ADR 0010): keyring 4's Apple "protected data" store (the data-protection Keychain through
 # security-framework, which links Security.framework and compiles no C). keyring's `v1` Entry refuses iOS too.
 apple-native-keyring-store = { version = "1", features = ["protected"] }
@@ -202,7 +202,7 @@ qrcode = { version = "0.15", default-features = false, features = ["std"] }
 
 # --- Testing ---
 insta = { version = "1.49", features = ["json"] }
-egui_kittest = { version = "0.37", default-features = false } # headless GUI tests via the AccessKit tree
+egui_kittest = { version = "0.38", default-features = false } # headless GUI tests via the AccessKit tree
 proptest = "1.12"
 rqrr = { version = "0.11", default-features = false } # tests only: decodes the QR codes of app_front::qr (no `img`)
 

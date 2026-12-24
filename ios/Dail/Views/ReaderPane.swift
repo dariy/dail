@@ -4,11 +4,13 @@ import SwiftUI
 /// its body. Bodies are `DocBlock`s Rust made from the text or the cleaned HTML; Swift draws them as
 /// text and never loads anything: remote images stay off, links go through the link sheet.
 ///
-/// Pulling past the end of the body shows the next conversation's peek, and past its top the
-/// previous one's (MISC-18). Released beyond `turn`, the body slides out, the peek slides in, and the
-/// conversation's frame replaces it; short of it, the bounce takes it back. The finger's release
-/// decides, so a fling's momentum never turns. With Reduce Motion the conversations cross-fade.
-/// VoiceOver gets both conversations as named actions.
+/// Pulling past the end of the body shows the next conversation's peek (MISC-18). Released beyond
+/// `turn`, the body slides out, the peek slides in, and the conversation's frame replaces it; short
+/// of it, the bounce takes it back. The finger's release decides, so a fling's momentum never turns.
+/// With Reduce Motion the conversations cross-fade. Past the top the pull has two stages (MISC-57):
+/// beyond `reload` it reloads the message (`refresh`), beyond `turnUp` it shows the previous
+/// conversation's peek and turns to it instead. VoiceOver gets the reload and both conversations
+/// as named actions.
 struct ReaderPane: View {
     let reader: Reader
     let send: (UiEvent) -> Void
@@ -22,6 +24,10 @@ struct ReaderPane: View {
     @State private var turns = 0
     /// The body's slide while it turns.
     @State private var shift: CGFloat = 0
+    /// A reload the user asked for, until its sync is over (or a moment, if none shows).
+    @State private var reloading = false
+    /// Its sync showed (`refreshing`): the bar stays until it ends.
+    @State private var reloadSeen = false
 
     var body: some View {
         GeometryReader { geometry in
@@ -60,13 +66,21 @@ struct ReaderPane: View {
             .transition(.opacity)
             .offset(y: shift)
             .overlay(alignment: pull < 0 ? .bottom : .top) {
-                // The gap a pull opens shows who is there.
-                if turning == nil, let peek = pull < 0 ? reader.next : (pull > 0 ? reader.previous : nil) {
-                    PeekView(peek: peek, ready: abs(pull) > Self.turn)
+                // The gap a pull opens shows what a release does: the reload, or who is there.
+                if turning == nil, let peek = pull < 0 ? reader.next : (pull > Self.turnUp ? reader.previous : nil) {
+                    PeekView(peek: peek, ready: abs(pull) > (pull < 0 ? Self.turn : Self.turnUp))
                         .frame(maxWidth: .infinity)
                         .frame(height: abs(pull))
                         .clipped()
+                } else if turning == nil, pull > 0 {
+                    ReloadPeek(refresh: reader.refresh, ready: pull >= Self.reload)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: pull)
+                        .clipped()
                 }
+            }
+            .overlay(alignment: .top) {
+                if reloading { ProgressView().progressViewStyle(.linear) }
             }
             .overlay {
                 if let turning {
@@ -84,6 +98,10 @@ struct ReaderPane: View {
             turning = nil
             shift = 0
             pull = 0
+            reloading = false
+        }
+        .onChange(of: reader.refreshing) {
+            if reader.refreshing { reloadSeen = true } else { reloading = false }
         }
         // MISC-6: a pinch steps the pane layout, one step per gesture.
         .simultaneousGesture(MagnifyGesture().onEnded { pinch in
@@ -91,6 +109,7 @@ struct ReaderPane: View {
             if scale > 1.15 || scale < 1 / 1.15 { send(.pinch(zoomIn: scale > 1)) }
         })
         .accessibilityActions {
+            SwiftUI.Button(reader.refresh.label) { send(.tap(reader.refresh.action)) }
             if let previous = reader.previous {
                 SwiftUI.Button(previous.open.label) { send(.tap(previous.open.action)) }
             }
@@ -109,8 +128,12 @@ struct ReaderPane: View {
 
     /// When the finger lifts: turns to the neighbour a pull past `turn` shows.
     private func release(_ height: CGFloat) {
-        guard turning == nil, abs(pull) > Self.turn,
-              let target = pull < 0 ? reader.next : reader.previous else { return }
+        guard turning == nil else { return }
+        guard abs(pull) > (pull < 0 ? Self.turn : Self.turnUp),
+              let target = pull < 0 ? reader.next : reader.previous else {
+            if pull >= Self.reload { reload() }
+            return
+        }
         if still {
             send(.tap(target.open.action))
             return
@@ -140,6 +163,18 @@ struct ReaderPane: View {
 
     /// The pull that turns the conversation.
     static let turn: CGFloat = 80
+    /// How far a pull past the top must go to reload the message (MISC-57).
+    static let reload: CGFloat = 48
+    /// How far a pull past the top must go to turn to the previous conversation instead.
+    static let turnUp: CGFloat = 140
+
+    /// Reloads the message; the bar shows until its sync is over, or a moment if none shows.
+    private func reload() {
+        send(.tap(reader.refresh.action))
+        reloading = true
+        reloadSeen = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { if !reloadSeen { reloading = false } }
+    }
 }
 
 /// A neighbour's peek (MISC-18): which way, then its subject, senders and date as its list row
@@ -158,6 +193,19 @@ private struct PeekView: View {
         }
         .padding(.horizontal)
         .accessibilityHidden(true)
+    }
+}
+
+/// The reload's peek (MISC-57): its icon and name, in the tint once a release would reload.
+private struct ReloadPeek: View {
+    let refresh: ActionButton
+    let ready: Bool
+
+    var body: some View {
+        Label(refresh.label, systemImage: Icons.symbol(refresh.icon) ?? "arrow.clockwise")
+            .font(.footnote)
+            .foregroundStyle(ready ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+            .accessibilityHidden(true)
     }
 }
 

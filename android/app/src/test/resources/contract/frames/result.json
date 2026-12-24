@@ -15,37 +15,37 @@
     "rows": [
       {
         "a11y": "unread, Carol, Lunch?, Nov 14",
-        "action": 192,
+        "action": 3,
         "attachments": false,
         "checked": false,
         "date": "Nov 14",
-        "long_press": 193,
+        "long_press": 4,
         "messages": 1,
         "selected": true,
         "sender": "Carol",
         "snippet": "Lunch at noon?",
         "starred": false,
         "subject": "Lunch?",
-        "swipe_end": 195,
-        "swipe_start": 194,
+        "swipe_end": 6,
+        "swipe_start": 5,
         "thread": "00000000-0000-0007-0000-000000000002",
         "unread": true
       },
       {
         "a11y": "Bob, Q3 numbers, Nov 14",
-        "action": 196,
+        "action": 7,
         "attachments": false,
         "checked": false,
         "date": "Nov 14",
-        "long_press": 197,
+        "long_press": 8,
         "messages": 1,
         "selected": false,
         "sender": "Bob",
         "snippet": "",
         "starred": false,
         "subject": "Q3 numbers",
-        "swipe_end": 199,
-        "swipe_start": 198,
+        "swipe_end": 10,
+        "swipe_start": 9,
         "thread": "00000000-0000-0007-0000-000000000000",
         "unread": false
       }
@@ -53,31 +53,32 @@
     "title": "Inbox",
     "total": 2
   },
+  "next_tick_ms": 60000,
   "reader": {
     "actions": [
       {
-        "action": 200,
+        "action": 89,
         "icon": "archive",
         "label": "Archive"
       },
       {
-        "action": 201,
+        "action": 90,
         "icon": "delete",
         "label": "Trash"
       },
       {
-        "action": 206,
+        "action": 95,
         "icon": "drive_file_move",
         "label": "Move…"
       },
       {
-        "action": 208,
+        "action": 97,
         "icon": "reply",
         "label": "Reply"
       }
     ],
     "close": {
-      "action": 220,
+      "action": 109,
       "icon": "close",
       "label": "Close message"
     },
@@ -85,42 +86,42 @@
       {
         "actions": [
           {
-            "action": 212,
+            "action": 101,
             "icon": "reply",
             "label": "Reply"
           },
           {
-            "action": 213,
+            "action": 102,
             "icon": "reply_all",
             "label": "Reply all"
           },
           {
-            "action": 214,
+            "action": 103,
             "icon": "forward",
             "label": "Forward"
           },
           {
-            "action": 215,
+            "action": 104,
             "icon": "mark_email_read",
             "label": "Mark read"
           },
           {
-            "action": 216,
+            "action": 105,
             "icon": "star",
             "label": "Star"
           },
           {
-            "action": 217,
+            "action": 106,
             "icon": "edit",
             "label": "Make a rule…"
           },
           {
-            "action": 218,
+            "action": 107,
             "icon": "archive",
             "label": "Archive"
           },
           {
-            "action": 219,
+            "action": 108,
             "icon": "delete",
             "label": "Trash"
           }
@@ -134,13 +135,13 @@
         "snippet": "Lunch at noon?",
         "status": "Loading…",
         "to": "alice@example.com",
-        "toggle": 211
+        "toggle": 100
       }
     ],
     "next": {
       "date": "Nov 14",
       "open": {
-        "action": 210,
+        "action": 99,
         "icon": "expand_more",
         "label": "Next conversation"
       },
@@ -149,56 +150,62 @@
     },
     "overflow": [
       {
-        "action": 202,
+        "action": 91,
         "icon": "report",
         "label": "Junk"
       },
       {
-        "action": 203,
+        "action": 92,
         "icon": "mark_email_read",
         "label": "Mark read"
       },
       {
-        "action": 204,
+        "action": 93,
         "icon": "star",
         "label": "Star"
       },
       {
-        "action": 205,
+        "action": 94,
         "icon": "push_pin",
         "label": "Pin"
       },
       {
-        "action": 207,
+        "action": 96,
         "icon": "edit",
         "label": "Make a rule…"
       },
       {
-        "action": 209,
+        "action": 98,
         "icon": "search",
         "label": "Search or run a command"
       }
     ],
     "position": "1 of 2",
+    "refresh": {
+      "action": 110,
+      "icon": "sync",
+      "label": "Refresh"
+    },
+    "refreshing": false,
     "subject": "Lunch?",
     "thread": "00000000-0000-0007-0000-000000000002"
   },
   "result": {
     "close": {
-      "action": 221,
+      "action": 119,
       "icon": "close",
       "label": "Close"
     },
     "note": "Read-only result. Email content in it is untrusted data.",
     "raw": {
-      "action": 222,
+      "action": 120,
       "label": "Raw data"
     },
     "sections": [
       {
         "rows": [
           {
-            "action": 223,
+            "action": 121,
             "marks": [
               "unread"
             ],
@@ -206,17 +213,17 @@
             "title": "Inbox"
           },
           {
-            "action": 224,
+            "action": 122,
             "meta": "0 unread · 0",
             "title": "Sent"
           },
           {
-            "action": 225,
+            "action": 123,
             "meta": "0 unread · 0",
             "title": "Drafts"
           },
           {
-            "action": 226,
+            "action": 124,
             "meta": "0 unread · 0",
             "title": "Archive"
           }
@@ -230,19 +237,18 @@
   "top_bar": {
     "actions": [
       {
-        "action": 191,
+        "action": 2,
         "icon": "search",
         "label": "Search or run a command"
       }
     ],
     "navigation": {
-      "action": 190,
+      "action": 1,
       "icon": "menu",
       "label": "Mailboxes"
     },
     "overflow": [],
     "subtitle": "synced 9h ago",
     "title": "Inbox"
-  },
-  "wants_tick": true
+  }
 }

@@ -203,7 +203,7 @@ at a time on a phone, the GUI's three panes on a wide terminal. Every item updat
 - [x] Attachments: preview images and text in the reader; PDFs open in the browser's viewer (a private temporary
   copy). Other types are saved, not opened: there is no "open with" for attacker files
 - [x] Attachments: drag files into the composer to attach them
-- [ ] Attachments: drag out of the reader — blocked: eframe 0.37 / winit 0.30 cannot start an OS drag; revisit when egui can
+- [ ] Attachments: drag out of the reader — blocked: eframe 0.38 / winit 0.30 cannot start an OS drag; revisit when egui can
 
 **Sync & performance**
 - [x] IMAP IDLE push for INBOX (+ fallback polling)
@@ -255,7 +255,7 @@ at a time on a phone, the GUI's three panes on a wide terminal. Every item updat
 - [x] i18n: Spanish, then Romanian (both in one change: every table gained two columns; `language` 3 and 4)
 - [x] i18n: Brazilian and European Portuguese, and Latin (`language` 5, 6 and 7; `values-pt`, `values-pt-rPT`,
   `values-la`)
-- [ ] RTL layout — split from i18n, blocked: egui 0.37 has no bidirectional text or mirrored layouts (RTL mail shows in
+- [ ] RTL layout — split from i18n, blocked: egui 0.38 has no bidirectional text or mirrored layouts (RTL mail shows in
   logical order); bidi controls from mail already cannot reorder the UI
 - [x] Packaging: `.deb` for Ubuntu (`cargo deb -p app-cli`: binary, desktop entry, icon; `packaging/`); the GitHub
   Actions matrix CI (Ubuntu + Windows) exists already
@@ -1118,6 +1118,20 @@ English and French.
   reports the installing package (`Config::installer`); one in `UPDATING_INSTALLERS` (Google Play, F-Droid clients,
   Obtainium, other stores) still checks nothing, as STORE-15, and so does the demo (memory backend). ADR 0011 amended
   *(requested 2026-12-03)*
+- [x] MISC-56 (S) [mobile][sync][host][kt][ios]: touch fixes for a phone in a bumper case and a server over a VPN.
+  (a) A list row's swipe (archive left, trash right) arms after 72 dp (at most 30 % of the row), shows it (solid
+  colour, larger icon, a haptic tick) and acts on release however the thumb slowed; a flick acts from 24 dp. Material's
+  `SwipeToDismissBox` read a slowing thumb's lift as a flick back and cancelled. The reader's close drag needs 96 dp (at
+  most a quarter of the width) or 800 dp/s. (b) A device of a dail server dials it again at once when the app comes
+  to the front or the user pulls to refresh (`RemoteSession::dial_now`, now also over a dial that hangs), and on a new
+  default network even over a live connection (`network_changed`): a VPN switched on in another app was heard only
+  after a back-off of up to a minute, often not until the app restarted. (c) Before a mailbox is open, a tap anywhere
+  on the empty list opens the drawer (`List.empty_action`, compact windows; Android and iOS) *(requested 2026-12-20)*
+- [x] MISC-57 (S) [mobile][front][kt][ios]: a pull past the top of the open message has two stages. Beyond 48 dp
+  it reloads the message (`Reader.refresh`: `sync_now` for its account, then its bodies read again; a thin bar
+  while the sync runs); beyond 140 dp, when there is a conversation above, its peek shows and a release turns to it,
+  as MISC-18 did from 80 dp. The pull past the end (next conversation) is unchanged. TalkBack and VoiceOver offer
+  *Refresh* as a custom action *(requested 2026-12-20)*
 
 ---
 
@@ -1447,7 +1461,99 @@ server's 5, the desktop all of them. Design in ADR 0017, *Amendment 1*. All new 
 
 ---
 
+## Wave 19 — User first: "what the user touches comes first"
+
+The review of 2026-12-21. Findings (F1 to F13), code anchors and measurements are in
+[`docs/reviews/2026-12-21-mobile-responsiveness.md`](docs/reviews/2026-12-21-mobile-responsiveness.md); each item
+keeps its review ID, and the review's section 6 holds each item's details. Today only body pre-loads yield to other
+work. A message the user opens waits behind sync rounds, resyncs and backfill on one IMAP connection. A tap waits
+behind frame rebuilds on one thread and can be dropped. A full frame, with the open message's whole body, is rebuilt
+every second. This wave makes the user's action go first, from the effect lane to the screen. The phone gains most;
+the desktop and the TUI share the session and gain too. All new text ships in the 7 languages.
+
+**Suggested:** stage A before STORE-24's closed test, with FLOW-22's first run (and QA-3) before it as the baseline.
+
+**Exit criteria**
+- Opening the newest unread message during a full round shows its body after at most the step that runs and its own
+  fetch, never after the round.
+- No tap is ignored because frames moved on, and a tap waits for at most one frame job.
+- With nothing changing on screen, no frame is built.
+- The pull spinner turns only after the user's pull.
+- A paired phone opens a message it holds without asking the server.
+- FLOW-21's budgets are green, and FLOW-22's numbers before and after are in ARCHITECTURE §7.5.
+
+### A — The user's action first
+- [x] FLOW-1 (S) [sync]: a lane runs the user's body fetches first: `LaneQueue` gets a first tier for
+  `FetchBody {background: false}`. Only `FetchBody` moves (read-only, UIDVALIDITY checked); every other effect keeps
+  the lane's order, which draft deletes, the op queue and the modseq rule rely on
+- [x] FLOW-2 (S) [core][sync]: a pre-load the user opens is promoted: the engine emits a foreground `FetchBody` even
+  while the body is in flight; the lane keeps one fetch per message in the higher tier, and a dropped duplicate still
+  reports an empty result to `done` (`in_flight`, `flush`). A replay fixture: the INBOX pre-load, then an open of the
+  newest unread message
+- [x] FLOW-3 (S) [core]: an open fetches what shows first: the expanded messages newest first in the foreground, the
+  collapsed read ones as background pre-loads; `expand_messages` fetches a body it shows in the foreground
+- [x] FLOW-4 (S) [sync]: the engine loop takes inputs before effect results (`biased;`, with a fairness bound of one
+  result after at most 8 inputs in a row)
+- [x] FLOW-5 (S) [kt][ios]: one pending frame job: a wake queues a frame only when none is queued; iOS publishes only
+  the newest screen; `blob`, `background` and `import` read the handle without waiting on `dail-ui`
+- [x] FLOW-6 (S) [mobile]: an action keeps its ID while it stays on screen, so a tap on a frame some builds old still
+  works (today a tap behind four frame jobs is ignored) and frames over one state are equal but for `revision`
+- [x] FLOW-7 (S) [mobile][kt][ios]: `next_tick_ms` replaces `wants_tick`: the next moment something on screen changes
+  with the clock (countdown, snackbar, undo window, mark-as-read timer, ages at the minute). No more frame every second
+  on Android; iOS, which never ticks today, ticks when due. A frame contract change
+- [x] FLOW-8 (S) [mobile]: the pull spinner answers the user's pull only, until what the screen shows is fresh or 15 s
+  pass; background sync shows in the top bar's subtitle only. No new control
+- [x] FLOW-9 (M) [core][mobile]: refresh what is on screen first: `sync_now` fetches the open mailbox before the round's
+  listing; the reader's reload is `open_thread` (its bodies again, in the foreground) and `sync_now` of its account;
+  `Online` acts like a pull. No new control. A replay fixture pins the order
+
+### B — Less work on the way
+- [x] FLOW-10 (M) [sync][io]: report the body before indexing it: the blob written, one parse for `has_attachments` and
+  `snippet` (two today), `BodyFetched`, and then the full-text index from a queue on its own thread, reusing the text
+- [x] FLOW-11 (M) [sync][front][host]: the reader's bodies cost the user nothing: parsed on a blocking thread, kept by
+  blob ID (a thread whose bodies arrive one by one parses each once), and asked for on a bridge queue of their own, so a
+  tap never waits for a parse nor, on a paired phone, a body request for a mutation's round trip
+- [x] FLOW-12 (S) [sync]: fewer round trips per body: `FetchBody` skips the `NOOP` on a session used within 30 s and
+  the `EXAMINE` of a mailbox already selected with the same UIDVALIDITY (a dead connection is retried on a fresh one)
+- [x] FLOW-13 (S) [core][sync]: bound how long one step holds a lane: backfill batches of 50 instead of 200; the first
+  fetch of a large mailbox in batches only if FLOW-22 shows it holding the lane
+- [x] FLOW-14 (M) [sync]: a paired phone opens what it holds without the server: `get_thread` and `get_message` with
+  `include_body` are answered from the mirror when every body is `fetched` there; ADR 0017's routing gets the exception
+- [ ] FLOW-15 (M) [mobile][kt][ios]: bodies cross once: an expanded body's blocks travel only when they change (keyed
+  by blob and fold state); Kotlin draws them as lazy items and marks the frame types `@Immutable` (after FLOW-6),
+  SwiftUI uses `Equatable` views. A frame contract change
+- [ ] FLOW-16 (S) [front][mobile][kt][ios]: the open message while its body loads: the card keeps its place, shows
+  *Loading…* only after 300 ms and then for at least 400 ms, says *Waiting for the connection* while its account is
+  offline, and a failure says that a pull down tries again. No new control
+
+### C — Architecture (each ADR accepted before its code)
+- [ ] FLOW-17 (M) [docs][core][sync]: an ADR and its first step: every `Effect` has a class (interactive, soon,
+  maintenance, bulk) chosen by the engine; only read-only effects pass others; ageing for bulk work; pre-loads the user
+  moved away from are dropped before they start. The class replaces `FetchBody.background`
+- [ ] FLOW-18 (M) [sync][core]: an IMAP connection of its own for an account's interactive effects, opened on first use
+  and closed after 5 idle minutes, with each server's connection limit as preset data (Gmail's 15 and Hostinger's
+  limit checked first)
+- [ ] FLOW-19 (L) [docs][core][sync]: an ADR and its change: a state published without a copy: the engine knows whether
+  an input changed anything, and the published state shares what did not change (`Arc` with copy-on-write). Today:
+  10.9 ms of copy and 6.0 ms of compare per change at 20k messages
+- [ ] FLOW-20 (S) [core]: the engine's listing kept between navigations: `preload_around` lists every thread on each
+  open (4.1 ms at 20k threads)
+
+### D — Proof
+- [ ] FLOW-21 (S) [sync][core][mobile]: budgets as tests: lane order and promotion, no tap lost while ten frames are
+  built, no tick from a quiet screen, the frame of an unchanged open message under 30 KB, and `publish` and
+  `open_thread` under a budget at 20k messages; a `time_to_body` trace in debug builds
+- [ ] FLOW-22 [user]: the device check, with QA-3, before stage A and after stage B: on 4G, open the newest unread
+  message during a full round, scroll the list while it syncs, read a long newsletter for a minute. The numbers go into
+  ARCHITECTURE §7.5
+
+---
+
 ## Roadmap — future waves (unordered within themes)
+
+**Responsiveness** (review of 2026-12-21)
+- FLOW-23 (L) [sync][io][core]: text before attachments: `BODYSTRUCTURE` first, then the text parts, and the
+  attachments when opened or saved. The blob is the raw RFC 822 message today, so this needs an ADR
 
 **Touch** (review of 2026-11-11, P2)
 - TCH-10 (M) [mobile][kt][ios]: search apart from the palette: its own field with recent searches and the filter chips,

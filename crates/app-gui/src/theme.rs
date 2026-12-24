@@ -266,7 +266,7 @@ pub fn visuals(r: &Roles, m: &Metrics, dark: bool) -> Visuals {
     v.extreme_bg_color = r.base;
     v.text_edit_bg_color = Some(r.raised);
     v.faint_bg_color = r.raised;
-    v.code_bg_color = r.selected;
+    v.code.bg_color = r.selected;
     v.hyperlink_color = r.text_strong;
     v.warn_fg_color = r.text_strong;
     v.error_fg_color = r.danger;
@@ -293,7 +293,8 @@ pub fn visuals(r: &Roles, m: &Metrics, dark: bool) -> Visuals {
         w.corner_radius = radius;
         w.expansion = 0.0;
     }
-    v.striped = false;
+    v.grid.striped = false;
+    v.table.striped = false;
     v
 }
 

@@ -91,13 +91,14 @@ struct Frame: Codable {
     /// TCH-4: a list of actions on one thing (a folder's, after a long press in the drawer); drawn by IOS-6.
     let menu: MenuSheet?
     let back: Bool
-    let wantsTick: Bool
+    /// FLOW-7: when to send `tick`, in ms (at least 50), or nil; each frame replaces the last one's wait.
+    let nextTickMs: Int?
 
     enum CodingKeys: String, CodingKey {
         case revision, labels, layout, drawer, list, reader, composer, settings, setup, bulk, fab, banner, snackbar
         case theme, about, palette, result, link, preview, menu, back
         case topBar = "top_bar"
-        case wantsTick = "wants_tick"
+        case nextTickMs = "next_tick_ms"
     }
 }
 
@@ -204,6 +205,13 @@ struct ThreadList: Codable {
     let rows: [Row]
     let server: String?
     let empty: String?
+    /// A tap on the empty list opens the mailboxes (no mailbox open yet).
+    let emptyAction: ActionId?
+
+    enum CodingKeys: String, CodingKey {
+        case title, total, offset, density, checked, refreshing, rows, server, empty
+        case emptyAction = "empty_action"
+    }
 }
 
 struct Row: Codable {
@@ -266,6 +274,9 @@ struct Reader: Codable {
     let overflow: [ActionButton]
     let previous: Neighbour?
     let next: Neighbour?
+    /// MISC-57: a short pull past the top syncs and reads the bodies again.
+    let refresh: ActionButton
+    let refreshing: Bool
     let position: String?
     let messages: [ReaderMessage]
 }

@@ -1,0 +1,13 @@
+# FLOW-9: sync_now fetches what is on screen first. Account: line 3. INBOX and Archive: line 4, both fetched (lines 5, 6). Line 7 opens Archive (fresh, no fetch).
+# Line 8: sync_now emits Archive's fetch before the listing. In the lane's order its result comes first (line 9), then the listing (line 10), whose round fetches INBOX only (Archive was fetched early). Lines 12-13: in the unified inbox, sync_now fetches INBOX before the listing.
+{"t": 1700000000000, "origin": "cli", "input": {"command": {"cmd": "add_account", "args": {"preset": "hostinger", "email": "me@example.com"}}}}
+{"t": 1700000001000, "origin": "runtime", "input": {"event": {"event": "mailboxes_listed", "args": {"account": "00000000-0000-0003-0000-000000000000", "mailboxes": [{"path": "INBOX", "delimiter": "/", "selectable": true}, {"path": "Archive", "delimiter": "/", "special_use": "archive", "selectable": true}]}}}}
+{"t": 1700000002000, "origin": "runtime", "input": {"event": {"event": "envelopes_fetched", "args": {"account": "00000000-0000-0003-0000-000000000000", "mailbox": "00000000-0000-0004-0000-000000000000", "uid_validity": 3, "uid_next": 1, "total": 0, "unread": 0, "envelopes": []}}}}
+{"t": 1700000003000, "origin": "runtime", "input": {"event": {"event": "envelopes_fetched", "args": {"account": "00000000-0000-0003-0000-000000000000", "mailbox": "00000000-0000-0004-0000-000000000001", "uid_validity": 4, "uid_next": 1, "total": 0, "unread": 0, "envelopes": []}}}}
+{"t": 1700000004000, "origin": "gui", "input": {"command": {"cmd": "open_mailbox", "args": {"id": "00000000-0000-0004-0000-000000000001"}}}}
+{"t": 1700000005000, "origin": "gui", "input": {"command": {"cmd": "sync_now", "args": {}}}}
+{"t": 1700000006000, "origin": "runtime", "input": {"event": {"event": "envelopes_fetched", "args": {"account": "00000000-0000-0003-0000-000000000000", "mailbox": "00000000-0000-0004-0000-000000000001", "uid_validity": 4, "uid_next": 1, "total": 0, "unread": 0, "envelopes": []}}}}
+{"t": 1700000007000, "origin": "runtime", "input": {"event": {"event": "mailboxes_listed", "args": {"account": "00000000-0000-0003-0000-000000000000", "mailboxes": [{"path": "INBOX", "delimiter": "/", "selectable": true}, {"path": "Archive", "delimiter": "/", "special_use": "archive", "selectable": true}]}}}}
+{"t": 1700000008000, "origin": "runtime", "input": {"event": {"event": "envelopes_fetched", "args": {"account": "00000000-0000-0003-0000-000000000000", "mailbox": "00000000-0000-0004-0000-000000000000", "uid_validity": 3, "uid_next": 1, "total": 0, "unread": 0, "envelopes": []}}}}
+{"t": 1700000009000, "origin": "gui", "input": {"command": {"cmd": "open_unified_inbox", "args": {}}}}
+{"t": 1700000010000, "origin": "gui", "input": {"command": {"cmd": "sync_now", "args": {}}}}

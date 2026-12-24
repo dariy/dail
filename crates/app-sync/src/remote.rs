@@ -385,6 +385,17 @@ impl RemoteClient {
         Self::connect(self.target.clone()).await
     }
 
+    /// Which connection this is: [`crate::rpc::RpcIdentity::is`] tells a clone of it from
+    /// another connection, without keeping it open.
+    pub(crate) fn identity(&self) -> crate::rpc::RpcIdentity {
+        self.rpc.identity()
+    }
+
+    /// Whether this is (a clone of) the connection `identity` names.
+    pub(crate) fn is(&self, identity: &crate::rpc::RpcIdentity) -> bool {
+        identity.is(&self.rpc)
+    }
+
     /// The server's answer to `hello`.
     pub const fn hello(&self) -> &Hello {
         &self.hello

@@ -54,7 +54,8 @@ data class Frame(
     /** TCH-4: a list of actions on one thing (a folder's, after a long press in the drawer), as a bottom sheet. */
     val menu: ActionSheet? = null,
     val back: Boolean,
-    @SerialName("wants_tick") val wantsTick: Boolean,
+    /** FLOW-7: when to send `tick`, in ms (at least 50), or null; each frame replaces the last one's wait. */
+    @SerialName("next_tick_ms") val nextTickMs: Long? = null,
 )
 
 @Serializable
@@ -183,6 +184,7 @@ data class ThreadList(
     val rows: List<Row>,
     val server: String? = null,
     val empty: String? = null,
+    @SerialName("empty_action") val emptyAction: ActionId? = null,
 )
 
 @Serializable
@@ -241,6 +243,9 @@ data class Reader(
     val overflow: List<Button>,
     val previous: Neighbour? = null,
     val next: Neighbour? = null,
+    /** A short pull past the top: syncs and reads the bodies again (MISC-57). */
+    val refresh: Button,
+    val refreshing: Boolean = false,
     val position: String? = null,
     val messages: List<ReaderMessage>,
 )

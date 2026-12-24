@@ -58,6 +58,7 @@
     "title": "Inbox",
     "total": 2
   },
+  "next_tick_ms": 800000,
   "revision": 1,
   "theme": {
     "chrome": {
@@ -326,6 +327,5 @@
     "overflow": [],
     "subtitle": "synced 9h ago",
     "title": "Inbox"
-  },
-  "wants_tick": true
+  }
 }

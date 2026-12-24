@@ -2,31 +2,31 @@
   "about": {
     "pages": [
       {
-        "action": 18,
+        "action": 10,
         "label": "Geist"
       },
       {
-        "action": 19,
+        "action": 11,
         "label": "JetBrains Mono"
       },
       {
-        "action": 20,
+        "action": 12,
         "label": "Material Symbols"
       },
       {
-        "action": 21,
+        "action": 13,
         "label": "Rust crates"
       },
       {
-        "action": 22,
+        "action": 14,
         "label": "Android libraries"
       },
       {
-        "action": 23,
+        "action": 15,
         "label": "PDF fonts and CMaps"
       },
       {
-        "action": 24,
+        "action": 16,
         "label": "PdfCraft for Android (adapted viewer)"
       }
     ],
@@ -54,41 +54,42 @@
     "title": "Conversations",
     "total": 0
   },
+  "next_tick_ms": null,
   "revision": 3,
   "setup": {
     "actions": [
       {
-        "action": 29,
+        "action": 7,
         "label": "Next"
       }
     ],
     "back": {
-      "action": 30,
+      "action": 8,
       "label": "Cancel"
     },
     "busy": false,
     "fields": [],
     "presets": [
       {
-        "action": 25,
+        "action": 3,
         "hint": "Needs an App Password (2-Step Verification on).",
         "label": "Gmail",
         "selected": true
       },
       {
-        "action": 26,
+        "action": 4,
         "hint": "Your mailbox password.",
         "label": "Hostinger Mail",
         "selected": false
       },
       {
-        "action": 27,
+        "action": 5,
         "hint": "Enter the servers yourself, or find them.",
         "label": "Other IMAP / SMTP",
         "selected": false
       },
       {
-        "action": 28,
+        "action": 6,
         "hint": "Your accounts stay on a dail server you run (dail serve); this device mirrors its mail.",
         "label": "Connect to a dail server",
         "selected": false
@@ -100,12 +101,11 @@
   "top_bar": {
     "actions": [],
     "navigation": {
-      "action": 17,
+      "action": 9,
       "icon": "close",
       "label": "Close"
     },
     "overflow": [],
     "title": "About dail (<version>)"
-  },
-  "wants_tick": false
+  }
 }

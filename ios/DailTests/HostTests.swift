@@ -126,6 +126,84 @@ extension HostTests {
     }
 }
 
+/// The frame pump over a queue the test runs by hand and a fake frame source (FLOW-5), as
+/// Kotlin's `FramePumpTest`.
+extension HostTests {
+    /// The dail-ui queue, one job at a time, when the test says so.
+    final class ManualQueue {
+        var jobs: [() -> Void] = []
+        func schedule(_ job: @escaping () -> Void) { jobs.append(job) }
+        func runAll() {
+            while !jobs.isEmpty { jobs.removeFirst()() }
+        }
+    }
+
+    func testABurstOfWakesQueuesOneFrameJob() {
+        let queue = ManualQueue()
+        let pump = FramePump(schedule: queue.schedule)
+        var drawn: [String] = []
+        for _ in 0..<20 { pump.wake { drawn.append("frame") } }
+        XCTAssertEqual(queue.jobs.count, 1)
+        queue.runAll()
+        XCTAssertEqual(drawn, ["frame"])
+    }
+
+    func testAWakeDuringABuildQueuesTheNextJob() {
+        let queue = ManualQueue()
+        let pump = FramePump(schedule: queue.schedule)
+        var drawn: [String] = []
+        var builds = 0
+        func build() {
+            builds += 1
+            drawn.append("frame \(builds)")
+            // A change lands while this frame is built: it must get a frame of its own.
+            if builds == 1 { for _ in 0..<3 { pump.wake(build) } }
+        }
+        pump.wake(build)
+        queue.runAll()
+        XCTAssertEqual(drawn, ["frame 1", "frame 2"])
+    }
+
+    func testAnEventGoesBeforeAQueuedFrameJob() {
+        let queue = ManualQueue()
+        let pump = FramePump(schedule: queue.schedule)
+        var drawn: [String] = []
+        pump.wake { drawn.append("frame") }
+        pump.event { drawn.append("tap") }
+        queue.runAll()
+        // The frame job queued before the tap builds nothing: the tap's answer is the newer frame.
+        XCTAssertEqual(drawn, ["tap"])
+        pump.wake { drawn.append("frame") }
+        queue.runAll()
+        XCTAssertEqual(drawn, ["tap", "frame"])
+    }
+
+    func testEventsRunInTheOrderTheyCame() {
+        let queue = ManualQueue()
+        let pump = FramePump(schedule: queue.schedule)
+        var drawn: [String] = []
+        pump.event { drawn.append("one") }
+        pump.wake { drawn.append("frame") }
+        pump.event { drawn.append("two") }
+        pump.event { drawn.append("three") }
+        queue.runAll()
+        XCTAssertEqual(drawn, ["one", "two", "three"])
+    }
+
+    func testOnlyTheNewestScreenIsPosted() {
+        let main = ManualQueue()
+        var shown: [Int] = []
+        let screens = Newest<Int>(post: main.schedule, deliver: { shown.append($0) })
+        for revision in 1...5 { screens.put(revision) }
+        XCTAssertEqual(main.jobs.count, 1)
+        main.runAll()
+        XCTAssertEqual(shown, [5])
+        screens.put(6)
+        main.runAll()
+        XCTAssertEqual(shown, [5, 6])
+    }
+}
+
 final class DemoHost {
     let handle: Int32
     let profile: URL

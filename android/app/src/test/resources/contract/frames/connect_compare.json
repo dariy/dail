@@ -16,16 +16,17 @@
     "title": "Conversations",
     "total": 0
   },
+  "next_tick_ms": null,
   "revision": 3,
   "setup": {
     "actions": [
       {
-        "action": 13,
+        "action": 6,
         "label": "Pair"
       }
     ],
     "back": {
-      "action": 14,
+      "action": 7,
       "icon": "arrow_back",
       "label": "Back"
     },
@@ -60,17 +61,16 @@
   "top_bar": {
     "actions": [
       {
-        "action": 11,
+        "action": 1,
         "label": "Add account"
       },
       {
-        "action": 12,
+        "action": 2,
         "label": "About"
       }
     ],
     "overflow": [],
     "subtitle": "Connecting…",
     "title": "Conversations"
-  },
-  "wants_tick": false
+  }
 }

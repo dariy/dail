@@ -399,7 +399,7 @@ fn preview(ui: &mut Ui, t: &Tokens, preview: &Preview, key: &PartKey) {
             ui.label(RichText::new(t.s(Key::LoadingPreview)).color(t.text_muted));
         }
         Preview::Image(texture) => {
-            let width = texture.size_vec2().x.min(ui.available_width());
+            let width = texture.resolution_vec2().x.min(ui.available_width());
             ui.add(
                 egui::Image::new(texture)
                     .max_width(width)

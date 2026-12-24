@@ -90,7 +90,10 @@ impl Bodies {
     }
 
     /// The `get_thread` to submit when the open thread or a body state changed since the last
-    /// request (submit it in the background and hand its receipt to [`Bodies::accept`]).
+    /// request (submit it in the background and hand its receipt to [`Bodies::accept`]). One
+    /// request per thread is out at a time: a body state that changes meanwhile is asked for
+    /// once it is answered, so each answer shows the bodies of the states it was asked for
+    /// (bodies that arrive one by one cost one request each, FLOW-11).
     pub fn refresh(&mut self, state: &AppState) -> Option<(ThreadId, Command)> {
         let Some(key) = key(state) else {
             self.shown = None;
@@ -98,7 +101,9 @@ impl Bodies {
             self.bodies.clear();
             return None;
         };
-        if self.shown.as_ref() == Some(&key) || self.requested.as_ref() == Some(&key) {
+        if self.shown.as_ref() == Some(&key)
+            || self.requested.as_ref().is_some_and(|(t, _)| *t == key.0)
+        {
             return None;
         }
         if self.shown.as_ref().is_some_and(|(t, _)| *t != key.0) {
@@ -114,6 +119,19 @@ impl Bodies {
                 rich_body: self.rich,
             },
         ))
+    }
+
+    /// Forgets which bodies were fetched, keeping them on screen: the next
+    /// [`Bodies::refresh`] asks for the open thread's again (the user reloads the message).
+    pub fn reload(&mut self) {
+        self.shown = None;
+        self.requested = None;
+    }
+
+    /// Whether the bodies on screen answer the open thread as it is now: no request is out, and
+    /// none is due (no body state changed since the last answer).
+    pub fn fresh(&self, state: &AppState) -> bool {
+        self.requested.is_none() && self.shown.is_some() && self.shown == key(state)
     }
 
     /// Takes the bodies out of the reply to the request for `thread` (`None` if it was rejected

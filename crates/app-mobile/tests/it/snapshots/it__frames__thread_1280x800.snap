@@ -165,7 +165,7 @@ expression: phone.frame()
     "maximize": {
       "icon": "open_in_full",
       "label": "Maximize message",
-      "action": 43
+      "action": 44
     },
     "actions": [
       {
@@ -226,6 +226,12 @@ expression: phone.frame()
       "subject": "Q3 numbers",
       "date": "Nov 14"
     },
+    "refresh": {
+      "icon": "sync",
+      "label": "Refresh",
+      "action": 43
+    },
+    "refreshing": false,
     "position": "1 of 2",
     "messages": [
       {
@@ -287,7 +293,7 @@ expression: phone.frame()
   "fab": {
     "icon": "edit",
     "label": "Compose",
-    "action": 44
+    "action": 45
   },
   "theme": {
     "id": "dail-light",
@@ -541,5 +547,5 @@ expression: phone.frame()
     }
   },
   "back": true,
-  "wants_tick": true
+  "next_tick_ms": 2000
 }

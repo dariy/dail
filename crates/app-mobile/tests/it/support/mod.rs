@@ -48,9 +48,22 @@ pub fn advance(ms: i64) {
 /// The window sizes of the snapshots (dp): a phone, a small tablet, a large tablet.
 pub const SIZES: [(u32, u32); 3] = [(360, 800), (700, 1000), (1280, 800)];
 
-/// alice@example.com's account, added and synced.
+/// alice@example.com's account, added and synced. The sync's times are pinned to the virtual
+/// clock's start: the session ran on tokio's clock, a few ms on, and the frame's `next_tick_ms`
+/// counts from them to the millisecond.
 pub fn synced_state() -> AppState {
-    app_testkit::synced_state(Fixture::builtin("basic").unwrap()).unwrap()
+    let mut state = app_testkit::synced_state(Fixture::builtin("basic").unwrap()).unwrap();
+    let start = app_testkit::synced::START_MS;
+    for sync in state.status.sync.values_mut() {
+        if sync.last_sync_ms.is_some() {
+            sync.last_sync_ms = Some(start);
+        }
+    }
+    let poll = i64::try_from(state.settings.poll_secs).unwrap() * 1000;
+    if state.status.next_poll_ms.is_some() {
+        state.status.next_poll_ms = Some(start + poll);
+    }
+    state
 }
 
 /// The inbox and its threads, newest first.

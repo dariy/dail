@@ -99,6 +99,32 @@ impl Agent {
         serde_json::from_str(text).unwrap()
     }
 
+    /// Reads the mailboxes and the INBOX's threads until the INBOX lists `threads` threads;
+    /// panics after 30 s.
+    fn wait_for_synced_inbox(&mut self, threads: usize) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        loop {
+            let mailboxes = self.resource("dail://mailboxes");
+            let inbox = mailboxes["mailboxes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|m| m["role"] == "inbox")
+                .map(|m| m["id"].as_str().unwrap().to_owned());
+            if let Some(inbox) = inbox {
+                let listed = self.resource(&format!("dail://mailbox/{inbox}/threads"));
+                if listed["threads"].as_array().unwrap().len() >= threads {
+                    return;
+                }
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the sync did not finish: {mailboxes}"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+
     fn finish(mut self) {
         drop(self.input);
         assert!(self.child.wait().unwrap().success());
@@ -182,6 +208,9 @@ fn an_agent_triages_the_inbox_and_drafts_a_reply_that_waits_for_approval() {
     );
     user_adds_the_account(&profile);
     agent.tool("sync_now", json!({}));
+    // The sync runs in the background (its receipt only says it started): like an agent, wait
+    // until the inbox shows the fixture's two threads.
+    agent.wait_for_synced_inbox(2);
 
     // Read the inbox through resources.
     let mailboxes = agent.resource("dail://mailboxes");

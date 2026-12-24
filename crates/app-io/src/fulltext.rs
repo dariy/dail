@@ -114,7 +114,16 @@ impl FullText {
 
     /// Indexes the raw message `raw` as `message` (replacing an earlier version).
     pub fn add(&self, message: MessageId, raw: &[u8]) -> Result<(), IoError> {
-        let parsed = crate::mime::parse_message(raw);
+        self.add_parsed(message, &crate::mime::parse_message(raw))
+    }
+
+    /// Indexes the message `parsed` (`mime::parse_message`) as `message` (replacing an earlier
+    /// version), without parsing it again.
+    pub fn add_parsed(
+        &self,
+        message: MessageId,
+        parsed: &crate::mime::ParsedMessage,
+    ) -> Result<(), IoError> {
         let mut doc = TantivyDocument::default();
         doc.add_text(self.id, message.to_string());
         doc.add_text(self.subject, &parsed.headers.subject);

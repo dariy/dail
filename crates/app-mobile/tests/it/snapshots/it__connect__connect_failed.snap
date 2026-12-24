@@ -12,11 +12,11 @@ expression: "&failed"
   "actions": [
     {
       "label": "Try again",
-      "action": 24
+      "action": 13
     }
   ],
   "back": {
     "label": "Cancel",
-    "action": 25
+    "action": 14
   }
 }

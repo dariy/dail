@@ -29,41 +29,42 @@
     "title": "Conversations",
     "total": 0
   },
+  "next_tick_ms": null,
   "revision": 4,
   "setup": {
     "actions": [
       {
-        "action": 36,
+        "action": 7,
         "label": "Next"
       }
     ],
     "back": {
-      "action": 37,
+      "action": 8,
       "label": "Cancel"
     },
     "busy": false,
     "fields": [],
     "presets": [
       {
-        "action": 32,
+        "action": 3,
         "hint": "Needs an App Password (2-Step Verification on).",
         "label": "Gmail",
         "selected": true
       },
       {
-        "action": 33,
+        "action": 4,
         "hint": "Your mailbox password.",
         "label": "Hostinger Mail",
         "selected": false
       },
       {
-        "action": 34,
+        "action": 5,
         "hint": "Enter the servers yourself, or find them.",
         "label": "Other IMAP / SMTP",
         "selected": false
       },
       {
-        "action": 35,
+        "action": 6,
         "hint": "Your accounts stay on a dail server you run (dail serve); this device mirrors its mail.",
         "label": "Connect to a dail server",
         "selected": false
@@ -75,12 +76,11 @@
   "top_bar": {
     "actions": [],
     "navigation": {
-      "action": 31,
+      "action": 9,
       "icon": "arrow_back",
       "label": "Back"
     },
     "overflow": [],
     "title": "Geist"
-  },
-  "wants_tick": false
+  }
 }
