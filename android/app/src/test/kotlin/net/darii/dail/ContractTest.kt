@@ -84,6 +84,26 @@ class ContractTest {
     }
 
     @Test
+    fun aBodyCrossesOnceAndIsHeldByKey() {
+        // FLOW-15: the frame after the open names the body's key only; the app draws what it holds.
+        val frames = fixtures("frames")
+        val first = strict.decodeFromString(Frame.serializer(), frames.getValue("reader_html"))
+        val next = strict.decodeFromString(Frame.serializer(), frames.getValue("reader_held"))
+        val sent = checkNotNull(first.reader).messages[0]
+        val named = checkNotNull(next.reader).messages[0]
+        assertTrue(sent.body != null && sent.bodyKey != null)
+        assertEquals(sent.bodyKey, named.bodyKey)
+        assertEquals(null, named.body)
+        val held = HeldBodies()
+        assertEquals(false, held.take(first).missing)
+        val drawn = held.take(next)
+        assertEquals(false, drawn.missing)
+        assertEquals(sent.body, checkNotNull(drawn.frame.reader).messages[0].body)
+        // An app that never saw the first frame asks again.
+        assertTrue(HeldBodies().take(next).missing)
+    }
+
+    @Test
     fun everyExternalDecodesStrictly() {
         fixtures("externals").forEach { (name, json) ->
             assertEquals(name, strict.decodeFromString(External.serializer(), json).external)
@@ -113,6 +133,7 @@ class ContractTest {
                 "key" to UiEvent.Key("Ctrl+Z"),
                 "key_down" to UiEvent.KeyDown(33, 101, ctrl = false, shift = false, alt = false, meta = false),
                 "long_press" to UiEvent.LongPress(8),
+                "missing_bodies" to UiEvent.MissingBodies,
                 "refresh" to UiEvent.Refresh,
                 "scan_cancelled" to UiEvent.ScanCancelled,
                 "scan_failed" to UiEvent.ScanFailed(ScanFailure.Denied),

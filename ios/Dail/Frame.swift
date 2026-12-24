@@ -74,7 +74,8 @@ struct Frame: Codable {
     let topBar: TopBar
     let drawer: Drawer?
     let list: ThreadList?
-    let reader: Reader?
+    /// `var`: `HeldBodies` fills in the bodies a frame names only (FLOW-15).
+    var reader: Reader?
     let composer: Composer?
     let settings: SettingsPage?
     let setup: SetupSheet?
@@ -118,7 +119,7 @@ struct FrameLayout: Codable {
     }
 }
 
-struct ActionButton: Codable {
+struct ActionButton: Codable, Equatable {
     let icon: String?
     let label: String
     let action: ActionId
@@ -278,7 +279,7 @@ struct Reader: Codable {
     let refresh: ActionButton
     let refreshing: Bool
     let position: String?
-    let messages: [ReaderMessage]
+    var messages: [ReaderMessage]
 }
 
 /// A conversation beside the open one in the list, and its peek (MISC-18).
@@ -289,7 +290,7 @@ struct Neighbour: Codable {
     let date: String
 }
 
-struct ReaderMessage: Codable {
+struct ReaderMessage: Codable, Equatable {
     let message: String
     let from: String
     let to: String
@@ -297,7 +298,10 @@ struct ReaderMessage: Codable {
     let expanded: Bool
     let toggle: ActionId
     let snippet: String
-    let body: [DocBlock]?
+    /// FLOW-15: the key of the body's blocks; `body` comes only in the first frame that names it
+    /// (`HeldBodies` fills it in for the others).
+    let bodyKey: String?
+    var body: [DocBlock]?
     let status: String?
     let attachments: [Attachment]
     let saveAll: ActionButton?
@@ -309,17 +313,18 @@ struct ReaderMessage: Codable {
     enum CodingKeys: String, CodingKey {
         case message, from, to, date, expanded, toggle, snippet, body, status, attachments, images, links, actions
         case saveAll = "save_all"
+        case bodyKey = "body_key"
     }
 }
 
-struct ImagesBar: Codable {
+struct ImagesBar: Codable, Equatable {
     let shown: Bool
     let text: String
     let toggle: ActionButton
 }
 
 /// A picture carried in the message: `blob`'s `inline` request.
-struct InlineImage: Codable {
+struct InlineImage: Codable, Equatable {
     let blob: String
     let cid: String
 }
@@ -340,7 +345,7 @@ struct AttachmentPreview: Codable {
 }
 
 /// A block of a message body (`app_mobile::frame::DocBlock`), by its `type`.
-indirect enum DocBlock: Codable {
+indirect enum DocBlock: Codable, Equatable {
     case paragraph(spans: [DocSpan])
     case heading(level: Int, spans: [DocSpan])
     case list(ordered: Bool, start: Int, items: [[DocBlock]])
@@ -423,12 +428,12 @@ indirect enum DocBlock: Codable {
     }
 }
 
-struct DocCell: Codable {
+struct DocCell: Codable, Equatable {
     let header: Bool?
     let spans: [DocSpan]
 }
 
-struct DocSpan: Codable {
+struct DocSpan: Codable, Equatable {
     let text: String
     let bold: Bool?
     let italic: Bool?
@@ -456,7 +461,7 @@ struct LinkSheet: Codable {
     let close: ActionButton
 }
 
-struct Attachment: Codable {
+struct Attachment: Codable, Equatable {
     let part: Int
     let name: String
     let mime: String

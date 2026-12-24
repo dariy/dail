@@ -1800,12 +1800,19 @@
           "type": "array"
         },
         "body": {
-          "description": "The body as blocks, once downloaded (expanded messages only): an HTML body's document,\nor the plain text's paragraphs with its signature and quote folded.",
+          "description": "The body as blocks (an HTML body's document, or the plain text's paragraphs with its\nsignature and quote folded), only in the first frame that names its `body_key` (and after\n`missing_bodies`): a frame without a change carries none. An app that does not hold the\nblocks of a `body_key` sends `missing_bodies`.",
           "items": {
             "$ref": "#/$defs/DocBlock"
           },
           "type": [
             "array",
+            "null"
+          ]
+        },
+        "body_key": {
+          "description": "The key of the body's blocks, once downloaded (expanded messages only; FLOW-15). It names\none exact list of blocks, their action IDs included: another list, or the same one built\nagain after it left the screen, gets another key, and a key is never given again. The app\nkeeps the blocks it was sent by key and draws them while a frame names the key.",
+          "type": [
+            "string",
             "null"
           ]
         },

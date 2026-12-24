@@ -1770,8 +1770,11 @@ and that every `Palette` entry is offered by the palette.
   The body's text can be selected and copied (MISC-51): Ctrl+C copies the selection to the system clipboard (eframe's
   `clipboard` feature; without it egui keeps the text inside the app), and a right click on the body opens *Copy* (the
   selection) and *Copy all text* (`app_gui::selection`, which keeps the text egui reports when a selection settles: a
-  right click collapses the selection itself). On Android the body is a `SelectionContainer`, on iOS its texts have
-  `textSelection(.enabled)`: a long press selects, the system's toolbar copies.
+  right click collapses the selection itself). On Android each top-level block of the body is a `SelectionContainer`
+  of its own (the blocks are lazy items since FLOW-15), so a selection spans one block, not the whole body; one
+  container over the reader's list is a follow-up, to be checked on a device against the pull gesture and the
+  header's long press. On iOS each text has `textSelection(.enabled)`: a long press selects, the system's toolbar
+  copies.
   Below each body, *Links (N)* lists every `http(s)://` and `mailto:` target found in the text (`app_front::body::links`; HTML
   links arrive as numbered footnotes with their real targets), each shown in full and opened in the browser only when
   clicked. Each downloaded message has *Open original ↗*: `Session::open_original(blob)` renders the stored raw
@@ -2176,7 +2179,24 @@ with `Origin::Gui` and hands its frames to Compose as JSON.
   the first-run question about update checks, or a new version with *Open* = the release page and *Skip*), `snackbar` (a send counting down with Undo = `cancel_send`, a
   rejection, or the latest undoable action with Undo for 6 s), `theme`, `about`, `palette`, `result` (below), `menu`
   (below), `back` and `next_tick_ms`. Two frames over one state are equal but for `revision`: an action on screen keeps
-  its ID (FLOW-6, *Actions* below), and `theme` comes only with the first frame and after a change.
+  its ID (FLOW-6, *Actions* below), and `theme` comes only with the first frame and after a change, as a body's
+  blocks do (FLOW-15, below).
+- **Bodies cross once** (FLOW-15, `reader::Sent`). An expanded message with its body carries `body_key`, and its
+  blocks (`body`) only in the first frame that names the key: a frame without a change names the key only, so an
+  open 228 KB message's frame stays a few KB instead of 255 KB. The presenter still builds the blocks every frame
+  (which keeps their actions' IDs, FLOW-6) and compares them with those the message's key names: any difference
+  (the body, a fold opened, the sender's pictures shown, the search words, the language, a link's or a fold's action
+  ID) gets a new key, `<the presenter's first clock reading>-<n>`, never given again, not even by another presenter.
+  So the blocks an app holds under a key are exactly what the frame shows, and every action ID in them works while a
+  frame names the key. A message that leaves the screen (collapsed, another thread, the reader gone) loses its key;
+  back on screen its blocks cross again under a new one (their action IDs may be new). The apps keep the blocks by
+  key (`HeldBodies.kt`, `HeldBodies.swift`: the keys of the frame on screen and the 8 most recently used others) and
+  fill them in on dail-ui as they decode each frame, as they keep `theme`. Every frame built is decoded there, so a
+  key is missing only when a frame was lost (it did not decode) or the app's cache was not the presenter's: the app
+  then sends `missing_bodies`, and the answer to it carries the blocks of every body on screen, under the same keys.
+  Meanwhile the card shows no body for that one frame, never for good. Kotlin draws each top-level block as a lazy
+  item and marks the frame types `@Immutable`, and SwiftUI's cards and blocks are `Equatable` views, so a row or
+  block equal to the last frame's is skipped.
 - **Ticks** (FLOW-7). `next_tick_ms` (`Mobile::next_tick_ms`) is the milliseconds until something on screen changes
   with the clock alone, at least 50 (a due time already past never spins), or `null` when nothing does: a change of
   state comes with a frame of its own. The host waits that long, re-armed by each frame (the newer frame cancels the
@@ -2653,7 +2673,11 @@ lifecycle that Dependabot keeps current. compileSdk 37.2 (Compose 1.12 needs it)
   `MainActivity` draws it edge to edge, sends `configure` on every configuration change, `visible` on start and stop,
   one `tick` after each frame's `next_tick_ms` (a `LaunchedEffect` keyed on the frame's revision and the wait, so a
   newer frame cancels it), and Back through `BackHandler(frame.back)` (predictive back is on in the
-  manifest). `ui/Frame.kt` holds the frame types (kotlinx.serialization), `ui/UiEvent.kt` the events, `ui/DrawerScreen.kt`
+  manifest). `Host.take` fills in each frame's held bodies (`HeldBodies`, FLOW-15) before it publishes it, and the
+  debug bridge's `frame` is that filled frame. `ui/Frame.kt` holds the frame types (kotlinx.serialization, every one
+  `@Immutable`: a decoded frame never changes, FLOW-15), `ui/UiEvent.kt` the events, `ui/ReaderScreen.kt` the reader
+  (a card is lazy items: its head, each top-level block of its body, its foot with the attachments and *Links*; a
+  block's text is selectable within that block only: MISC-51 in §7.1), `ui/DrawerScreen.kt`
   the drawer (Material's `ModalNavigationDrawer` while `modal`, whose swipe or scrim closes it by sending Back; a
   `PermanentDrawerSheet` pane, or a `NavigationRail` while `rail`; an item with `long_press` sends `LongPress`,
   detected in the Initial pass so its release does not also open the folder, and offers it to TalkBack as long click
@@ -2778,14 +2802,17 @@ credential store and the logs. It builds and is tested on every host; the iOS-on
   before it; `Newest` posts only the newest screen to the main queue (a screen put while one waits replaces it), and
   `blob` and the picked files' `import` read the handle from a `Locked` value, not through dail-ui. Each frame `take`s
   on dail-ui arms one `tick` after its `next_tick_ms` (a `DispatchWorkItem` on dail-ui, `asyncAfter`) and cancels the
-  one the last frame armed (FLOW-7); before, iOS never ticked.
+  one the last frame armed (FLOW-7); before, iOS never ticked. `take` also fills in the frame's held bodies
+  (`HeldBodies.swift`, FLOW-15) and sends `missing_bodies` on a miss, as Kotlin's.
   `RootView` sends `configure` (points as dp; the Dynamic Type size as the font scale) on every size or look change,
   and the app `visible` on scene changes. `FrameView` draws the top or bulk bar, the banner, the layout's panes in a
   row (drawer, list, reader, composer: `ComposerView.swift`, MISC-30, whose fields reload only on a new `version`,
   settings with the Appearance preview), the snackbar (undo) and the floating button; the drawer of compact windows is a sheet
   whose dismissal is Back. `ListPane` keeps Android's window (`total` rows, placeholders outside `offset…`), reports
   `scrolled` from the rows on screen, and maps tap, long press, both swipes and pull to refresh to their events.
-  `ReaderPane` draws `DocBlock`s as text: untrusted text is always verbatim (never Markdown), a link span is a
+  `ReaderPane` draws `DocBlock`s as text (`MessageView` and `BlockView` are `Equatable` views over `Equatable` frame
+  types, so a card or block equal to the last frame's is not drawn again, FLOW-15; the pane stays a `VStack`, whose
+  pull geometry reads the whole content's frame): untrusted text is always verbatim (never Markdown), a link span is a
   `dail-action:<id>` link the view turns into a tap (so the link sheet shows the target first), and inline images
   are placeholders. `PreviewView` draws an attachment preview (MISC-19): Close, the name and Save, then a picture or
   PDF pages in `DocumentView` (a `UIScrollView` zooming 1–5×, double tap fit ↔ 2.5×, unanimated under Reduce Motion;

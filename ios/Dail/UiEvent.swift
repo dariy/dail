@@ -26,6 +26,8 @@ enum UiEvent {
     case key(chord: String)
     /// FLOW-7: the newest frame's `next_tick_ms` has passed (`Host` arms it).
     case tick
+    /// FLOW-15: a frame named a body's key whose blocks the app does not hold; the next frame carries them.
+    case missingBodies
     /// A `mailto:` link or a share from another app; Rust decides what the draft gets.
     case share(mailto: String?, to: [String], subject: String?, text: String?, files: [String])
     /// A `dail://pair` link from outside the app (the deep link); Rust reads it.
@@ -68,6 +70,7 @@ enum UiEvent {
         case let .blur(field): return Self.event("blur", ["field": .string(field.rawValue)])
         case let .key(chord): return Self.event("key", ["chord": .string(chord)])
         case .tick: return Self.event("tick")
+        case .missingBodies: return Self.event("missing_bodies")
         case let .share(mailto, to, subject, text, files):
             var args: [String: JSON] = [:]
             if let mailto { args["mailto"] = .string(mailto) }

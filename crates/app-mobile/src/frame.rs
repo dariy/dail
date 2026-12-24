@@ -456,8 +456,16 @@ pub struct ReaderMessage {
     pub toggle: ActionId,
     /// The start of the text, for a collapsed message.
     pub snippet: String,
-    /// The body as blocks, once downloaded (expanded messages only): an HTML body's document,
-    /// or the plain text's paragraphs with its signature and quote folded.
+    /// The key of the body's blocks, once downloaded (expanded messages only; FLOW-15). It names
+    /// one exact list of blocks, their action IDs included: another list, or the same one built
+    /// again after it left the screen, gets another key, and a key is never given again. The app
+    /// keeps the blocks it was sent by key and draws them while a frame names the key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body_key: Option<String>,
+    /// The body as blocks (an HTML body's document, or the plain text's paragraphs with its
+    /// signature and quote folded), only in the first frame that names its `body_key` (and after
+    /// `missing_bodies`): a frame without a change carries none. An app that does not hold the
+    /// blocks of a `body_key` sends `missing_bodies`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub body: Option<Vec<DocBlock>>,
     /// Why the body is missing (`Loading…`, a download error).

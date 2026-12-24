@@ -107,6 +107,8 @@ fn frames() -> Vec<(String, Frame)> {
     )]);
     phone.dispatch(Command::OpenThread { id: threads[0] });
     out.push(("reader_html".to_owned(), phone.frame()));
+    // The next frame names the body's key only: the app holds its blocks (FLOW-15).
+    out.push(("reader_held".to_owned(), phone.wire()));
     let link = phone.frame().reader.unwrap().messages[0].links[0].action;
     phone.tap(link);
     out.push(("link".to_owned(), phone.frame()));
@@ -277,6 +279,7 @@ fn events() -> Vec<UiEvent> {
             meta: false,
         },
         UiEvent::Tick,
+        UiEvent::MissingBodies,
         UiEvent::Share {
             mailto: Some("mailto:bob@example.org?subject=Hi".to_owned()),
             to: vec!["carol@example.org".to_owned()],
@@ -314,6 +317,7 @@ fn events() -> Vec<UiEvent> {
             | UiEvent::Key { .. }
             | UiEvent::KeyDown { .. }
             | UiEvent::Tick
+            | UiEvent::MissingBodies
             | UiEvent::Share { .. }
             | UiEvent::PairLink { .. }
             | UiEvent::Scanned { .. }

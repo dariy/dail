@@ -92,6 +92,8 @@ pub struct Phone {
     /// The bodies `get_thread` answers with, message by message (`untrusted_content.body`), in
     /// place of the engine's (which has no blobs).
     pub bodies: Option<Vec<serde_json::Value>>,
+    /// The body blocks the app holds, by key, as the apps keep them (FLOW-15).
+    pub held: std::collections::HashMap<String, Vec<app_mobile::frame::DocBlock>>,
 }
 
 impl Phone {
@@ -103,6 +105,7 @@ impl Phone {
             out: Vec::new(),
             seed: 1000,
             bodies: None,
+            held: std::collections::HashMap::new(),
         };
         phone.event(UiEvent::Configure {
             width_dp,
@@ -142,13 +145,40 @@ impl Phone {
         self.engine.dispatch(cmd, &ctx).unwrap();
     }
 
-    /// The next frame, after the background requests the state calls for (answered).
+    /// The next frame as the app draws it: each body's blocks from those the app holds by key
+    /// (FLOW-15). A body the app does not hold stays empty.
     pub fn frame(&mut self) -> Frame {
+        let frame = self.wire();
+        self.resolve(frame)
+    }
+
+    /// The next frame as it crosses, after the background requests the state calls for
+    /// (answered): a body's blocks only where the app may not hold them.
+    pub fn wire(&mut self) -> Frame {
         let state = self.engine.state().clone();
         let background = self.mobile.refresh(&state);
         self.submit(background);
         let state = self.engine.state().clone();
         self.mobile.frame(&state)
+    }
+
+    /// What the apps do with a frame that crossed: keep the blocks it carries by key, and fill
+    /// in those it names only.
+    pub fn resolve(&mut self, mut frame: Frame) -> Frame {
+        if let Some(reader) = frame.reader.as_mut() {
+            for message in &mut reader.messages {
+                let Some(key) = &message.body_key else {
+                    continue;
+                };
+                match &message.body {
+                    Some(blocks) => {
+                        self.held.insert(key.clone(), blocks.clone());
+                    }
+                    None => message.body = self.held.get(key).cloned(),
+                }
+            }
+        }
+        frame
     }
 
     /// Feeds one event and submits what it asks for; returns its requests.

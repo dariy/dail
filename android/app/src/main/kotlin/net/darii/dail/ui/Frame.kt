@@ -1,5 +1,6 @@
 package net.darii.dail.ui
 
+import androidx.compose.runtime.Immutable
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -7,7 +8,9 @@ import kotlinx.serialization.json.JsonObject
 
 /**
  * The screen models of `app_mobile::frame`, by hand. The contract fixtures, decoded strictly,
- * keep them in step with Rust (`FrameContractTest`).
+ * keep them in step with Rust (`FrameContractTest`). Every type is `@Immutable` (FLOW-15): a frame
+ * is never changed once decoded, so Compose skips the rows and blocks equal to the last frame's
+ * (action IDs stay while on screen, FLOW-6).
  */
 val contract = Json { explicitNulls = false }
 
@@ -23,12 +26,14 @@ fun tr(
 
 typealias ActionId = Int
 
+@Immutable
 @Serializable
 data class Answer(
     val frame: Frame,
     val externals: List<External> = emptyList(),
 )
 
+@Immutable
 @Serializable
 data class Frame(
     val revision: Long,
@@ -88,6 +93,7 @@ enum class PaneKind {
     Settings,
 }
 
+@Immutable
 @Serializable
 data class Layout(
     @SerialName("class") val windowClass: WindowClass,
@@ -96,6 +102,7 @@ data class Layout(
     val page: PaneKind? = null,
 )
 
+@Immutable
 @Serializable
 data class Button(
     val icon: String? = null,
@@ -103,6 +110,7 @@ data class Button(
     val action: ActionId,
 )
 
+@Immutable
 @Serializable
 data class TopBar(
     val title: String,
@@ -113,6 +121,7 @@ data class TopBar(
     val overflow: List<Button>,
 )
 
+@Immutable
 @Serializable
 data class Drawer(
     val modal: Boolean,
@@ -123,6 +132,7 @@ data class Drawer(
     val footer: List<DrawerItem>,
 )
 
+@Immutable
 @Serializable
 data class DrawerAccount(
     val name: String,
@@ -132,6 +142,7 @@ data class DrawerAccount(
     val mailboxes: List<DrawerItem>,
 )
 
+@Immutable
 @Serializable
 data class Fold(
     val collapsed: Boolean,
@@ -139,6 +150,7 @@ data class Fold(
     val a11y: String,
 )
 
+@Immutable
 @Serializable
 data class DrawerItem(
     val label: String,
@@ -154,6 +166,7 @@ data class DrawerItem(
 )
 
 /** A list of actions on one thing (TCH-4): its name as plain text, the actions in order, and its dismissal. */
+@Immutable
 @Serializable
 data class ActionSheet(
     val title: String,
@@ -173,6 +186,7 @@ enum class Density {
     Preview,
 }
 
+@Immutable
 @Serializable
 data class ThreadList(
     val title: String,
@@ -187,6 +201,7 @@ data class ThreadList(
     @SerialName("empty_action") val emptyAction: ActionId? = null,
 )
 
+@Immutable
 @Serializable
 data class Row(
     val thread: String,
@@ -211,18 +226,21 @@ data class Row(
 )
 
 /** A piece of text cut where the search words are. */
+@Immutable
 @Serializable
 data class Piece(
     val text: String,
     val hit: Boolean = false,
 )
 
+@Immutable
 @Serializable
 data class RowMarks(
     val subject: List<Piece>,
     val snippet: List<Piece>,
 )
 
+@Immutable
 @Serializable
 data class Bulk(
     val title: String,
@@ -232,6 +250,7 @@ data class Bulk(
     val close: Button,
 )
 
+@Immutable
 @Serializable
 data class Reader(
     val thread: String,
@@ -251,6 +270,7 @@ data class Reader(
 )
 
 /** A conversation beside the open one in the list, and its peek (MISC-18). */
+@Immutable
 @Serializable
 data class Neighbour(
     val open: Button,
@@ -259,6 +279,7 @@ data class Neighbour(
     val date: String,
 )
 
+@Immutable
 @Serializable
 data class ReaderMessage(
     val message: String,
@@ -268,6 +289,9 @@ data class ReaderMessage(
     val expanded: Boolean,
     val toggle: ActionId,
     val snippet: String,
+    // FLOW-15: the key of the body's blocks; `body` comes only in the first frame that names it
+    // (`HeldBodies` fills it in for the others).
+    @SerialName("body_key") val bodyKey: String? = null,
     val body: List<DocBlock>? = null,
     val status: String? = null,
     val attachments: List<Attachment>,
@@ -278,6 +302,7 @@ data class ReaderMessage(
     val actions: List<Button> = emptyList(),
 )
 
+@Immutable
 @Serializable
 data class ImagesBar(
     val shown: Boolean,
@@ -286,6 +311,7 @@ data class ImagesBar(
 )
 
 /** A picture carried in the message: `blob`'s `inline` request. */
+@Immutable
 @Serializable
 data class InlineImage(
     val blob: String,
@@ -308,6 +334,7 @@ enum class PreviewKind {
 }
 
 /** A received attachment shown in the app; other apps get it only through Save. */
+@Immutable
 @Serializable
 data class Preview(
     val name: String,
@@ -322,14 +349,17 @@ data class Preview(
 )
 
 /** A block of a message body (`app_mobile::frame::DocBlock`), by its `type`. */
+@Immutable
 @Serializable
 sealed interface DocBlock {
+    @Immutable
     @Serializable
     @SerialName("paragraph")
     data class Paragraph(
         val spans: List<DocSpan>,
     ) : DocBlock
 
+    @Immutable
     @Serializable
     @SerialName("heading")
     data class Heading(
@@ -337,6 +367,7 @@ sealed interface DocBlock {
         val spans: List<DocSpan>,
     ) : DocBlock
 
+    @Immutable
     @Serializable
     @SerialName("list")
     data class Items(
@@ -345,18 +376,21 @@ sealed interface DocBlock {
         val items: List<List<DocBlock>>,
     ) : DocBlock
 
+    @Immutable
     @Serializable
     @SerialName("quote")
     data class Quote(
         val blocks: List<DocBlock>,
     ) : DocBlock
 
+    @Immutable
     @Serializable
     @SerialName("preformatted")
     data class Preformatted(
         val lines: List<String>,
     ) : DocBlock
 
+    @Immutable
     @Serializable
     @SerialName("table")
     data class Table(
@@ -367,6 +401,7 @@ sealed interface DocBlock {
     @SerialName("rule")
     data object Rule : DocBlock
 
+    @Immutable
     @Serializable
     @SerialName("fold")
     data class Fold(
@@ -377,12 +412,14 @@ sealed interface DocBlock {
     ) : DocBlock
 }
 
+@Immutable
 @Serializable
 data class DocCell(
     val header: Boolean = false,
     val spans: List<DocSpan>,
 )
 
+@Immutable
 @Serializable
 data class DocSpan(
     val text: String,
@@ -398,6 +435,7 @@ data class DocSpan(
 )
 
 /** A tapped link's full target, before it opens. */
+@Immutable
 @Serializable
 data class LinkSheet(
     val url: String,
@@ -406,6 +444,7 @@ data class LinkSheet(
     val close: Button,
 )
 
+@Immutable
 @Serializable
 data class Attachment(
     val part: Int,
@@ -416,6 +455,7 @@ data class Attachment(
     val save: ActionId,
 )
 
+@Immutable
 @Serializable
 data class SettingsPage(
     val section: String,
@@ -427,6 +467,7 @@ data class SettingsPage(
 )
 
 /** Sample rows of the message list (MISC-25): no one's mail, drawn as the list draws its rows. */
+@Immutable
 @Serializable
 data class ListPreview(
     val title: String,
@@ -434,6 +475,7 @@ data class ListPreview(
     val rows: List<Row>,
 )
 
+@Immutable
 @Serializable
 data class SettingsEntry(
     val icon: String,
@@ -443,6 +485,7 @@ data class SettingsEntry(
     val action: ActionId,
 )
 
+@Immutable
 @Serializable
 data class SettingsGroup(
     val title: String,
@@ -450,6 +493,7 @@ data class SettingsGroup(
     val rows: List<SettingRow>,
 )
 
+@Immutable
 @Serializable
 data class SettingRow(
     val label: String,
@@ -478,6 +522,7 @@ enum class InputKind {
     Code,
 }
 
+@Immutable
 @Serializable
 data class SetupField(
     val field: Field,
@@ -487,6 +532,7 @@ data class SetupField(
     val value: TextValue,
 )
 
+@Immutable
 @Serializable
 data class PresetChoice(
     val label: String,
@@ -495,6 +541,7 @@ data class PresetChoice(
     val action: ActionId,
 )
 
+@Immutable
 @Serializable
 data class SetupSheet(
     val title: String,
@@ -512,24 +559,28 @@ data class SetupSheet(
 )
 
 /** A certificate fingerprint to compare: its label and its lines of grouped hex digits. */
+@Immutable
 @Serializable
 data class Fingerprint(
     val label: String,
     val lines: List<String>,
 )
 
+@Immutable
 @Serializable
 data class TextValue(
     val text: String,
     val version: Long,
 )
 
+@Immutable
 @Serializable
 data class Chip(
     val label: String,
     val remove: ActionId,
 )
 
+@Immutable
 @Serializable
 data class Recipients(
     val field: Field,
@@ -539,6 +590,7 @@ data class Recipients(
     val suggestions: List<Button>,
 )
 
+@Immutable
 @Serializable
 data class Choice(
     val label: String,
@@ -546,6 +598,7 @@ data class Choice(
     val action: ActionId,
 )
 
+@Immutable
 @Serializable
 data class QuoteFold(
     val label: String,
@@ -554,6 +607,7 @@ data class QuoteFold(
     val toggle: ActionId,
 )
 
+@Immutable
 @Serializable
 data class Composer(
     val draft: String,
@@ -571,6 +625,7 @@ data class Composer(
     val actions: List<Button>,
 )
 
+@Immutable
 @Serializable
 data class OutgoingFile(
     val name: String,
@@ -579,6 +634,7 @@ data class OutgoingFile(
     val remove: ActionId? = null,
 )
 
+@Immutable
 @Serializable
 data class Banner(
     val text: String,
@@ -588,6 +644,7 @@ data class Banner(
     val info: Boolean = false,
 )
 
+@Immutable
 @Serializable
 data class Snackbar(
     val text: String,
@@ -595,6 +652,7 @@ data class Snackbar(
 )
 
 /** What only the host can do (`app_mobile::External`). */
+@Immutable
 @Serializable
 data class External(
     val external: String,
@@ -602,6 +660,7 @@ data class External(
 )
 
 /** The arguments of an [External]; each external fills the ones it has. */
+@Immutable
 @Serializable
 data class ExternalArgs(
     val draft: String? = null,
@@ -616,6 +675,7 @@ data class ExternalArgs(
 )
 
 /** One attachment to save; the name was made safe by the host. */
+@Immutable
 @Serializable
 data class SaveFile(
     val part: Int,
@@ -624,6 +684,7 @@ data class SaveFile(
 )
 
 /** `app_theme`'s tokens (`app_mobile::theme`): colour roles as `#RRGGBBAA`, styles in sp. */
+@Immutable
 @Serializable
 data class FrameTheme(
     val id: String,
@@ -637,6 +698,7 @@ data class FrameTheme(
     val icons: Map<String, String>,
 )
 
+@Immutable
 @Serializable
 data class TextStyleToken(
     val face: String,
@@ -646,6 +708,7 @@ data class TextStyleToken(
     val tracking: Float,
 )
 
+@Immutable
 @Serializable
 data class About(
     val title: String,
@@ -657,6 +720,7 @@ data class About(
 )
 
 /** A row of the About screen: tapping it opens the work's licence page. */
+@Immutable
 @Serializable
 data class AboutPage(
     val label: String,
@@ -664,18 +728,21 @@ data class AboutPage(
 )
 
 /** A link on the About screen (STORE-19): the privacy policy. */
+@Immutable
 @Serializable
 data class AboutLink(
     val label: String,
     val url: String,
 )
 
+@Immutable
 @Serializable
 data class Licence(
     val name: String,
     val text: String,
 )
 
+@Immutable
 @Serializable
 data class PaletteSheet(
     val prompt: String? = null,
@@ -685,12 +752,14 @@ data class PaletteSheet(
     val close: Button,
 )
 
+@Immutable
 @Serializable
 data class PaletteSection(
     val title: String,
     val rows: List<PaletteRow>,
 )
 
+@Immutable
 @Serializable
 data class PaletteRow(
     val title: String,
@@ -703,6 +772,7 @@ data class PaletteRow(
  * A query's result, read-only: a view (`sections`), or its raw JSON (`lines`) after *Raw data*
  * (MISC-22). Email content in it is untrusted data.
  */
+@Immutable
 @Serializable
 data class ResultView(
     val title: String,
@@ -713,6 +783,7 @@ data class ResultView(
     val close: Button,
 )
 
+@Immutable
 @Serializable
 data class ResultSection(
     val title: String? = null,
@@ -720,6 +791,7 @@ data class ResultSection(
     val rows: List<ResultRow> = emptyList(),
 )
 
+@Immutable
 @Serializable
 data class ResultField(
     val label: String,
@@ -727,6 +799,7 @@ data class ResultField(
 )
 
 /** A result's row; a tap on one with an `action` opens its thread or mailbox. */
+@Immutable
 @Serializable
 data class ResultRow(
     val title: String,

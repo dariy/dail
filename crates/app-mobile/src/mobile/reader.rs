@@ -6,6 +6,8 @@
 //! Everything here is email content: only displayed, never interpreted. Every string goes
 //! through `app_front::text`.
 
+use std::collections::HashMap;
+
 use app_core::document::{Block, FoldKind, Span};
 use app_core::{AppState, BodyState, Command, MessageId, ThreadSummary, listing};
 use app_front::body::{self, Body};
@@ -32,6 +34,72 @@ fn fold_label(kind: FoldKind) -> &'static str {
     match kind {
         FoldKind::Quote => i18n::s(Key::QuotedTextX),
         FoldKind::Signature => i18n::s(Key::SignatureX),
+    }
+}
+
+/// The bodies the app holds (FLOW-15): an expanded body's blocks cross once, under a key, and
+/// later frames name the key only.
+///
+/// A key names one exact list of blocks, action IDs included. The blocks are built in every
+/// frame (which keeps their actions' IDs, FLOW-6) and compared with those the key names; any
+/// difference (the fold state, the pictures, the search words, the language, a link's ID, the
+/// body itself) gets a new key. A key is never given again, and starts with the presenter's
+/// first moment, so the blocks an app holds under a key are always the ones the frame shows,
+/// and their action IDs work while a frame names it. A message that leaves the screen loses its
+/// key: its blocks cross again when it comes back.
+#[derive(Debug)]
+pub(super) struct Sent {
+    /// The clock when the presenter was made: keys of another presenter never match.
+    epoch: i64,
+    /// The number of the latest key.
+    last: u64,
+    /// Per message on screen: its body's key and the blocks the key names.
+    keys: HashMap<MessageId, (String, Vec<DocBlock>)>,
+    /// The messages whose body the frame being built shows.
+    shown: Vec<MessageId>,
+    /// The app is missing blocks (`missing_bodies`): the next frame carries every body.
+    resend: bool,
+}
+
+impl Sent {
+    pub(super) fn new(epoch: i64) -> Self {
+        Self {
+            epoch,
+            last: 0,
+            keys: HashMap::new(),
+            shown: Vec::new(),
+            resend: false,
+        }
+    }
+
+    /// The next frame carries the blocks of every body on screen.
+    pub(super) const fn resend(&mut self) {
+        self.resend = true;
+    }
+
+    /// The key of `message`'s body `blocks`, and the blocks if the app may not hold them.
+    fn key(
+        &mut self,
+        message: MessageId,
+        blocks: Vec<DocBlock>,
+    ) -> (String, Option<Vec<DocBlock>>) {
+        self.shown.push(message);
+        if let Some((key, held)) = self.keys.get(&message)
+            && *held == blocks
+        {
+            return (key.clone(), self.resend.then_some(blocks));
+        }
+        self.last += 1;
+        let key = format!("{}-{}", self.epoch, self.last);
+        self.keys.insert(message, (key.clone(), blocks.clone()));
+        (key, Some(blocks))
+    }
+
+    /// The frame is built: the keys of bodies it does not show are forgotten.
+    pub(super) fn end_frame(&mut self) {
+        let shown = std::mem::take(&mut self.shown);
+        self.keys.retain(|message, _| shown.contains(message));
+        self.resend = false;
     }
 }
 
@@ -355,8 +423,8 @@ impl Mobile {
                 .and_then(|b| b.document.as_ref())
                 .is_some_and(|d| !d.images().is_empty());
             let shown = pictures && state.settings.shows_images_from(&sender);
-            let (body, status) = match (expanded, &loaded, &message.body) {
-                (false, _, _) => (None, None),
+            let (body_key, body, status) = match (expanded, &loaded, &message.body) {
+                (false, _, _) => (None, None, None),
                 (true, Some(loaded), _) => {
                     let mut doc = Doc {
                         mobile: self,
@@ -368,13 +436,15 @@ impl Mobile {
                         Some(document) => doc.blocks(&document.blocks),
                         None => doc.plain(loaded.text.trim_end()),
                     };
-                    (Some(blocks), None)
+                    let (key, blocks) = self.sent.key(message.id, blocks);
+                    (Some(key), blocks, None)
                 }
                 (true, None, BodyState::Failed { error }) => (
                     None,
+                    None,
                     Some(i18n::f(Key::BodyFailed, &[("error", &clean(error))])),
                 ),
-                (true, None, _) => (None, Some(i18n::s(Key::Loading).to_owned())),
+                (true, None, _) => (None, None, Some(i18n::s(Key::Loading).to_owned())),
             };
             let links = match (&loaded, expanded) {
                 (Some(loaded), true) => link_entries(loaded)
@@ -477,6 +547,7 @@ impl Mobile {
                 expanded,
                 toggle,
                 snippet: clean(&snippet),
+                body_key,
                 body,
                 status,
                 attachments,

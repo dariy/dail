@@ -51,6 +51,26 @@ final class ContractTests: XCTestCase {
         XCTAssertNotNil(drawer.accounts[0].fold)
     }
 
+    /// FLOW-15: the frame after the open names the body's key only; the app draws what it holds.
+    func testABodyCrossesOnceAndIsHeldByKey() throws {
+        let frames = try fixtures("frames")
+        let first: Frame = try strictly("reader_html", try XCTUnwrap(frames["reader_html"]))
+        let next: Frame = try strictly("reader_held", try XCTUnwrap(frames["reader_held"]))
+        let sent = try XCTUnwrap(first.reader).messages[0]
+        let named = try XCTUnwrap(next.reader).messages[0]
+        XCTAssertNotNil(sent.body)
+        XCTAssertNotNil(sent.bodyKey)
+        XCTAssertEqual(sent.bodyKey, named.bodyKey)
+        XCTAssertNil(named.body)
+        let held = HeldBodies()
+        XCTAssertFalse(held.take(first).missing)
+        let drawn = held.take(next)
+        XCTAssertFalse(drawn.missing)
+        XCTAssertEqual(try XCTUnwrap(drawn.frame.reader).messages[0].body, sent.body)
+        // An app that never saw the first frame asks again.
+        XCTAssertTrue(HeldBodies().take(next).missing)
+    }
+
     func testEveryExternalDecodesStrictly() throws {
         for (name, data) in try fixtures("externals") {
             let external: External = try strictly(name, data)
@@ -78,6 +98,7 @@ final class ContractTests: XCTestCase {
             "key": .key(chord: "Ctrl+Z"),
             "key_down": .keyDown(code: 33, unicode: 101, ctrl: false, shift: false, alt: false, meta: false),
             "long_press": .longPress(8),
+            "missing_bodies": .missingBodies,
             "refresh": .refresh,
             "online": .online,
             "network": .network(metered: true),

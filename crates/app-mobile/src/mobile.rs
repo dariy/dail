@@ -298,6 +298,8 @@ pub struct Mobile {
     autoread: app_front::autoread::AutoRead,
     /// The user's pull, while its spinner turns (FLOW-8).
     pull: Option<pull::Pull>,
+    /// The keys of the bodies on screen, and whether the app holds their blocks (FLOW-15).
+    sent: reader::Sent,
 }
 
 impl Default for Mobile {
@@ -387,6 +389,7 @@ impl Mobile {
             offered: false,
             autoread: app_front::autoread::AutoRead::default(),
             pull: None,
+            sent: reader::Sent::new(clock()),
         }
     }
 
@@ -647,6 +650,10 @@ impl Mobile {
             }
             UiEvent::Text { field, text } => self.compose.text(field, text, state, now),
             UiEvent::Blur { field } => self.compose.blur(field, state),
+            UiEvent::MissingBodies => {
+                self.sent.resend();
+                Vec::new()
+            }
             UiEvent::Tick => self
                 .compose
                 .idle(state, now)
@@ -1380,6 +1387,8 @@ impl Mobile {
         };
         let palette = self.palette_sheet(state);
         let result = self.result_view(state);
+        // The keys of the bodies no longer on screen are dropped (FLOW-15).
+        self.sent.end_frame();
         if reader.is_none() {
             self.link = None;
             self.preview = None;

@@ -47,8 +47,8 @@ struct ReaderPane: View {
                         }
                         OverflowMenu(buttons: reader.overflow, send: send)
                     }
-                    ForEach(Array(reader.messages.enumerated()), id: \.offset) { _, message in
-                        MessageView(message: message, send: send)
+                    ForEach(reader.messages, id: \.message) { message in
+                        MessageView(message: message, send: send).equatable()
                         Divider()
                     }
                 }
@@ -215,9 +215,13 @@ private struct ReaderPullKey: PreferenceKey {
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
 
-struct MessageView: View {
+/// FLOW-15: a card equal to the last frame's is not drawn again (the frame types are `Equatable`,
+/// and an action keeps its ID while on screen, FLOW-6). `send` is the same for every frame.
+struct MessageView: View, Equatable {
     let message: ReaderMessage
     let send: (UiEvent) -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.message == rhs.message }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -244,7 +248,7 @@ struct MessageView: View {
                     }
                 }
                 ForEach(Array((message.body ?? []).enumerated()), id: \.offset) { _, block in
-                    BlockView(block: block, send: send)
+                    BlockView(block: block, send: send).equatable()
                 }
                 ForEach(Array(message.attachments.enumerated()), id: \.offset) { _, attachment in
                     HStack {
@@ -275,10 +279,13 @@ struct MessageView: View {
     }
 }
 
-/// One body block. Text is untrusted: it is shown verbatim, never as Markdown.
-struct BlockView: View {
+/// One body block. Text is untrusted: it is shown verbatim, never as Markdown. A block equal to the
+/// last frame's is not drawn again (FLOW-15).
+struct BlockView: View, Equatable {
     let block: DocBlock
     let send: (UiEvent) -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.block == rhs.block }
 
     var body: some View {
         switch block {

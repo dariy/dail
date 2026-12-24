@@ -40,7 +40,11 @@ class Host(
     /** Written on dail-ui only; `blob` and `background` read it from their own threads. */
     @Volatile private var handle = 0
 
-    @Volatile private var lastFrame: String? = null
+    /** The frame last drawn, its bodies filled in. */
+    @Volatile private var lastFrame: Frame? = null
+
+    /** The body blocks the frames carried, by key (FLOW-15). On dail-ui only. */
+    private val bodies = HeldBodies()
 
     /** The theme of the last frame that carried one (frames carry it only when it changes). */
     private var theme: FrameTheme? = null
@@ -175,7 +179,7 @@ class Host(
     }
 
     /** The JSON of the frame last drawn, for the debug bridge. */
-    fun frameJson(): String? = lastFrame
+    fun frameJson(): String? = lastFrame?.let { contract.encodeToString(Frame.serializer(), it) }
 
     /** Sends one event on dail-ui. */
     fun send(event: UiEvent) = pump.event { if (handle > 0) take(Native.event(handle, event.json().toString())) }
@@ -188,9 +192,12 @@ class Host(
         }
         val decoded = contract.decodeFromJsonElement(Answer.serializer(), answer)
         net.darii.dail.ui.labels = decoded.frame.labels
-        lastFrame = answer["frame"].toString()
         decoded.frame.theme?.let { theme = it }
-        state.value = Screen.Ready(decoded.frame, theme)
+        val taken = bodies.take(decoded.frame)
+        lastFrame = taken.frame
+        state.value = Screen.Ready(taken.frame, theme)
+        // A body this app does not hold (a frame was lost): the answer carries it (FLOW-15).
+        if (taken.missing) send(UiEvent.MissingBodies)
         decoded.externals.forEach { external ->
             // The schedule is the host's, with or without an activity.
             if (external.external == "schedule") {
