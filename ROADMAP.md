@@ -1522,7 +1522,7 @@ the desktop and the TUI share the session and gain too. All new text ships in th
 - [x] FLOW-15 (M) [mobile][kt][ios]: bodies cross once: an expanded body's blocks travel only when they change (keyed
   by blob and fold state); Kotlin draws them as lazy items and marks the frame types `@Immutable` (after FLOW-6),
   SwiftUI uses `Equatable` views. A frame contract change
-- [ ] FLOW-16 (S) [front][mobile][kt][ios]: the open message while its body loads: the card keeps its place, shows
+- [x] FLOW-16 (S) [front][mobile][kt][ios]: the open message while its body loads: the card keeps its place, shows
   *Loading…* only after 300 ms and then for at least 400 ms, says *Waiting for the connection* while its account is
   offline, and a failure says that a pull down tries again. No new control
 
