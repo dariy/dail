@@ -42,7 +42,8 @@ class ContractTest {
         val frames = fixtures("frames")
         val tick = { name: String -> strict.decodeFromString(Frame.serializer(), frames.getValue(name)).nextTickMs }
         assertEquals(null, tick("no_accounts"))
-        assertEquals(2_000L, tick("thread_360x800"))
+        // FLOW-16: that thread's body is still loading, so its next moment is Loading… at 300 ms.
+        assertEquals(300L, tick("thread_360x800"))
         frames.keys.forEach { name -> tick(name)?.let { assertTrue(name, it >= 50) } }
     }
 

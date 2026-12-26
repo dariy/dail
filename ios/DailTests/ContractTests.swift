@@ -34,7 +34,8 @@ final class ContractTests: XCTestCase {
             return frame.nextTickMs
         }
         XCTAssertNil(try tick("no_accounts"))
-        XCTAssertEqual(try tick("thread_360x800"), 2000)
+        // FLOW-16: that thread's body is still loading, so its next moment is Loading… at 300 ms.
+        XCTAssertEqual(try tick("thread_360x800"), 300)
         for name in frames.keys {
             if let ms = try tick(name) { XCTAssertGreaterThanOrEqual(ms, 50, name) }
         }
