@@ -1549,6 +1549,50 @@ the desktop and the TUI share the session and gain too. All new text ships in th
 
 ---
 
+## Wave 20 — Server blackout: "the mail goes on without the server"
+
+A linked device keeps a standby seed from `dail serve`: each account's endpoints, preset, identities, trusted
+certificates, mailbox roles, rules and synced settings, but no username and no password. When the server is down or
+out of reach, the user switches the device to a standby profile built from the seed, types each account's username
+and password, and works directly with the mail servers until the server is back. Design notes in
+[`docs/requests/2026-12-26-server-standby.md`](docs/requests/2026-12-26-server-standby.md); the ADR is accepted before
+any code. All new text ships in the 7 languages.
+
+**Exit criteria**
+- With the server stopped, a linked desktop and a linked phone each switch to standby, fetch new mail, triage, and
+  send, with passwords typed on the device and never sent to the server.
+- Standby runs the server's rules on new mail. A rule that also runs on the server later does no harm.
+- No message leaves twice: the server's scheduled sends wait for the server.
+- *The server is back* returns the device to the linked profile, which shows what standby did.
+- The seed holds no secret and no username (a test pins it), and holds only the device's accounts.
+
+- [ ] RES-0 (S) [docs]: ADR 0020 *standby profile*, amending ADR 0017: the seed, the companion `<name>-standby`
+  profile (SRV-10's pattern), passwords on the device in standby only, the switch and the return, cold or warm start,
+  the open questions of the design notes answered
+- [ ] RES-1 (M) [core][io]: the standby seed: derived from the mirrored state on each `RemoteSynced`, scoped to the
+  device, persisted on the device (a new golden profile, STORE-6); a test that it carries no secret and no username
+- [ ] RES-2 (M) [sync][io][cli][host]: the standby profile `<name>-standby`, created and refreshed from the seed;
+  its accounts wait for credentials; `dail --profile <name>-standby` and the hosts open it
+- [ ] RES-3 (S) [core][front]: `enter_standby` and `leave_standby` (`UserOnly`), the link's *standby* state, the
+  suggestion after the server is unreachable for a while; agent access, placement, reach, actions; a replay fixture
+- [ ] RES-4 (M) [front][gui][tui][mobile][kt][ios]: the credentials dialog per account: inherited host, port and
+  security shown, an endpoint changed since the last seed flagged, inherited certificate pins listed; the standby
+  banner on every front end
+- [ ] RES-5 (S) [core][sync]: rules in standby: run on fetch, a move of a message already moved counts as done, edits
+  per the ADR; the server's scheduled sends shown as waiting for the server and never sent from standby
+- [ ] RES-6 (M) [sync][host]: the return: standby probes the server with the linked profile's token, offers *The
+  server is back*, finishes its op queue and outbox, forgets the typed passwords unless kept, reopens the linked
+  profile and resyncs
+- [ ] RES-7 (M) [sync][io] *(if the ADR keeps it in this wave)*: warm standby: the standby cache starts from the mirror
+  (same IDs, held bodies), the sync matches rows by `(mailbox, uidvalidity, uid)`, and the linked profile's offline
+  queue replays into standby
+- [ ] RES-8 (M) [sync][tk]: scripted blackout tests: the server stops, standby fetches, triages and sends through the
+  fake IMAP and SMTP, the server comes back and converges; split brain (both running) with rules on both sides
+- [ ] RES-9 [user]: live check with `ai@darii.net`: stop `dail serve` on the home server, switch the desktop and the
+  phone to standby, read, triage and send, start the server, return
+
+---
+
 ## Roadmap — future waves (unordered within themes)
 
 **Responsiveness** (review of 2026-12-21)
