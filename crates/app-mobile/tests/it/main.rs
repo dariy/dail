@@ -17,6 +17,7 @@ mod folder_menu;
 mod frames;
 mod keys;
 mod list;
+mod loading;
 mod message_actions;
 mod overflow;
 mod palette;

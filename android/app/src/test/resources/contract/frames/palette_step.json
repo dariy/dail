@@ -53,7 +53,7 @@
     "title": "Inbox",
     "total": 2
   },
-  "next_tick_ms": 800000,
+  "next_tick_ms": 300,
   "palette": {
     "close": {
       "action": 115,
@@ -172,8 +172,8 @@
         "from": "Carol <carol@example.org>",
         "links": [],
         "message": "00000000-0000-0007-0000-000000000003",
+        "placeholder": true,
         "snippet": "Lunch at noon?",
-        "status": "Loading…",
         "to": "alice@example.com",
         "toggle": 100
       }

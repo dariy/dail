@@ -468,9 +468,16 @@ pub struct ReaderMessage {
     /// blocks of a `body_key` sends `missing_bodies`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub body: Option<Vec<DocBlock>>,
-    /// Why the body is missing (`Loading…`, a download error).
+    /// Why the body is missing (FLOW-16): nothing for its first 300 ms, then `Loading…` for at
+    /// least 400 ms; *Waiting for the connection* while its account is offline; a download error
+    /// that says a pull down tries again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
+    /// The message is expanded and its body is not drawn (FLOW-16): the app draws a placeholder
+    /// of at least one height under the header, holding `status` if any, so the card keeps its
+    /// place while the body loads.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub placeholder: bool,
     /// Its attachments.
     pub attachments: Vec<Attachment>,
     /// *Save all*, with two attachments or more.

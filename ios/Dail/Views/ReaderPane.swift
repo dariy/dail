@@ -221,6 +221,9 @@ struct MessageView: View, Equatable {
     let message: ReaderMessage
     let send: (UiEvent) -> Void
 
+    /// The least height of a body not drawn yet (FLOW-16): the card keeps its place while it loads.
+    static let placeholderHeight: CGFloat = 120
+
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.message == rhs.message }
 
     var body: some View {
@@ -239,7 +242,17 @@ struct MessageView: View, Equatable {
             .buttonStyle(.plain)
             .accessibilityAddTraits(message.expanded ? .isSelected : [])
             if message.expanded {
-                if let status = message.status { Text(verbatim: status).font(.footnote).italic() }
+                // FLOW-16: the card keeps its place while the body loads: at least one height,
+                // whatever the status says (nothing, Loading…, the connection, the failure); a
+                // long one grows it.
+                if message.placeholder == true {
+                    VStack(alignment: .leading) {
+                        if let status = message.status { Text(verbatim: status).font(.footnote).italic() }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: Self.placeholderHeight, alignment: .topLeading)
+                } else if let status = message.status {
+                    Text(verbatim: status).font(.footnote).italic()
+                }
                 if let images = message.images {
                     HStack {
                         Text(verbatim: images.text).font(.footnote)

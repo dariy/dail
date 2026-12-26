@@ -6,7 +6,7 @@
 
 use app_front::i18n;
 use app_front::i18n::Key as Text;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use app_core::document::FoldKind;
 use app_core::{
@@ -298,6 +298,9 @@ pub struct Mobile {
     autoread: app_front::autoread::AutoRead,
     /// The user's pull, while its spinner turns (FLOW-8).
     pull: Option<pull::Pull>,
+    /// The expanded messages of the open thread whose body is not drawn yet, and their moments
+    /// (FLOW-16).
+    loading: HashMap<MessageId, reader::Loading>,
     /// The keys of the bodies on screen, and whether the app holds their blocks (FLOW-15).
     sent: reader::Sent,
 }
@@ -389,6 +392,7 @@ impl Mobile {
             offered: false,
             autoread: app_front::autoread::AutoRead::default(),
             pull: None,
+            loading: HashMap::new(),
             sent: reader::Sent::new(clock()),
         }
     }
@@ -757,6 +761,8 @@ impl Mobile {
     /// - the top bar's `synced 2m ago · next in 45s`, when its age or countdown moves on;
     /// - the list's dates (`09:41`, `Nov 14`, the date groups), at local midnight;
     /// - the pull's spinner, at its cap (`pull::CAP_MS`) if what it waits for has not come;
+    /// - an open message's missing body (FLOW-16): *Loading…* at 300 ms, and its end 400 ms
+    ///   after it showed;
     /// - the fallback, the next minute of the clock, for ages with no due time of their own:
     ///   the settings (the synced settings' and the devices' ages, the Appearance preview's
     ///   times) and a query's result.
@@ -795,7 +801,13 @@ impl Mobile {
         let fallback = (state.view.settings.is_some() || self.result.is_some())
             .then(|| (now.div_euclid(MINUTE_MS) + 1).saturating_mul(MINUTE_MS));
         let pull = self.pull.as_ref().map(pull::Pull::ends_at).filter(future);
+        let loading = self
+            .loading
+            .values()
+            .map(reader::Loading::changes_at)
+            .filter(future);
         let due = sends
+            .chain(loading)
             .chain(
                 [
                     notice, undo, typing, connect, autoread, synced, dates, fallback, pull,
@@ -1392,6 +1404,7 @@ impl Mobile {
         if reader.is_none() {
             self.link = None;
             self.preview = None;
+            self.loading.clear();
         }
         let link = self.link_sheet();
         // The sheet goes with its drawer and its folder (deleted, account removed).

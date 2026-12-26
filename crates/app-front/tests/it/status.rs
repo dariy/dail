@@ -171,6 +171,36 @@ fn account_state_reports_failures_then_syncing_then_waiting_changes() {
         account_state(engine.state(), account),
         AccountState::Offline { waiting: 1 }
     );
+    assert!(app_front::status::waiting_for_connection(
+        engine.state(),
+        account
+    ));
+}
+
+#[test]
+fn an_account_waits_for_the_connection_when_offline_or_unreachable() {
+    use app_front::status::waiting_for_connection;
+    let mut state = synced_state();
+    let account = *state.accounts.keys().next().unwrap();
+    assert!(!waiting_for_connection(&state, account));
+    let issue = |error: &str| app_core::SyncIssue {
+        error: error.into(),
+        mailbox: None,
+        at_ms: 1,
+    };
+    let sync = state.status.sync.get_mut(&account).unwrap();
+    sync.last_error = Some(issue(
+        "IMAP imap.example.com:993: connect failed: Connection refused",
+    ));
+    assert!(waiting_for_connection(&state, account));
+    let sync = state.status.sync.get_mut(&account).unwrap();
+    sync.last_error = Some(issue(
+        "IMAP LOGIN failed: [AUTHENTICATIONFAILED] Invalid credentials",
+    ));
+    assert!(
+        !waiting_for_connection(&state, account),
+        "a refused password is no missing connection"
+    );
 }
 
 #[test]

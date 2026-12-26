@@ -7,7 +7,7 @@
 use app_core::{Command, MessageId, ThreadId};
 use app_mobile::UiEvent;
 
-use crate::support::{Phone, advance, inbox_of, requests_of};
+use crate::support::{Phone, advance, inbox_of, plain_body, requests_of};
 
 /// The inbox's threads with unread messages.
 fn unread_threads(phone: &Phone) -> Vec<ThreadId> {
@@ -34,8 +34,11 @@ fn unread_of(phone: &Phone, thread: ThreadId) -> Vec<MessageId> {
         .collect()
 }
 
-/// A phone with `thread` open, its first frame drawn and nothing submitted yet.
+/// A phone with `thread` open, its bodies read (FLOW-16: a missing one ticks of its own), its
+/// first frame drawn and nothing submitted yet.
 fn open(phone: &mut Phone, thread: ThreadId) {
+    let count = phone.state().threads[&thread].messages.len();
+    phone.bodies = Some(vec![plain_body("Lunch at noon?"); count]);
     phone.dispatch(Command::OpenThread { id: thread });
     phone.frame();
     phone.take();

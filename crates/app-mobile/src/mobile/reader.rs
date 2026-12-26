@@ -37,6 +37,32 @@ fn fold_label(kind: FoldKind) -> &'static str {
     }
 }
 
+/// How long a missing body shows nothing before *Loading…* (FLOW-16): a body that comes sooner
+/// appears without a flash.
+pub(super) const LOADING_AFTER_MS: i64 = 300;
+/// How long *Loading…* stays once shown, even if the body comes sooner (FLOW-16).
+pub(super) const LOADING_FOR_MS: i64 = 400;
+
+/// The moments of an expanded message whose body is not drawn yet (FLOW-16), kept by the
+/// presenter while it is: the state holds no time a fetch started.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Loading {
+    /// The first frame that showed the message expanded without its body.
+    seen: i64,
+    /// The frame that first said *Loading…*, if one did.
+    shown: Option<i64>,
+}
+
+impl Loading {
+    /// When the placeholder next changes with the clock alone: *Loading…* appears, or may end.
+    pub(super) fn changes_at(&self) -> i64 {
+        match self.shown {
+            None => self.seen.saturating_add(LOADING_AFTER_MS),
+            Some(at) => at.saturating_add(LOADING_FOR_MS),
+        }
+    }
+}
+
 /// The bodies the app holds (FLOW-15): an expanded body's blocks cross once, under a key, and
 /// later frames name the key only.
 ///
@@ -346,8 +372,14 @@ impl Mobile {
         budget: usize,
         palette: bool,
     ) -> Option<Reader> {
-        let thread = state.view.thread.and_then(|id| state.threads.get(&id))?;
+        let Some(thread) = state.view.thread.and_then(|id| state.threads.get(&id)) else {
+            self.loading.clear();
+            return None;
+        };
         let now = self.now_ms();
+        let waiting = app_front::status::waiting_for_connection(state, thread.account);
+        // The expanded messages whose body is not drawn in this frame (FLOW-16).
+        let mut placeholders = Vec::new();
         let envelopes: Vec<_> = thread
             .messages
             .iter()
@@ -423,8 +455,18 @@ impl Mobile {
                 .and_then(|b| b.document.as_ref())
                 .is_some_and(|d| !d.images().is_empty());
             let shown = pictures && state.settings.shows_images_from(&sender);
+            // FLOW-16: *Loading…*, once shown, stays its time even if the body has come.
+            let held = self
+                .loading
+                .get(&message.id)
+                .and_then(|l| l.shown)
+                .is_some_and(|at| now < at.saturating_add(LOADING_FOR_MS));
             let (body_key, body, status) = match (expanded, &loaded, &message.body) {
                 (false, _, _) => (None, None, None),
+                (true, Some(_), _) if held => {
+                    placeholders.push(message.id);
+                    (None, None, Some(i18n::s(Key::Loading).to_owned()))
+                }
                 (true, Some(loaded), _) => {
                     let mut doc = Doc {
                         mobile: self,
@@ -439,14 +481,35 @@ impl Mobile {
                     let (key, blocks) = self.sent.key(message.id, blocks);
                     (Some(key), blocks, None)
                 }
-                (true, None, BodyState::Failed { error }) => (
-                    None,
-                    None,
-                    Some(i18n::f(Key::BodyFailed, &[("error", &clean(error))])),
-                ),
-                (true, None, _) => (None, None, Some(i18n::s(Key::Loading).to_owned())),
+                // MISC-57: a pull on the open message fetches its failed bodies again.
+                (true, None, BodyState::Failed { error }) => {
+                    let error = clean(error);
+                    let error = error.trim_end_matches('.');
+                    (
+                        None,
+                        None,
+                        Some(i18n::f(Key::BodyFailedPull, &[("error", error)])),
+                    )
+                }
+                (true, None, _) => {
+                    placeholders.push(message.id);
+                    let loading = self.loading.entry(message.id).or_insert(Loading {
+                        seen: now,
+                        shown: None,
+                    });
+                    let status = if waiting {
+                        Some(i18n::s(Key::WaitingForConnection))
+                    } else if now >= loading.seen.saturating_add(LOADING_AFTER_MS) {
+                        loading.shown.get_or_insert(now);
+                        Some(i18n::s(Key::Loading))
+                    } else {
+                        None
+                    };
+                    (None, None, status.map(str::to_owned))
+                }
             };
-            let links = match (&loaded, expanded) {
+            let placeholder = expanded && body_key.is_none();
+            let links = match (&loaded, expanded && !held) {
                 (Some(loaded), true) => link_entries(loaded)
                     .into_iter()
                     .map(|(label, url)| Button {
@@ -457,7 +520,7 @@ impl Mobile {
                     .collect(),
                 _ => Vec::new(),
             };
-            let images = (expanded && pictures && !sender.is_empty()).then(|| {
+            let images = (expanded && !held && pictures && !sender.is_empty()).then(|| {
                 let who = clean(&sender);
                 let (text, label, cmd) = if shown {
                     (
@@ -493,9 +556,10 @@ impl Mobile {
                     },
                 }
             });
+            // FLOW-16: a held body's attachments (and *Save all*) wait with it.
             let files = loaded
                 .as_ref()
-                .filter(|_| expanded)
+                .filter(|_| expanded && !held)
                 .map(|b| b.attachments.clone())
                 .unwrap_or_default();
             let mut attachments = Vec::new();
@@ -550,6 +614,7 @@ impl Mobile {
                 body_key,
                 body,
                 status,
+                placeholder,
                 attachments,
                 save_all,
                 images,
@@ -557,6 +622,7 @@ impl Mobile {
                 actions,
             });
         }
+        self.loading.retain(|id, _| placeholders.contains(id));
         let close = self.button(
             "close",
             i18n::s(Key::CloseMessage),

@@ -294,6 +294,8 @@ data class ReaderMessage(
     @SerialName("body_key") val bodyKey: String? = null,
     val body: List<DocBlock>? = null,
     val status: String? = null,
+    // FLOW-16: expanded with its body not drawn: a placeholder of one fixed height holds `status`.
+    val placeholder: Boolean = false,
     val attachments: List<Attachment>,
     @SerialName("save_all") val saveAll: Button? = null,
     val images: ImagesBar? = null,

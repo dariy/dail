@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -368,6 +369,9 @@ private fun Toolbar(
     }
 }
 
+/** The least height of a body not drawn yet (FLOW-16): the card keeps its place while it loads. */
+private val BODY_PLACEHOLDER_HEIGHT = 120.dp
+
 @Composable
 private fun MessageHead(
     message: ReaderMessage,
@@ -419,7 +423,15 @@ private fun MessageHead(
             Spacer(Modifier.height(8.dp))
             return@Column
         }
-        message.status?.let { Text(it, Modifier.padding(vertical = 8.dp)) }
+        // FLOW-16: the card keeps its place while the body loads: at least one height, whatever
+        // the status says (nothing, Loading…, the connection, the failure); a long one grows it.
+        if (message.placeholder) {
+            Box(Modifier.fillMaxWidth().heightIn(min = BODY_PLACEHOLDER_HEIGHT)) {
+                message.status?.let { Text(it, Modifier.padding(vertical = 8.dp)) }
+            }
+        } else {
+            message.status?.let { Text(it, Modifier.padding(vertical = 8.dp)) }
+        }
         message.images?.let { images ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(images.text, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)

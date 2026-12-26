@@ -1850,6 +1850,10 @@
           "$ref": "#/$defs/MessageId",
           "description": "The message."
         },
+        "placeholder": {
+          "description": "The message is expanded and its body is not drawn (FLOW-16): the app draws a placeholder\nof at least one height under the header, holding `status` if any, so the card keeps its\nplace while the body loads.",
+          "type": "boolean"
+        },
         "save_all": {
           "anyOf": [
             {
@@ -1866,7 +1870,7 @@
           "type": "string"
         },
         "status": {
-          "description": "Why the body is missing (`Loading…`, a download error).",
+          "description": "Why the body is missing (FLOW-16): nothing for its first 300 ms, then `Loading…` for at\nleast 400 ms; *Waiting for the connection* while its account is offline; a download error\nthat says a pull down tries again.",
           "type": [
             "string",
             "null"

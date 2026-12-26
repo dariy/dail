@@ -2197,6 +2197,18 @@ with `Origin::Gui` and hands its frames to Compose as JSON.
   Meanwhile the card shows no body for that one frame, never for good. Kotlin draws each top-level block as a lazy
   item and marks the frame types `@Immutable`, and SwiftUI's cards and blocks are `Equatable` views, so a row or
   block equal to the last frame's is skipped.
+- **A body that loads** (FLOW-16, `reader::Loading`). An expanded message whose body is not drawn carries
+  `placeholder: true` (omitted when false), and the apps draw at least one height under its header (120 dp, 120 pt;
+  a long `status` or a large font grows it) holding `status`, so the card keeps its place. `status` says, first match: a failed download, `The body could not
+  be downloaded: … Pull down to try again.` (the pull on the open message fetches it again, MISC-57; the GUI and the
+  TUI, which have no pull, keep `BodyFailed`); *Waiting for the connection* at once while the account cannot reach
+  its server (`app_front::status::waiting_for_connection`: changes wait after failed attempts, or the last sync step's
+  error is `Cause::Network`); else nothing for the first 300 ms since the frame that first showed the message without
+  its body, then *Loading…*, which stays at least 400 ms once shown: a body that comes meanwhile waits for the end
+  (its links, pictures bar and attachments too), and one that comes within the 300 ms shows without a flash. The presenter keeps
+  those moments per message (`Mobile::loading`, its clock: the state holds no time a fetch started) while the
+  message is expanded without its body, and drops them once it is drawn, failed, collapsed or off screen; both
+  moments are causes of `next_tick_ms`. No new control.
 - **Ticks** (FLOW-7). `next_tick_ms` (`Mobile::next_tick_ms`) is the milliseconds until something on screen changes
   with the clock alone, at least 50 (a due time already past never spins), or `null` when nothing does: a change of
   state comes with a frame of its own. The host waits that long, re-armed by each frame (the newer frame cancels the
@@ -2206,7 +2218,8 @@ with `Origin::Gui` and hands its frames to Compose as JSON.
   (`ConnectFlow::grace_ends`); the open message's mark-as-read timer (a probe of a copy of `AutoRead`; none once it
   fired, or while hidden); the top bar's `synced 2m ago · next in 45s` when its age or its countdown moves on
   (`status::sync_text_changes_at`: the next whole minute, hour or day since the sync, `format::age_changes_at`; the
-  poll's next second, minute or hour, `format::until_changes_at`); the pull spinner's 15 s cap (FLOW-8); and the
+  poll's next second, minute or hour, `format::until_changes_at`); the pull spinner's 15 s cap (FLOW-8); a missing
+  body's *Loading…* at 300 ms and its end 400 ms after it showed (FLOW-16); and the
   list's dates and date groups at local midnight (`format::next_local_midnight`, early rather than late when the
   offset changes that night). One fallback has no due time of its own: while the settings or a query's result is open, the next minute of the clock (the
   synced settings' and the devices' ages, *checked 5m ago*, the Appearance preview's times). A quiet inbox so makes

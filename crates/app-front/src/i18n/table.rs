@@ -2733,6 +2733,22 @@ strings! {
         "Não foi possível baixar a mensagem: {error}",
         "Não foi possível transferir a mensagem: {error}",
         "Epistula deprimi non potuit: {error}";
+    BodyFailedPull:
+        "The body could not be downloaded: {error}. Pull down to try again.",
+        "Le message n’a pas pu être téléchargé : {error}. Tirez vers le bas pour réessayer.",
+        "No se pudo descargar el mensaje: {error}. Desliza hacia abajo para volver a intentarlo.",
+        "Mesajul nu a putut fi descărcat: {error}. Trageți în jos pentru a încerca din nou.",
+        "Não foi possível baixar a mensagem: {error}. Puxe para baixo para tentar de novo.",
+        "Não foi possível transferir a mensagem: {error}. Puxe para baixo para tentar novamente.",
+        "Epistula deprimi non potuit: {error}. Deorsum trahe ut iterum temptes.";
+    WaitingForConnection:
+        "Waiting for the connection",
+        "En attente de la connexion",
+        "Esperando la conexión",
+        "Se așteaptă conexiunea",
+        "Aguardando a conexão",
+        "À espera da ligação",
+        "Conexio exspectatur";
     ActionFrom:
         "{action} from {sender}",
         "{action} de {sender}",

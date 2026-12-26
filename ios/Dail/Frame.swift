@@ -303,6 +303,9 @@ struct ReaderMessage: Codable, Equatable {
     let bodyKey: String?
     var body: [DocBlock]?
     let status: String?
+    /// FLOW-16: expanded with its body not drawn: a placeholder of one fixed height holds
+    /// `status` (absent means false).
+    let placeholder: Bool?
     let attachments: [Attachment]
     let saveAll: ActionButton?
     let images: ImagesBar?
@@ -311,7 +314,8 @@ struct ReaderMessage: Codable, Equatable {
     let actions: [ActionButton]
 
     enum CodingKeys: String, CodingKey {
-        case message, from, to, date, expanded, toggle, snippet, body, status, attachments, images, links, actions
+        case message, from, to, date, expanded, toggle, snippet, body, status, placeholder, attachments, images, links,
+            actions
         case saveAll = "save_all"
         case bodyKey = "body_key"
     }
