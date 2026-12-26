@@ -33,15 +33,32 @@ jobs:
           path: fuzz/corpus/${{ matrix.target }}
           key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
           restore-keys: fuzz-corpus-${{ matrix.target }}-
-      - run: cargo +nightly fuzz run ${{ matrix.target }} -O -- -max_total_time=600 -rss_limit_mb=2048 -timeout=30
+      # cargo-fuzz comes as a musl binary and builds for its own host by default: name the gnu target, as the
+      # sanitizer cannot link a static libc (and nightly has no musl std installed).
+      - id: fuzz
+        run: >-
+          cargo +nightly fuzz run ${{ matrix.target }} -O --target x86_64-unknown-linux-gnu --
+          -max_total_time=600 -rss_limit_mb=2048 -timeout=30
         working-directory: fuzz
+      # Only an input libFuzzer wrote (crash, timeout, oom) is a finding; a build failure leaves none and fails the
+      # job without an issue.
+      - id: crash
+        if: failure() && steps.fuzz.outcome == 'failure'
+        run: |
+          dir="fuzz/artifacts/${{ matrix.target }}"
+          if [ -d "$dir" ] && [ -n "$(find "$dir" -type f -print -quit)" ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::the fuzz step failed without a crash input (build or setup failure)"
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
+        if: failure() && steps.crash.outputs.found == 'true'
         with:
           name: fuzz-${{ matrix.target }}-crash
           path: fuzz/artifacts/${{ matrix.target }}
       - name: Report the crash
-        if: failure()
+        if: failure() && steps.crash.outputs.found == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
