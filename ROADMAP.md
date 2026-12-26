@@ -1552,45 +1552,48 @@ the desktop and the TUI share the session and gain too. All new text ships in th
 
 ## Wave 20 — Server blackout: "the mail goes on without the server"
 
-A linked device keeps a standby seed from `dail serve`: each account's endpoints, preset, identities, trusted
-certificates, mailbox roles, rules and synced settings, but no username and no password. When the server is down or
-out of reach, the user switches the device to a standby profile built from the seed, types each account's username
-and password, and works directly with the mail servers until the server is back. Design notes in
-[`docs/requests/2026-12-26-server-standby.md`](docs/requests/2026-12-26-server-standby.md); the ADR is accepted before
-any code. All new text ships in the 7 languages.
+A linked device keeps its one profile. Per account, the user may also keep the username and password on the device,
+typed there and never sent to the server. While the server is unreachable, those accounts go direct: the device
+syncs, runs the server's rules and sends by itself, starting from its mirror, and goes back to the server on its own
+when it answers. The server never hands a device a password or a username. Design notes in
+[`docs/requests/2026-12-26-server-blackout.md`](docs/requests/2026-12-26-server-blackout.md); ADR 0017 *Amendment 3*
+is accepted before any code. All new text ships in the 7 languages.
 
 **Exit criteria**
-- With the server stopped, a linked desktop and a linked phone each switch to standby, fetch new mail, triage, and
-  send, with passwords typed on the device and never sent to the server.
-- Standby runs the server's rules on new mail. A rule that also runs on the server later does no harm.
-- No message leaves twice: the server's scheduled sends wait for the server.
-- *The server is back* returns the device to the linked profile, which shows what standby did.
-- The seed holds no secret and no username (a test pins it), and holds only the device's accounts.
+- With the server stopped, a linked desktop and a linked phone that hold credentials go direct without a question,
+  fetch new mail, triage and send. When the server is back they return on their own and show the server's state.
+- A device without credentials, or after *Remove from this device*, behaves as today: cached mail, queued triage.
+- While the server answers, no device talks to the mail servers, even with credentials.
+- With the server running but out of this device's reach, both sync without conflict: rules do no harm twice, and no
+  message leaves twice.
+- No device state holds a password or a username (a test pins it): devices store the e-mail address, the display name
+  and the dail account ID.
 
-- [ ] RES-0 (S) [docs]: ADR 0020 *standby profile*, amending ADR 0017: the seed, the companion `<name>-standby`
-  profile (SRV-10's pattern), passwords on the device in standby only, the switch and the return, cold or warm start,
-  the open questions of the design notes answered
-- [ ] RES-1 (M) [core][io]: the standby seed: derived from the mirrored state on each `RemoteSynced`, scoped to the
-  device, persisted on the device (a new golden profile, STORE-6); a test that it carries no secret and no username
-- [ ] RES-2 (M) [sync][io][cli][host]: the standby profile `<name>-standby`, created and refreshed from the seed;
-  its accounts wait for credentials; `dail --profile <name>-standby` and the hosts open it
-- [ ] RES-3 (S) [core][front]: `enter_standby` and `leave_standby` (`UserOnly`), the link's *standby* state, the
-  suggestion after the server is unreachable for a while; agent access, placement, reach, actions; a replay fixture
-- [ ] RES-4 (M) [front][gui][tui][mobile][kt][ios]: the credentials dialog per account: inherited host, port and
-  security shown, an endpoint changed since the last seed flagged, inherited certificate pins listed; the standby
-  banner on every front end
-- [ ] RES-5 (S) [core][sync]: rules in standby: run on fetch, a move of a message already moved counts as done, edits
-  per the ADR; the server's scheduled sends shown as waiting for the server and never sent from standby
-- [ ] RES-6 (M) [sync][host]: the return: standby probes the server with the linked profile's token, offers *The
-  server is back*, finishes its op queue and outbox, forgets the typed passwords unless kept, reopens the linked
-  profile and resyncs
-- [ ] RES-7 (M) [sync][io] *(if the ADR keeps it in this wave)*: warm standby: the standby cache starts from the mirror
-  (same IDs, held bodies), the sync matches rows by `(mailbox, uidvalidity, uid)`, and the linked profile's offline
-  queue replays into standby
-- [ ] RES-8 (M) [sync][tk]: scripted blackout tests: the server stops, standby fetches, triages and sends through the
-  fake IMAP and SMTP, the server comes back and converges; split brain (both running) with rules on both sides
-- [ ] RES-9 [user]: live check with `ai@darii.net`: stop `dail serve` on the home server, switch the desktop and the
-  phone to standby, read, triage and send, start the server, return
+- [ ] RES-0 (S) [docs]: ADR 0017 *Amendment 3*: device credentials and direct mode, the situations of the design notes,
+  the return, and the revoked-device caveat
+- [ ] RES-1 (M) [core][io]: `Account.login` (the username; missing means the e-mail address), kept on the server and
+  left out of every device's state by `scope_state`; a golden profile and its migration (STORE-6); a test that device
+  state carries no username and no secret
+- [ ] RES-2 (M) [core][sync][front]: `set_device_credentials` and `forget_device_credentials` (`UserOnly`,
+  `Placement::Client`, never on the wire: a test), stored in the device's `SecretStore`, one test login on entry;
+  `set_password` from a device offers to keep the new password too; a revoked device or an account leaving its scope
+  deletes them; agent access, reach, actions; a replay fixture
+- [ ] RES-3 (M) [core]: direct mode per account: lifted from mirror mode when the device holds credentials and the link
+  has been offline for the grace period; sync from the mirrored cursors; rules on fetch; the offline queue's entries of
+  direct accounts run directly and leave it; rule, account and device commands queued or refused as offline; *send
+  later* refused with a reason; the server's scheduled sends never sent; replay fixtures
+- [ ] RES-4 (M) [sync][host]: the direct connections from the mirrored endpoints, the device credentials and the
+  account's trusted certificates; the server probed meanwhile; the return without asking after `hello` and a full
+  resync: finish direct ops and sends, take the server's state, switch
+- [ ] RES-5 (M) [front][gui][tui][mobile][kt][ios]: per account *On the server only* / *Also on this device* and
+  *Remove from this device*; the credentials dialog (username and password; host, port and security shown; an endpoint
+  changed since last time flagged; inherited certificate pins listed); the link chip and account rows say *Direct*;
+  *Password needed on this device*
+- [ ] RES-6 (M) [sync][tk]: scripted tests of the design notes' situations: server down with and without
+  credentials, split brain with rules and sends on both sides, a flapping link, a wrong password, credentials removed
+  while direct, the return
+- [ ] RES-7 [user]: live check with `ai@darii.net`: stop `dail serve` on the home server, the desktop and the phone go
+  direct, read, triage and send, start the server, both return
 
 ---
 
