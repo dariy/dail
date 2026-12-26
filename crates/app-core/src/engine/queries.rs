@@ -6,7 +6,7 @@
 use serde_json::{Value, json};
 
 use crate::error::CoreError;
-use crate::event::Effect;
+use crate::event::{Effect, EffectClass};
 use crate::ids::{AccountId, MailboxId, MessageId, ThreadId};
 use crate::listing::{self, ThreadSummary};
 use crate::message::{BodyState, Envelope, Thread};
@@ -219,15 +219,26 @@ impl Engine {
         })
     }
 
-    /// `FetchBody` effects for messages without a cached body that are not being downloaded.
-    /// Queries do not change state, so the downloads are not recorded in
-    /// `status.bodies_in_flight`.
+    /// Interactive `FetchBody` effects for messages without a cached body. Queries do not
+    /// change state, so the downloads are not recorded in `status.bodies_in_flight`; a body in
+    /// flight is asked for again, so that the lane raises a pre-load of it in place (ADR 0018,
+    /// the lane keeps one fetch per message). [`Self::claim_query_bodies`] keeps the next
+    /// navigation from dropping them.
     fn body_downloads<'a>(&self, envelopes: impl Iterator<Item = &'a Envelope>) -> Vec<Effect> {
         envelopes
             .filter(|e| !matches!(e.body, BodyState::Fetched { .. }))
-            .filter(|e| !self.state.status.bodies_in_flight.contains(&e.id))
-            .filter_map(|e| self.body_fetch_effect(e.id))
+            .filter_map(|e| self.body_fetch_effect(e.id, EffectClass::Interactive))
             .collect()
+    }
+
+    /// The bodies a query downloads are no longer pre-loads a navigation may drop: someone
+    /// waits for them. Only the engine's derived pre-load set changes, never the state.
+    pub(super) fn claim_query_bodies(&mut self, outcome: &Outcome) {
+        for effect in &outcome.effects {
+            if let Effect::FetchBody { message, .. } = effect {
+                self.claim_body(*message);
+            }
+        }
     }
 
     /// One message for `get_thread` / `get_message`. With `include_body`, a cached body is

@@ -342,7 +342,7 @@ async fn an_open_promotes_a_queued_pre_load_and_each_body_is_fetched_once() {
                 "date_ms": 1_699_000_000_000_i64 + i64::from(uid)})
         })
         .collect();
-    // The INBOX pre-loads its three unread bodies, newest (UID 3) first, in the background.
+    // The INBOX pre-loads its three unread bodies, newest (UID 3) first, as `maintenance`.
     session
         .ingest(event(
             json!({"event": "envelopes_fetched", "args": {"account": account,
@@ -374,17 +374,17 @@ async fn an_open_promotes_a_queued_pre_load_and_each_body_is_fetched_once() {
         .executed()
         .into_iter()
         .filter_map(|effect| match effect {
-            Effect::FetchBody {
-                uid, background, ..
-            } => Some((uid, background)),
+            Effect::FetchBody { uid, class, .. } => {
+                Some((uid, class == app_core::EffectClass::Interactive))
+            }
             _ => None,
         })
         .collect();
     let mut uids: Vec<u32> = fetches.iter().map(|(uid, _)| *uid).collect();
     let position = |wanted| uids.iter().position(|uid| *uid == wanted).unwrap();
     assert!(
-        fetches.contains(&(1, false)),
-        "the open is in the foreground: {fetches:?}"
+        fetches.contains(&(1, true)),
+        "the open is interactive: {fetches:?}"
     );
     assert!(
         position(1) < position(2),

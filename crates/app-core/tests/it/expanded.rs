@@ -27,16 +27,14 @@ fn opened() -> (Mail, [app_core::MessageId; 2]) {
     (m, [first, reply])
 }
 
-/// The `FetchBody` effects: message and background flag.
+/// The `FetchBody` effects: message, and whether it is a pre-load (not interactive).
 fn fetches(effects: &[Effect]) -> Vec<(app_core::MessageId, bool)> {
     effects
         .iter()
         .filter_map(|effect| match effect {
-            Effect::FetchBody {
-                message,
-                background,
-                ..
-            } => Some((*message, *background)),
+            Effect::FetchBody { message, class, .. } => {
+                Some((*message, *class != app_core::EffectClass::Interactive))
+            }
             _ => None,
         })
         .collect()

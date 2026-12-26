@@ -19,6 +19,7 @@ mod discovery;
 mod draft_saves;
 mod drafts;
 mod edit_draft;
+mod effect_classes;
 mod empty_trash;
 mod engine;
 mod envelopes;

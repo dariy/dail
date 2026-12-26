@@ -46,7 +46,7 @@ pub use draft::{
 };
 pub use engine::{Change, Diff, Engine, PREFETCH_MAX_BYTES, Preview};
 pub use error::CoreError;
-pub use event::{Effect, Event, FolderAction, MailDelta, PersistDelta, SentCopy};
+pub use event::{Effect, EffectClass, Event, FolderAction, MailDelta, PersistDelta, SentCopy};
 pub use history::{History, HistoryEntry};
 pub use ids::{
     AccountId, ApprovalId, DeviceId, DraftId, IdGen, MailboxId, MessageId, OpId, RequestId, RuleId,

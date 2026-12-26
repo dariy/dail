@@ -1527,12 +1527,13 @@ the desktop and the TUI share the session and gain too. All new text ships in th
   offline, and a failure says that a pull down tries again. No new control
 
 ### C — Architecture (each ADR accepted before its code)
-- [ ] FLOW-17 (M) [docs][core][sync]: an ADR and its first step: every `Effect` has a class (interactive, soon,
+- [x] FLOW-17 (M) [docs][core][sync]: an ADR and its first step: every `Effect` has a class (interactive, soon,
   maintenance, bulk) chosen by the engine; only read-only effects pass others; ageing for bulk work; pre-loads the user
   moved away from are dropped before they start. The class replaces `FetchBody.background`
 - [ ] FLOW-18 (M) [sync][core]: an IMAP connection of its own for an account's interactive effects, opened on first use
   and closed after 5 idle minutes, with each server's connection limit as preset data (Gmail's 15 and Hostinger's
-  limit checked first)
+  limit checked first); the opened mailbox's envelope fetch already queued by a round is raised to interactive (ADR 0018,
+  *Consequences*)
 - [ ] FLOW-19 (L) [docs][core][sync]: an ADR and its change: a state published without a copy: the engine knows whether
   an input changed anything, and the published state shares what did not change (`Arc` with copy-on-write). Today:
   10.9 ms of copy and 6.0 ms of compare per change at 20k messages

@@ -28,14 +28,14 @@ fn thread(m: &Mail, path: &str, uid: u32) -> ThreadId {
     m.thread_of(m.message(path, uid))
 }
 
-/// The UIDs of the background body fetches in `effects`, in order.
+/// The UIDs of the pre-loads (class `soon`) in `effects`, in order.
 fn preloaded(effects: &[Effect]) -> Vec<u32> {
     effects
         .iter()
         .filter_map(|e| match e {
             Effect::FetchBody {
                 uid,
-                background: true,
+                class: app_core::EffectClass::Soon,
                 ..
             } => Some(*uid),
             _ => None,
@@ -71,8 +71,9 @@ fn navigating_one_list_preloads_as_before() {
     // UID 2 opens in front; UID 1 below is the one new pre-load (3 is in flight).
     assert_eq!(open_uid(&mut m, "INBOX", 2), vec![1]);
     m.run(Command::CloseThread {}).unwrap();
-    // Everything around UID 3 is in flight or fetching already.
-    assert!(select_uid(&mut m, "INBOX", 3).is_empty());
+    // Moving to UID 2 dropped the pre-loads of UIDs 7 to 4 (ADR 0018); going up to UID 3 asks
+    // again for those ahead of it. UID 2 is in flight, UID 3 still pre-loading.
+    assert_eq!(select_uid(&mut m, "INBOX", 3), vec![4, 5, 6]);
 }
 
 #[test]

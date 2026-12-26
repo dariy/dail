@@ -757,6 +757,14 @@ pub enum Effect {
         since_uid: Option<u32>,
         /// Maximum number of envelopes (`settings.initial_window`).
         limit: u32,
+        /// Who waits for it (ADR 0018): `maintenance` (left out) for polls and rounds,
+        /// `interactive` for the mailbox just opened, which then runs before the work queued
+        /// ahead of it on the account's lane.
+        #[serde(
+            default = "EffectClass::maintenance",
+            skip_serializing_if = "EffectClass::is_maintenance"
+        )]
+        class: EffectClass,
     },
     /// Re-read the flags of the cached UIDs `from_uid..=to_uid` (`UID FETCH from:to (FLAGS)`);
     /// UIDs that no longer exist were expunged.
@@ -795,10 +803,14 @@ pub enum Effect {
         uid_validity: u32,
         /// The message's UID.
         uid: u32,
-        /// A pre-load nobody waits on (unread prefetch, the selection's neighbours, MISC-29):
-        /// the runtime runs it after every other effect queued for the account.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        background: bool,
+        /// Who waits for it (ADR 0018): `interactive` (left out) for a body the reader shows,
+        /// `soon` for a pre-load around the selection or a reply's original, `maintenance`
+        /// for the unread INBOX pre-load. The account's lane runs higher classes first.
+        #[serde(
+            default = "EffectClass::interactive",
+            skip_serializing_if = "EffectClass::is_interactive"
+        )]
+        class: EffectClass,
     },
     /// Send a draft: render `message` (Bcc only in the envelope), submit it over SMTP to every
     /// `To`/`Cc`/`Bcc` recipient, then `APPEND` the copy (with Bcc) to `sent_copy` if given.
@@ -1100,6 +1112,58 @@ pub enum Effect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         secret: Option<SecretRef>,
     },
+    /// Forget the pre-loads of `messages` that have not started (ADR 0018): the user moved away
+    /// from them. The account's lane removes every queued `FetchBody` of them of class `soon`
+    /// or lower when this effect reaches it; it never runs on the server, and a fetch that runs
+    /// already is not stopped. The engine has taken the messages out of
+    /// `status.bodies_in_flight`.
+    DropPreloads {
+        /// The account.
+        account: AccountId,
+        /// The messages whose pre-loads are no longer wanted.
+        messages: Vec<MessageId>,
+    },
+}
+
+/// Who waits for an effect (ADR 0018), chosen by the engine. An account's lane runs the
+/// higher classes first; ordered from low (`Bulk`) to high (`Interactive`).
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum EffectClass {
+    /// Long work in small steps: history backfill, compaction, update downloads.
+    Bulk,
+    /// Nobody asked just now: polls, full rounds, resyncs, IDLE wakes, the unread pre-load.
+    Maintenance,
+    /// The user caused it but does not watch it: triage reaching the server, draft saves,
+    /// pre-loads around the selection, the quoted original of a reply.
+    Soon,
+    /// The user or an agent waits to see the result: the bodies the reader shows, the mailbox
+    /// just opened, the active search, a send, a test of an account.
+    Interactive,
+}
+
+impl EffectClass {
+    /// The default class of `FetchBody`.
+    pub const fn interactive() -> Self {
+        Self::Interactive
+    }
+
+    /// The default class of `FetchEnvelopes`.
+    pub const fn maintenance() -> Self {
+        Self::Maintenance
+    }
+
+    /// Whether this is `Interactive` (left out of `FetchBody`'s JSON).
+    pub const fn is_interactive(&self) -> bool {
+        matches!(self, Self::Interactive)
+    }
+
+    /// Whether this is `Maintenance` (left out of `FetchEnvelopes`'s JSON).
+    pub const fn is_maintenance(&self) -> bool {
+        matches!(self, Self::Maintenance)
+    }
 }
 
 impl Effect {
@@ -1140,6 +1204,103 @@ impl Effect {
             Self::ProbeServer { .. } => "probe_server",
             Self::PairWithServer { .. } => "pair_with_server",
             Self::DisconnectServer { .. } => "disconnect_server",
+            Self::DropPreloads { .. } => "drop_preloads",
+        }
+    }
+
+    /// Who waits for the effect (ADR 0018): an account's lane runs higher classes first, among
+    /// the effects that may run ([`Self::passes`]). `FetchBody` and `FetchEnvelopes` carry
+    /// the class the engine chose by cause; every other variant has one class. On the lookup
+    /// and update lanes nothing passes, so the class only documents intent there; timers and
+    /// watches run beside the lanes.
+    pub const fn class(&self) -> EffectClass {
+        match self {
+            Self::FetchBody { class, .. } | Self::FetchEnvelopes { class, .. } => *class,
+            Self::VerifyAccount { .. }
+            | Self::SmtpSend { .. }
+            | Self::ReadDraft { .. }
+            | Self::DiscoverServers { .. }
+            | Self::SearchIndex { .. }
+            | Self::SearchMailbox { .. }
+            | Self::OpenPairing { .. }
+            | Self::ProbeServer { .. }
+            | Self::PairWithServer { .. }
+            | Self::DropPreloads { .. } => EffectClass::Interactive,
+            Self::PersistState { .. }
+            | Self::StoreSecret { .. }
+            | Self::DeleteSecret { .. }
+            | Self::SaveDraft { .. }
+            | Self::DeleteDraft { .. }
+            | Self::ManageFolder { .. }
+            | Self::WriteSettingsBlob { .. }
+            | Self::InspectAttachment { .. }
+            | Self::SaveAttachments { .. }
+            | Self::RunRemoteOp { .. }
+            | Self::InstallUpdate { .. }
+            | Self::RevokeDevice { .. }
+            | Self::SetDeviceAccounts { .. }
+            | Self::DisconnectServer { .. } => EffectClass::Soon,
+            Self::ScheduleTick { .. }
+            | Self::ListMailboxes { .. }
+            | Self::ResyncFlags { .. }
+            | Self::ReadSettingsBlob { .. }
+            | Self::WatchMailbox { .. }
+            | Self::CheckForUpdates { .. } => EffectClass::Maintenance,
+            Self::CompactStore { .. } | Self::FetchOlder { .. } | Self::DownloadUpdate { .. } => {
+                EffectClass::Bulk
+            }
+        }
+    }
+
+    /// Whether the effect may run before effects queued on its lane earlier (ADR 0018): only
+    /// effects that are read-only on the server and whose results merge the same in any order.
+    /// Every other effect keeps the lane's order, which the modseq rule (`resync_flags`), draft
+    /// deletes after saves and the op queue rely on. `FetchEnvelopes` passes only when
+    /// interactive (the mailbox just opened). `DropPreloads` is handled when it reaches the
+    /// lane and never queued; timers and watches run beside the lanes.
+    pub const fn passes(&self) -> bool {
+        match self {
+            Self::FetchBody { .. } | Self::SearchIndex { .. } | Self::SearchMailbox { .. } => true,
+            Self::FetchEnvelopes { class, .. } => matches!(class, EffectClass::Interactive),
+            Self::PersistState { .. }
+            | Self::ScheduleTick { .. }
+            | Self::StoreSecret { .. }
+            | Self::DeleteSecret { .. }
+            | Self::VerifyAccount { .. }
+            | Self::ListMailboxes { .. }
+            | Self::ResyncFlags { .. }
+            | Self::SmtpSend { .. }
+            | Self::SaveDraft { .. }
+            | Self::DeleteDraft { .. }
+            | Self::ManageFolder { .. }
+            | Self::ReadSettingsBlob { .. }
+            | Self::WriteSettingsBlob { .. }
+            | Self::InspectAttachment { .. }
+            | Self::ReadDraft { .. }
+            | Self::DiscoverServers { .. }
+            | Self::CompactStore { .. }
+            | Self::FetchOlder { .. }
+            | Self::WatchMailbox { .. }
+            | Self::SaveAttachments { .. }
+            | Self::RunRemoteOp { .. }
+            | Self::CheckForUpdates { .. }
+            | Self::DownloadUpdate { .. }
+            | Self::InstallUpdate { .. }
+            | Self::OpenPairing { .. }
+            | Self::RevokeDevice { .. }
+            | Self::SetDeviceAccounts { .. }
+            | Self::ProbeServer { .. }
+            | Self::PairWithServer { .. }
+            | Self::DisconnectServer { .. }
+            | Self::DropPreloads { .. } => false,
+        }
+    }
+
+    /// Raises the class of a `FetchBody` or `FetchEnvelopes` to `class` if it is higher (a
+    /// lane's promotion, ADR 0018); the class of every other variant is fixed.
+    pub fn raise_class(&mut self, class: EffectClass) {
+        if let Self::FetchBody { class: own, .. } | Self::FetchEnvelopes { class: own, .. } = self {
+            *own = (*own).max(class);
         }
     }
 
@@ -1187,7 +1348,8 @@ impl Effect {
             | Self::SearchMailbox { .. }
             | Self::OpenPairing { .. }
             | Self::RevokeDevice { .. }
-            | Self::SetDeviceAccounts { .. } => false,
+            | Self::SetDeviceAccounts { .. }
+            | Self::DropPreloads { .. } => false,
         }
     }
 
@@ -1206,6 +1368,9 @@ impl Effect {
             | Self::InstallUpdate { .. } => Event::UpdateFailed { reason: error },
             // A timer cannot fail meaningfully; deliver the tick so scheduled work still runs.
             Self::ScheduleTick { at_ms } => Event::Tick { now_ms: *at_ms },
+            // Never runs (the lane handles it when queued, a backend does nothing): a tick from
+            // before every due time, which changes nothing.
+            Self::DropPreloads { .. } => Event::Tick { now_ms: 0 },
             Self::StoreSecret { account, .. } | Self::DeleteSecret { account, .. } => {
                 Event::SecretFailed {
                     account: *account,

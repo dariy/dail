@@ -6,7 +6,7 @@ use indexmap::IndexSet;
 
 use crate::ctx::Ctx;
 use crate::error::CoreError;
-use crate::event::{Effect, MailDelta, PersistDelta};
+use crate::event::{Effect, EffectClass, MailDelta, PersistDelta};
 use crate::ids::{AccountId, ApprovalId, DraftId, IdGen, MailboxId, MessageId, OpId, ThreadId};
 use crate::mailbox::{Mailbox, MailboxRole, RemoteMailbox, assign_roles};
 use crate::message::{BodyState, Flags, RemoteEnvelope, Thread, UidFlags, UidRange};
@@ -378,7 +378,7 @@ impl Engine {
             .collect();
         fetched
             .into_iter()
-            .filter_map(|id| self.refresh(id))
+            .filter_map(|id| self.refresh_shown_now(id))
             .collect()
     }
 
@@ -532,6 +532,15 @@ impl Engine {
         self.start_fetch(mailbox)
     }
 
+    /// [`Self::refresh`] of the mailbox the user just opened or sees (`open_mailbox`,
+    /// `sync_now`'s open mailbox, FLOW-9): interactive, so it runs before the work queued ahead
+    /// of it on the account's lane (ADR 0018).
+    pub(super) fn refresh_shown_now(&mut self, mailbox: MailboxId) -> Option<Effect> {
+        let mut effect = self.refresh(mailbox)?;
+        effect.raise_class(EffectClass::Interactive);
+        Some(effect)
+    }
+
     /// One sync effect of `account` completed (or failed). When none are left, the round is
     /// done.
     fn end_sync_effect(&mut self, account: AccountId, now_ms: i64) {
@@ -558,6 +567,7 @@ impl Engine {
             uid_validity: mailbox.uid_validity,
             since_uid: mailbox.uid_validity.and(mailbox.uid_next),
             limit,
+            class: EffectClass::Maintenance,
         })
     }
 
@@ -820,9 +830,11 @@ impl Engine {
     /// server no longer has (expunged). Ignored if UIDVALIDITY changed meanwhile.
     ///
     /// The server's mod-sequence is kept for the next resync only if this one covered every
-    /// cached message of the mailbox. An account's effects run in order, so a cached message
-    /// outside the range came from a fetch that ran before this resync's `SELECT` but was merged
-    /// after the resync was emitted: a change between that fetch and the `SELECT` lies below the
+    /// cached message of the mailbox. The lane reports each result before the next effect
+    /// starts; a fetch queued before the resync still runs before it (the resync keeps its
+    /// order, ADR 0018), and a fetch that passes it runs before its `SELECT` too. So a cached
+    /// message outside the range came from a fetch that ran before this resync's `SELECT` but
+    /// was merged after the resync was emitted: a change between that fetch and the `SELECT` lies below the
     /// new mod-sequence, and `CHANGEDSINCE` would never report it. The old one stays (that fetch
     /// ran after the resync it came from); lowering it is always safe.
     pub(super) fn ingest_flags_changed(
@@ -938,6 +950,8 @@ impl Engine {
         receipt: CommandReceipt,
     ) -> Outcome {
         self.state.status.bodies_in_flight.remove(&message);
+        self.preloaded.remove(&message);
+        self.prefetched.remove(&message);
         let Some(envelope) = self.state.messages.get_mut(&message) else {
             return Outcome::new(receipt.affecting(EntityRef::Status));
         };
@@ -989,45 +1003,54 @@ impl Engine {
                 self.state.messages.get(&id).is_some_and(|m| {
                     m.body == BodyState::NotFetched && m.size <= PREFETCH_MAX_BYTES
                 });
-            if wanted && let Some(fetch) = self.start_background_fetch(id) {
+            if wanted && let Some(fetch) = self.start_body_fetch(id, EffectClass::Maintenance) {
+                self.prefetched.insert(id);
                 effects.push(fetch);
             }
         }
         effects
     }
 
-    /// The `FetchBody` effect for `message`, unless it is already in flight.
-    pub(super) fn start_body_fetch(&mut self, message: MessageId) -> Option<Effect> {
+    /// The `FetchBody` effect for `message` of `class` (ADR 0018), unless it is already in
+    /// flight.
+    pub(super) fn start_body_fetch(
+        &mut self,
+        message: MessageId,
+        class: EffectClass,
+    ) -> Option<Effect> {
         if self.state.status.bodies_in_flight.contains(&message) {
             return None;
         }
-        let effect = self.body_fetch_effect(message)?;
+        let effect = self.body_fetch_effect(message, class)?;
         self.state.status.bodies_in_flight.insert(message);
         Some(effect)
     }
 
-    /// The foreground `FetchBody` effect for a body the user wants to read (`open_thread`,
-    /// `expand_messages`), emitted even while the body is in flight (FLOW-2): a background
-    /// pre-load of it may still wait in its lane behind other work, and the lane promotes it. The
-    /// lane keeps one fetch per message, so a duplicate of a fetch it has queued or runs is
-    /// dropped there.
+    /// The interactive `FetchBody` effect for a body the user wants to read (`open_thread`,
+    /// `expand_messages`), emitted even while the body is in flight (FLOW-2): a pre-load of it
+    /// may still wait in its lane behind other work, and the lane raises its class (ADR 0018).
+    /// The lane keeps one fetch per message, so a duplicate of a fetch it has queued or runs is
+    /// dropped there. The message is no longer a pre-load the next navigation may drop.
     pub(super) fn start_wanted_fetch(&mut self, message: MessageId) -> Option<Effect> {
-        let effect = self.body_fetch_effect(message)?;
+        let effect = self.body_fetch_effect(message, EffectClass::Interactive)?;
         self.state.status.bodies_in_flight.insert(message);
+        self.claim_body(message);
         Some(effect)
     }
 
-    /// As [`Self::start_body_fetch`], marked as a background pre-load (MISC-29).
-    pub(super) fn start_background_fetch(&mut self, message: MessageId) -> Option<Effect> {
-        let mut effect = self.start_body_fetch(message)?;
-        if let Effect::FetchBody { background, .. } = &mut effect {
-            *background = true;
-        }
-        Some(effect)
+    /// Someone waits for `message`'s body (the reader, a draft, a reply's quote, a query): its
+    /// download is no longer a pre-load that a navigation may re-class or drop (ADR 0018).
+    pub(super) fn claim_body(&mut self, message: MessageId) {
+        self.preloaded.remove(&message);
+        self.prefetched.remove(&message);
     }
 
-    /// The `FetchBody` effect for `message` (not recorded as in flight).
-    pub(super) fn body_fetch_effect(&self, message: MessageId) -> Option<Effect> {
+    /// The `FetchBody` effect for `message` of `class` (not recorded as in flight).
+    pub(super) fn body_fetch_effect(
+        &self,
+        message: MessageId,
+        class: EffectClass,
+    ) -> Option<Effect> {
         let envelope = self.state.messages.get(&message)?;
         if envelope.is_placeholder() {
             return None;
@@ -1041,7 +1064,7 @@ impl Engine {
             imap: account.imap_login(),
             uid_validity: mailbox.uid_validity?,
             uid: envelope.uid,
-            background: false,
+            class,
         })
     }
 

@@ -3,8 +3,8 @@
 
 use crate::support::{Mail, ctx, mail, names};
 use app_core::{
-    BodyState, Command, CommandKind, CoreError, Effect, Engine, EntityRef, Event, MailboxId,
-    MessageId, ThreadId,
+    BodyState, Command, CommandKind, CoreError, Effect, EffectClass, Engine, EntityRef, Event,
+    MailboxId, MessageId, ThreadId,
 };
 use serde_json::json;
 
@@ -36,7 +36,14 @@ fn open_mailbox_sets_the_view_and_clears_selection() {
     let outcome = m.run(Command::OpenMailbox { id: archive }).unwrap();
     assert_eq!(outcome.receipt.kind, Some(CommandKind::View));
     assert!(outcome.receipt.affected.contains(&EntityRef::View));
-    assert!(outcome.effects.is_empty());
+    // Nothing to fetch; the pre-loads in the INBOX the user left are dropped (ADR 0018).
+    assert_eq!(names(&outcome.effects), ["drop_preloads"]);
+    let Effect::DropPreloads { messages, .. } = &outcome.effects[0] else {
+        unreachable!()
+    };
+    for message in messages {
+        assert!(!m.engine.state().status.bodies_in_flight.contains(message));
+    }
     let view = &m.engine.state().view;
     assert_eq!(view.mailbox, Some(archive));
     assert!(view.selected.is_empty());
@@ -89,28 +96,30 @@ fn open_thread_downloads_what_shows_first() {
     let mut m = inbox();
     let first = m.message("INBOX", 1);
     let thread = m.thread_of(first);
-    // The unread reply is pre-loaded by the INBOX fetch, in the background.
+    // The unread reply is pre-loaded by the INBOX fetch (class `maintenance`).
     let reply = m.message("INBOX", 2);
     assert!(m.engine.state().status.bodies_in_flight.contains(&reply));
     assert!(!m.engine.state().status.bodies_in_flight.contains(&first));
     let outcome = m.run(Command::OpenThread { id: thread }).unwrap();
     // The reader expands the unread reply (the newest): the open asks for it again in the
     // foreground (FLOW-2), and the lane promotes the pre-load. The read message above it shows
-    // collapsed, so it is a background pre-load (FLOW-3).
+    // collapsed, so it is a pre-load (FLOW-3; class `soon`, ADR 0018).
     assert_eq!(names(&outcome.effects), ["fetch_body", "fetch_body"]);
     let fetched: Vec<_> = outcome
         .effects
         .iter()
         .filter_map(|effect| match effect {
-            Effect::FetchBody {
-                message,
-                background,
-                ..
-            } => Some((*message, *background)),
+            Effect::FetchBody { message, class, .. } => Some((*message, *class)),
             _ => None,
         })
         .collect();
-    assert_eq!(fetched, [(reply, false), (first, true)]);
+    assert_eq!(
+        fetched,
+        [
+            (reply, EffectClass::Interactive),
+            (first, EffectClass::Soon)
+        ]
+    );
     assert_eq!(
         outcome.receipt.data["fetching_bodies"],
         json!([reply, first])
@@ -169,18 +178,20 @@ fn open_thread_fetches_the_newest_expanded_message_first() {
         .effects
         .iter()
         .filter_map(|effect| match effect {
-            Effect::FetchBody {
-                message,
-                background,
-                ..
-            } => Some((*message, *background)),
+            Effect::FetchBody { message, class, .. } => Some((*message, *class)),
             _ => None,
         })
         .collect();
     // The newest (expanded) in the foreground, then the collapsed ones, newest first.
+    let soon = EffectClass::Soon;
     assert_eq!(
         fetched,
-        [(five, false), (four, true), (two, true), (one, true)]
+        [
+            (five, EffectClass::Interactive),
+            (four, soon),
+            (two, soon),
+            (one, soon)
+        ]
     );
 }
 
@@ -371,7 +382,7 @@ fn include_body_references_cached_blobs_and_downloads_missing_ones() {
 }
 
 #[test]
-fn get_message_downloads_unless_in_flight() {
+fn get_message_downloads_and_asks_again_while_in_flight() {
     let mut m = inbox();
     let first = m.message("INBOX", 1);
     let reply = m.message("INBOX", 2);
@@ -389,10 +400,13 @@ fn get_message_downloads_unless_in_flight() {
             include_body: true,
         })
         .unwrap();
-    assert!(
-        in_flight.effects.is_empty(),
-        "the prefetch is still running"
-    );
+    // The unread prefetch still waits in its lane: the query asks again as interactive, and
+    // the lane raises the queued fetch in place (ADR 0018). Nothing is recorded.
+    assert_eq!(names(&in_flight.effects), ["fetch_body"]);
+    let Effect::FetchBody { class, .. } = &in_flight.effects[0] else {
+        unreachable!()
+    };
+    assert_eq!(*class, EffectClass::Interactive);
 }
 
 #[test]

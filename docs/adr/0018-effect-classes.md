@@ -1,6 +1,6 @@
 # 0018 — Effect classes: what the user waits for runs first
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-26
 - Plan: `ROADMAP.md`, Wave 19 (FLOW-17; FLOW-18 builds on it)
 
@@ -61,7 +61,9 @@ other effect keeps the lane's order. That order is relied on in three places:
 
 - **The modseq rule** (ARCHITECTURE §5.2 step 3). A resync stores the mailbox's HIGHESTMODSEQ only when its range
   covered every cached message. The rule assumes that a message outside the range was fetched before the resync's
-  `SELECT`. So `ResyncFlags` never passes a fetch queued before it.
+  `SELECT`. So `ResyncFlags` never passes a fetch queued before it: such a fetch still runs before it. A fetch that
+  passes the resync runs before its `SELECT` too, and the lane reports each result before the next effect starts, so
+  the rule holds.
 - **Draft delete after save.** `SaveDraft` deletes older copies and `DeleteDraft` deletes every copy. A send whose
   save has not run yet would leave a server copy of a sent message.
 - **The op queue.** `RunRemoteOp` steps for one message (a flag, then a move) must reach the server in order.
@@ -174,9 +176,9 @@ something runs effects without a lane.
 ### The wire change
 - `FetchBody.background: bool` becomes `class: EffectClass` (default `interactive`, left out when default), and
   `FetchEnvelopes` gains `class` (default `maintenance`).
-- Deserializing still accepts the old field: `#[serde(alias = "background")]` with a `deserialize_with` that takes a
-  class name or a bool. `false` means `interactive`. `true` means `bulk`, because "after everything else queued" is
-  exactly the old rule, and ageing now bounds it.
+- The old field is not read: no stored log holds effects and no paired device receives them, so `FetchBody` has
+  a plain `class` field with serde's default, and a `background` in old JSON is ignored like any unknown field
+  (decided 2026-12-26).
 - No stored log holds effects, and no paired device receives them, so `wire_schema()` and its hash do not change. An
   older paired device or socket client keeps working. A test in the first step pins this: the hash before and after is
   the same.
@@ -214,6 +216,11 @@ Later items build on it:
   the table.
 - One new effect (`DropPreloads`) and no new event. The engine gains one derived set, like `KeptListing`.
 - Replay snapshots change once, on purpose. The wire schema stays the same.
+- Known limit, until FLOW-18: envelope fetches are not deduplicated or promoted. After `MailboxesListed` every
+  mailbox of the round is in `status.fetching`, so an `open_mailbox` during the round emits no fetch, and the opened
+  mailbox's fetch already queued by the round keeps its class (`maintenance`) until FLOW-18. Body fetches are
+  promoted: `open_thread`, `expand_messages`, `edit_draft` and queries with `include_body` ask again as
+  `interactive`, and a navigation asks again as `soon` for a body the unread pre-load queued.
 
 ## Alternatives considered
 
@@ -235,8 +242,13 @@ Later items build on it:
 
 1. Should the mailbox just opened pass ordered work (the argument above), or stay ordered until FLOW-18 and be helped
    only by FLOW-9's emission order?
+   Answered 2026-12-26: it passes now, as the table says.
 2. Ageing after 8 picks, the same number as `FAIR_TURN`: is that the bound you want, or a lower one for bulk?
+   Answered 2026-12-26: 8, as written.
 3. Is the legacy `background` deserializer worth keeping? No stored log or device holds effects, so it could be left
    out and the old field ignored.
+   Answered 2026-12-26: left out. `class` is a plain field with a default; an old `background` is ignored.
 4. Should the runtime's own pre-loads on a paired phone (`phone_link`, 100 bodies) get the `bulk` class in FLOW-17, or
    in a later item?
+   Answered 2026-12-26: not in FLOW-17, which ships only what the section above lists; a later item gives the
+   runtime's own work a class.

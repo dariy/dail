@@ -55,7 +55,11 @@ impl Engine {
             m.last_fetch_ms
                 .is_none_or(|at| now_ms.saturating_sub(at) >= stale_ms)
         });
-        let fetch = if stale { self.refresh(id) } else { None };
+        let fetch = if stale {
+            self.refresh_shown_now(id)
+        } else {
+            None
+        };
         let preload = self.preload_around(None);
         let mut receipt = receipt
             .affecting(EntityRef::View)
@@ -169,8 +173,8 @@ impl Engine {
         if !view.selected.contains(&id) {
             view.selected = vec![id];
         }
-        // What shows first is fetched first (FLOW-3): the expanded messages, newest first, in
-        // the foreground; then the collapsed ones as background pre-loads, newest first.
+        // What shows first is fetched first (FLOW-3): the expanded messages, newest first,
+        // interactive; then the collapsed ones as pre-loads (`soon`, ADR 0018), newest first.
         let (shown, collapsed) = self.missing_bodies(id);
         let mut effects = Vec::new();
         let mut fetching = Vec::new();
@@ -180,13 +184,15 @@ impl Engine {
                 fetching.push(message);
             }
         }
+        // Taken after the shown messages left it: they are no longer pre-loads.
+        let before = self.take_preloads();
         for message in collapsed {
-            if let Some(effect) = self.start_background_fetch(message) {
+            if let Some(effect) = self.preload(message, &before) {
                 effects.push(effect);
                 fetching.push(message);
             }
         }
-        effects.extend(self.preload_around(previous));
+        effects.extend(self.preload_around_after(previous, before));
         let mut receipt = receipt
             .affecting(EntityRef::View)
             .affecting(EntityRef::Thread(id));

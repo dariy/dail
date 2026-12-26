@@ -582,6 +582,7 @@ impl LiveBackend {
                 uid_validity,
                 since_uid,
                 limit,
+                class: _,
             } => {
                 let fetched = self
                     .with_imap(account, &imap, move |session| {
@@ -709,7 +710,7 @@ impl LiveBackend {
                 imap,
                 uid_validity,
                 uid,
-                background: _,
+                class: _,
             } => {
                 let raw = self
                     .fetch_body(account, &imap, &path, uid_validity, uid)
@@ -1125,6 +1126,9 @@ impl LiveBackend {
                 }
                 Ok(Vec::new())
             }
+            // A lane handles it when queued (ADR 0018); run without a lane, it has nothing
+            // to drop.
+            Effect::DropPreloads { .. } => Ok(Vec::new()),
             Effect::ScheduleTick { .. } => Err(SyncError::Unsupported {
                 backend: self.name(),
                 effect: effect.name(),

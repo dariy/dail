@@ -35,14 +35,14 @@ mod watch;
 pub use preview::{Change, Diff, Preview};
 pub use watch::WATCH_RETRY_MS;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::command::{Command, SettingKey, ThemeMode};
 use crate::ctx::{Ctx, Origin};
 use crate::error::CoreError;
 use crate::event::{Effect, Event, PersistDelta};
 use crate::history::{History, HistoryEntry};
-use crate::ids::AccountId;
+use crate::ids::{AccountId, MessageId};
 use crate::message::BodyState;
 use crate::ops::{FlagKind, OpState};
 use crate::receipt::{CommandReceipt, EntityRef, Outcome};
@@ -73,6 +73,14 @@ pub struct Engine {
     listing_epoch: u64,
     /// How many times the rows were listed rather than reused ([`Engine::listing_builds`]).
     listing_builds: u64,
+    /// The messages the last navigation pre-loaded (ADR 0018): `preload_around`'s and the
+    /// collapsed messages of `open_thread`, not the unread pre-load. The next navigation drops
+    /// those it moved away from (`DropPreloads`). Derived, never serialized.
+    preloaded: BTreeSet<MessageId>,
+    /// The messages whose download in flight the unread INBOX pre-load started (class
+    /// `maintenance`): a navigation that pre-loads one asks again as `soon`, and the lane raises
+    /// it in place (ADR 0018). Derived, never serialized.
+    prefetched: BTreeSet<MessageId>,
 }
 
 /// The result of applying one command, before history bookkeeping.
@@ -138,6 +146,8 @@ impl Engine {
             listing: None,
             listing_epoch: 0,
             listing_builds: 0,
+            preloaded: BTreeSet::new(),
+            prefetched: BTreeSet::new(),
         }
     }
 
@@ -975,12 +985,16 @@ impl Engine {
             }
             Command::GetThread {
                 id, include_body, ..
-            } => self
-                .get_thread(id, include_body, receipt)
-                .map(Applied::plain),
-            Command::GetMessage { id, include_body } => self
-                .get_message(id, include_body, receipt)
-                .map(Applied::plain),
+            } => {
+                let outcome = self.get_thread(id, include_body, receipt)?;
+                self.claim_query_bodies(&outcome);
+                Ok(Applied::plain(outcome))
+            }
+            Command::GetMessage { id, include_body } => {
+                let outcome = self.get_message(id, include_body, receipt)?;
+                self.claim_query_bodies(&outcome);
+                Ok(Applied::plain(outcome))
+            }
             Command::SaveAttachments {
                 message,
                 parts,

@@ -478,7 +478,7 @@ expression: first
             {
               "args": {
                 "account": "00000000-0000-0003-0000-000000000000",
-                "background": true,
+                "class": "maintenance",
                 "imap": {
                   "login": "me@example.com",
                   "secret": {
@@ -553,7 +553,30 @@ expression: first
             {
               "args": {
                 "account": "00000000-0000-0003-0000-000000000000",
-                "background": true,
+                "class": "soon",
+                "imap": {
+                  "login": "me@example.com",
+                  "secret": {
+                    "service": "dail",
+                    "user": "account/00000000-0000-0003-0000-000000000000"
+                  },
+                  "server": {
+                    "host": "imap.hostinger.com",
+                    "port": 993,
+                    "security": "tls"
+                  }
+                },
+                "message": "00000000-0000-0005-0000-000000000002",
+                "path": "INBOX",
+                "uid": 2,
+                "uid_validity": 3
+              },
+              "effect": "fetch_body"
+            },
+            {
+              "args": {
+                "account": "00000000-0000-0003-0000-000000000000",
+                "class": "soon",
                 "imap": {
                   "login": "me@example.com",
                   "secret": {
@@ -686,7 +709,52 @@ expression: first
       "line": 9,
       "result": {
         "ok": {
-          "effects": [],
+          "effects": [
+            {
+              "args": {
+                "account": "00000000-0000-0003-0000-000000000000",
+                "imap": {
+                  "login": "me@example.com",
+                  "secret": {
+                    "service": "dail",
+                    "user": "account/00000000-0000-0003-0000-000000000000"
+                  },
+                  "server": {
+                    "host": "imap.hostinger.com",
+                    "port": 993,
+                    "security": "tls"
+                  }
+                },
+                "message": "00000000-0000-0005-0000-000000000001",
+                "path": "INBOX",
+                "uid": 1,
+                "uid_validity": 3
+              },
+              "effect": "fetch_body"
+            },
+            {
+              "args": {
+                "account": "00000000-0000-0003-0000-000000000000",
+                "imap": {
+                  "login": "me@example.com",
+                  "secret": {
+                    "service": "dail",
+                    "user": "account/00000000-0000-0003-0000-000000000000"
+                  },
+                  "server": {
+                    "host": "imap.hostinger.com",
+                    "port": 993,
+                    "security": "tls"
+                  }
+                },
+                "message": "00000000-0000-0005-0000-000000000002",
+                "path": "INBOX",
+                "uid": 2,
+                "uid_validity": 3
+              },
+              "effect": "fetch_body"
+            }
+          ],
           "receipt": {
             "affected": [
               {
@@ -776,7 +844,52 @@ expression: first
       "line": 10,
       "result": {
         "ok": {
-          "effects": [],
+          "effects": [
+            {
+              "args": {
+                "account": "00000000-0000-0003-0000-000000000000",
+                "imap": {
+                  "login": "me@example.com",
+                  "secret": {
+                    "service": "dail",
+                    "user": "account/00000000-0000-0003-0000-000000000000"
+                  },
+                  "server": {
+                    "host": "imap.hostinger.com",
+                    "port": 993,
+                    "security": "tls"
+                  }
+                },
+                "message": "00000000-0000-0005-0000-000000000001",
+                "path": "INBOX",
+                "uid": 1,
+                "uid_validity": 3
+              },
+              "effect": "fetch_body"
+            },
+            {
+              "args": {
+                "account": "00000000-0000-0003-0000-000000000000",
+                "imap": {
+                  "login": "me@example.com",
+                  "secret": {
+                    "service": "dail",
+                    "user": "account/00000000-0000-0003-0000-000000000000"
+                  },
+                  "server": {
+                    "host": "imap.hostinger.com",
+                    "port": 993,
+                    "security": "tls"
+                  }
+                },
+                "message": "00000000-0000-0005-0000-000000000002",
+                "path": "INBOX",
+                "uid": 2,
+                "uid_validity": 3
+              },
+              "effect": "fetch_body"
+            }
+          ],
           "receipt": {
             "affected": [
               {

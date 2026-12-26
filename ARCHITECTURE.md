@@ -426,9 +426,9 @@ messages shown in a mailbox as one undo step; redo plans again over the restored
   `SearchResults{account, mailbox, uid_validity, search, started_ms, mailboxes, envelopes}`, `SearchFailed{account, mailbox, search, started_ms, mailboxes, error}`,
   `KeywordsRefused{account, path}` (MISC-4), `SettingsRead{account, copy?, document?}`, `SettingsWritten{account}`, `SettingsFailed{account, write, error}` (SET-2), `FolderManaged{account, action}`, `FolderFailed{account, action, error}` (both list the account's folders again; a
   failure stays in `SyncStatus.folder_error` until a folder change succeeds — listings don't clear it), `Persisted`, `PersistFailed{error}`. JSON form: `{"event": "<name>", "args": {…}}`.
-- **`Effect`** — a request to the world: `VerifyAccount{account, login, imap, smtp, secret}`, `ListMailboxes{account, imap: ImapLogin}`, `FetchEnvelopes{account, mailbox, path, imap, uid_validity?, since_uid?, limit}`,
+- **`Effect`** — a request to the world: `VerifyAccount{account, login, imap, smtp, secret}`, `ListMailboxes{account, imap: ImapLogin}`, `FetchEnvelopes{account, mailbox, path, imap, uid_validity?, since_uid?, limit, class?}`,
   `ResyncFlags{account, mailbox, path, imap, uid_validity, from_uid, to_uid, changed_since?}`,
-  `FetchBody{account, message, path, imap, uid_validity, uid}`, `RunRemoteOp{op, account, imap, steps: Vec<RemoteStep>}`, `InspectAttachment{draft, path}`, `ReadDraft{draft, message, blob}` (MISC-44: the stored draft's text and `Bcc`, `app_io::mime::draft_text`; MISC-44d: its attachments, inline `cid:` parts included, `app_io::mime::draft_attachments`, written with safe names under the profile's `draft-files/<draft>/` by `app_sync::draft_files` (the fake: `/draft-files/<draft>/` in its file system); only their paths, names, sizes and types reach the core; a write failure, or attachments without a `draft-files` folder, reports `DraftReadFailed`; folders no draft names are swept when `dail` or the mobile host opens a profile), `SaveAttachments{message, blob, parts, dir}`, `SaveDraft{draft, account, imap, path, revision, message: OutgoingMessage}`,
+  `FetchBody{account, message, path, imap, uid_validity, uid, class?}` (`class` ADR 0018: `interactive` left out; `FetchEnvelopes`' default is `maintenance`), `DropPreloads{account, messages}` (ADR 0018: handled by the account's lane when queued, never on a server), `RunRemoteOp{op, account, imap, steps: Vec<RemoteStep>}`, `InspectAttachment{draft, path}`, `ReadDraft{draft, message, blob}` (MISC-44: the stored draft's text and `Bcc`, `app_io::mime::draft_text`; MISC-44d: its attachments, inline `cid:` parts included, `app_io::mime::draft_attachments`, written with safe names under the profile's `draft-files/<draft>/` by `app_sync::draft_files` (the fake: `/draft-files/<draft>/` in its file system); only their paths, names, sizes and types reach the core; a write failure, or attachments without a `draft-files` folder, reports `DraftReadFailed`; folders no draft names are swept when `dail` or the mobile host opens a profile), `SaveAttachments{message, blob, parts, dir}`, `SaveDraft{draft, account, imap, path, revision, message: OutgoingMessage}`,
   `DeleteDraft{draft, account, imap, path, message_id}`, `SearchMailbox{account, mailbox, path, imap, search, started_ms, mailboxes, query: Query, gmail_raw, limit}`,
   `SmtpSend{draft, account, smtp: SmtpLogin, message: OutgoingMessage,
   sent_copy?: SentCopy{imap, path}}`, `StoreSecret{account, secret, value: Secret}`,
@@ -716,15 +716,22 @@ shutdown waits for all of them. `ScheduleTick` and `WatchMailbox` effects run co
 watches wait for the world). A failed
 effect becomes `Effect::failure_event(error)` and is ingested like any other event. So does an effect whose backend
 panics (STORE-4): `run_effect` catches the unwind, logs the panic's text and reports `ERR201` with a fixed reason, and
-the lane's worker keeps running. Within a lane only `FetchBody` changes place (`session::LaneQueue`, three tiers,
-each first in, first out): a body the user waits on (`background: false`, FLOW-1) runs before everything else queued,
-a pre-load (`background: true`, MISC-29) after it. A body fetch is read-only (`BODY.PEEK[]`, UIDVALIDITY checked) and
-its result merges the same in any order; every other effect keeps the lane's order, which draft deletes, the op queue
-and the modseq rule (§5.2 step 3) rely on. A lane keeps one `FetchBody` per message (FLOW-2; the same account, message,
-path, UIDVALIDITY and UID), queued or running, in the higher tier: a foreground fetch replaces a queued pre-load of its
-message, and a fetch of a message already queued in the foreground or running is dropped, as that one's `BodyFetched`
-answers both. The worker takes new effects while one runs, so it sees a duplicate of the running fetch. Every effect a
-lane takes reports to the engine loop once, a dropped one with no events, so the loop's count of effects in flight
+the lane's worker keeps running. Within a lane the order is chosen by class (ADR 0018, `session::LaneQueue`). Every
+effect has a class chosen by the engine (`Effect::class`: `interactive`, `soon`, `maintenance`, `bulk`; `FetchBody`
+and `FetchEnvelopes` carry theirs by cause) and may or may not pass earlier effects (`Effect::passes`: only the
+read-only ones whose results merge in any order: `FetchBody`, `SearchMailbox`, `SearchIndex`, and an interactive
+`FetchEnvelopes`). A pick looks at the oldest queued effect that does not pass and at every effect that passes, and
+takes the highest class, the oldest among equals: so an open thread's body or the mailbox just opened runs before a
+round's fetches, and every other effect keeps the lane's order, which draft deletes, the op queue and the modseq rule
+(§5.2 step 3) rely on. After 8 picks in a row that passed over the oldest candidate (`FAIR_TURN`), the next pick takes
+it, so bulk and maintenance work waits at most 8 steps. A lane keeps one `FetchBody` per message (FLOW-2; the same
+account, message, path, UIDVALIDITY and UID), queued or running: a new fetch of a queued message keeps the queued one
+and its place, raises its class to the higher of the two and is dropped; a fetch of the running message is dropped, as
+that one's `BodyFetched` answers both. A `DropPreloads` is never queued: it removes the queued fetches of its messages
+of class `soon` or lower (a running one is not stopped, a promoted one stays) and is dropped itself; the backends
+treat one they receive as a no-op. The worker takes new effects while one runs, so it sees a duplicate of the running
+fetch. Every effect a lane takes reports to the engine loop once, a dropped one with no events, so the loop's count of
+effects in flight
 stays right. `Session::flush()` waits until all
 effects but timers and watches (and the effects they cause) have been ingested; `shutdown()` ingests `Closing` (unsaved drafts are saved
 now), flushes, then stops the engine task.
@@ -762,17 +769,19 @@ first value is the engine's state after `Engine::new` (which re-queues running o
    commands), collects `VANISHED` with or without `(EARLIER)`, clipped to the range and merged, and reports them as
    `vanished` ranges (never walked: a server may send `1:4294967295`); if the queue is full after the fetch, a response may
    be lost, and it searches as with CONDSTORE. The modseq is stored only from a successful resync that covered every
-   cached message of the mailbox: an account's effects run in order, so a message outside the range was fetched before
-   the resync's `SELECT` and merged after the resync was emitted, and a change in between would lie below the new modseq
+   cached message of the mailbox: the lane reports each result before the next effect starts, a fetch queued before the
+   resync still runs before it (the resync and every effect that does not pass keep their order, ADR 0018), and a
+   fetch that passes the resync also runs before its `SELECT`; so a message outside the range was fetched before the
+   resync's `SELECT` and merged after the resync was emitted, and a change in between would lie below the new modseq
    forever (a stale flag, with QRESYNC a message that never goes). Then the old modseq stays; a failed resync never skips
    changes; a new UIDVALIDITY forgets it.
 4. Bodies are lazy: `FetchBody` runs when a thread is opened (`open_thread`, which records it in `status.bodies_in_flight`;
    FLOW-3: what shows first is fetched first, by the reader's own rule, `listing::is_expanded`: the expanded messages'
-   missing bodies newest first in the foreground, asked again while in flight (FLOW-2), then the collapsed ones newest
-   first as background pre-loads, which skip a body in flight), when `expand_messages` shows a message without a body
-   (a foreground fetch, also while in flight), for
-   `get_thread`/`get_message` with `include_body` (a Query: the download is not recorded, but one already in flight is not
-   repeated) and as a prefetch of the newest 20 unread INBOX messages
+   missing bodies newest first as `interactive`, asked again while in flight (FLOW-2), then the collapsed ones newest
+   first as `soon` pre-loads, which skip a body in flight), when `expand_messages` shows a message without a body
+   (an interactive fetch, also while in flight), for
+   `get_thread`/`get_message` with `include_body` (a Query: the download is not recorded; one already in flight is asked
+   again as `interactive`, ADR 0018) and as a prefetch of the newest 20 unread INBOX messages
    without a body after each INBOX `EnvelopesFetched`. Navigation pre-loads too (MISC-29, `engine/preload.rs`): after
    `select_threads` and `open_thread`, the selected thread, the 3 rows ahead in the direction of travel and the 1 row
    behind; after `open_mailbox` and `open_unified_inbox`, the first 3 rows; at most 8 messages per navigation, newest
@@ -783,19 +792,32 @@ first value is the engine's state after `Engine::new` (which re-queues running o
    `check_threads`, `uncheck_threads`, `open_thread`, `close_thread`, `expand_messages`, `collapse_messages`,
    `focus_pane`), a body that arrives or fails while no row can depend on it (no search, no attachments filter), and
    the bookkeeping that cannot change a row (`persisted`, `persist_failed`, `network_changed`, `device_seen`); debug
-   builds check every reuse against a fresh listing, and `Engine::listing_builds` counts the listings. Prefetch and pre-load
-   effects carry `background: true`: each account's worker in
-   `app-sync` runs them only when nothing else is queued on its lane. A body the user waits on (`background: false`)
-   goes the other way (FLOW-1): the worker runs it before every other effect queued on the lane, behind only the one
-   already running, so an open thread's body never waits for a sync's fetches and ops (§5.1, *Effect execution*). An
-   open of a message whose pre-load still waits promotes it (FLOW-2): `open_thread` (for an expanded message) and
-   `expand_messages` emit the foreground fetch even
-   while the body is in flight, and the lane keeps one fetch per message, the foreground one. A second answer for a
+   builds check every reuse against a fresh listing, and `Engine::listing_builds` counts the listings. The engine
+   gives each `FetchBody` its class by cause (ADR 0018): `interactive` for the bodies the reader shows (`open_thread`'s
+   expanded messages, `expand_messages`), `get_thread`/`get_message` with `include_body` and `edit_draft`'s load;
+   `soon` for navigation pre-loads, the collapsed messages of the open thread and a reply's original; `maintenance`
+   for the unread INBOX pre-load. The lane runs higher classes first (§5.1, *Effect execution*), so an open thread's
+   body never waits for a sync's fetches and ops, and pre-loads around the selection go before maintenance. An open of
+   a message whose pre-load still waits promotes it (FLOW-2): `open_thread` (for an expanded message) and
+   `expand_messages` emit the interactive fetch even while the body is in flight, and the lane raises the queued one.
+   *Dropping pre-loads* (FLOW-17): the engine keeps the messages the last navigation pre-loaded (`Engine::preloaded`,
+   derived, never serialized; not the unread pre-load). Each navigation (`open_mailbox`, `open_unified_inbox`,
+   `select_threads`, `open_thread`) keeps those it pre-loads again and still in flight, and for the rest that are in
+   flight and not in the open thread emits one `DropPreloads{account, messages}` per account and takes them out of
+   `status.bodies_in_flight` at once; a later navigation asks again, and a fetch that ran anyway reports a
+   `BodyFetched` the engine accepts. A message the reader shows, a reply quotes or a draft loads leaves the set
+   (`tests/replay/drop_preloads.jsonl`). The mailbox just opened is fetched as `interactive` (`open_mailbox`'s refresh,
+   `sync_now`'s early fetch, `tests/replay/open_during_round.jsonl`); polls, rounds and resyncs stay `maintenance`.
+   Known limit: envelope fetches are not promoted, so the opened mailbox's fetch already queued by a round keeps its
+   class until FLOW-18 (`open_mailbox` emits none while the mailbox is in `status.fetching`). Bodies are: `edit_draft`
+   and `get_thread`/`get_message` with `include_body` ask again as `interactive` while the body is in flight, a
+   navigation asks again as `soon` for a body the unread pre-load queued (`Engine::prefetched`), and the lane raises
+   the queued fetch in place; a body someone waits for leaves the pre-load set. A second answer for a
    body is harmless: the same blob (content-addressed) and the index entry replaced, and a failure after the body
    arrived leaves the body as it is. The prefetch skips bodies over 1 MiB (`PREFETCH_MAX_BYTES`, by
    `RFC822.SIZE`), and neither it nor history backfill runs while `status.metered` (STORE-8): Android reports the
    default network's metered state as `UiEvent::Network`, which the host ingests as `Event::NetworkChanged`, and
-   before each background job; the next fetch after the network is unmetered catches up. `status.bodies_in_flight` prevents duplicate requests from the prefetch, pre-loads, replies and queries; the lane drops the duplicates of `open_thread` and `expand_messages`. The runtime
+   before each background job; the next fetch after the network is unmetered catches up. `status.bodies_in_flight` prevents duplicate requests from the prefetch, pre-loads and replies; the lane drops the duplicates of `open_thread`, `expand_messages`, `edit_draft`, queries and re-classed pre-loads. The runtime
    fetches `BODY.PEEK[]` (stays unread), checks UIDVALIDITY, stores the raw RFC 822 with `Store::put_blob`, parses it
    once (`app_io::mime::digest`, FLOW-10) and reports `BodyFetched` (the envelope's `body` becomes `fetched{blob}` and
    `has_attachments` is corrected from the full parse, and `snippet` set from it; the engine cleans it again with
@@ -2934,7 +2956,7 @@ credential store and the logs. It builds and is tested on every host; the iOS-on
 | `set_mailbox_identity` | Mutation | `mailbox, email?`: the From of new drafts written from it | Wave 2 |
 | `set_draft_from` | Mutation | `id, email` (an identity of any connected account, the draft's own account first; the own address clears `draft.from`; another account's address moves the draft there with its threading and quote, and its server copy moves too, MISC-36); an agent's change withdraws its send request | Wave 2 |
 | `check_threads` / `uncheck_threads` | View | `ids?` (none: every thread the list shows / all) → `{checked}`; `view.checked`, cleared when the list shows another mailbox or search; triage from the GUI and the TUI acts on it when not empty (`palette::targets`) | Wave 2 |
-| `expand_messages` / `collapse_messages` | View | `ids?: [MessageId]` of the open thread (none: all) → `{messages, expanded}`; sets `view.expanded`, cleared when another thread opens or the reader closes; `expand_messages` fetches a missing body it shows in the foreground (FLOW-3); error without an open thread | Wave 2 |
+| `expand_messages` / `collapse_messages` | View | `ids?: [MessageId]` of the open thread (none: all) → `{messages, expanded}`; sets `view.expanded`, cleared when another thread opens or the reader closes; `expand_messages` fetches a missing body it shows as `interactive` (FLOW-3, ADR 0018); error without an open thread | Wave 2 |
 | `search` (Wave 2 additions) | Query | `order = newest | relevance` (full-text hits first, best first) | Wave 2 |
 | `set_sync_window` | Mutation | `mailbox, window?` (newest messages to keep cached; 0 = all; none = `initial_window`) → `{mailbox, window, previous}`; starts the history backfill (§5.2); undo restores the previous window | Wave 2 |
 | `compact_store` | Mutation (no history) | — → `{bodies_kept}`; emits `CompactStore` (§6); outcome in `status.compaction` | Wave 2 |
@@ -2944,7 +2966,7 @@ credential store and the logs. It builds and is tested on every host; the iOS-on
 | `skip_update_version` | Mutation | `version` (`x.y.z`, or null to offer every version again) → `settings.updates.skipped_version`; an `available` of that version becomes `idle`; undoable | Wave 7 |
 | `set_update_policy` | Mutation | `checks?: unset | on | off, interval_hours?` (1–720, default 24) → `settings.updates`; undoable. With `on`, a check is due `interval_hours` after `update.last_check_ms` (at once if none): it starts on `update_host_detected`, on a tick or on this command, otherwise a `ScheduleTick` is emitted once for the due time (`update.next_check_ms`) | Wave 7 |
 | `open_unified_inbox` | View | — (`g u`) → `{threads}`: `view.unified`, the list shows every account's inbox newest first (`listing::unified_threads`); `open_mailbox` leaves it, a search shows instead of it | Wave 2 |
-| `open_mailbox` / `select_threads` / `open_thread` / `close_thread` | View | `id` / `ids` / `id` / — (`open_mailbox` clears selection and reader; `open_thread` selects the thread unless it is already selected and downloads missing bodies: the expanded ones newest first in the foreground, the collapsed ones newest first in the background, FLOW-3; nothing is marked read) | M3 |
+| `open_mailbox` / `select_threads` / `open_thread` / `close_thread` | View | `id` / `ids` / `id` / — (`open_mailbox` clears selection and reader; `open_thread` selects the thread unless it is already selected and downloads missing bodies: the expanded ones newest first as `interactive`, the collapsed ones newest first as `soon` pre-loads, FLOW-3 and ADR 0018; a navigation drops the pre-loads it moved away from (`drop_preloads`); nothing is marked read) | M3 |
 | `mark_mailbox_read` | Mutation | `id` → the `mark_read` receipt for the cached unread messages located in the mailbox plus `mailbox`, `uncached_affected`; when the server counts more unread than are cached, a second op `flag_mailbox{mailbox, flag, value}` runs `RemoteStep::StoreAll` (`UID STORE 1:* +FLAGS.SILENT (\\Seen)`); the mailbox's `unread` drops to 0 until the next fetch; undo (*Mark all read (n messages)*) restores only the cached ones; no default key; the palette and the GUI toolbar ask first above 50 unread (`palette::MARK_ALL_CONFIRM_ABOVE`); agents allowed | UX-7 |
 | `set_list_filter` | View | `unread?, starred?, attachments?: bool` (given ones replace) → `{filter, threads}`; `view.filter`, saved in `[view]` as `list_filter`; `listing::visible_threads` keeps the threads passing every filter that is on (`list_threads`/`search` are not filtered); checked threads it hides are unchecked; the palette asks for words (`unread starred attachments`) | UX-7 |
 | `mark_read` / `mark_unread` | Mutation | `ids?: [ThreadId], messages?: [MessageId]` (at least one; a thread means all its messages, a message includes its copies in other folders) → `{changed, ops, cancelled}`; undo restores exactly `changed` | M3 |

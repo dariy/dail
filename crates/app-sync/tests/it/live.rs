@@ -550,6 +550,7 @@ fn fetch(path: &str, uid_validity: Option<u32>, since_uid: Option<u32>, limit: u
         uid_validity,
         since_uid,
         limit,
+        class: app_core::EffectClass::Maintenance,
     }
 }
 
@@ -882,7 +883,7 @@ async fn resync_flags_and_fetch_body_into_the_blob_store() {
         imap: login.clone(),
         uid_validity,
         uid,
-        background: false,
+        class: app_core::EffectClass::Interactive,
     };
     let events = backend.execute(body(5, 7)).await.unwrap();
     let [
@@ -977,7 +978,7 @@ async fn bodies_of_one_mailbox_in_a_row_skip_the_noop_and_the_examine() {
         imap: login.clone(),
         uid_validity,
         uid,
-        background: false,
+        class: app_core::EffectClass::Interactive,
     };
     let fetched = |events: &[Event]| matches!(events, [Event::BodyFetched { .. }]);
 
@@ -2179,7 +2180,7 @@ async fn a_body_is_reported_while_the_index_is_blocked() {
             imap: login,
             uid_validity: 7,
             uid: 5,
-            background: false,
+            class: app_core::EffectClass::Interactive,
         }),
     )
     .await
@@ -2246,7 +2247,7 @@ async fn fetched_bodies_are_indexed_searched_and_dropped() {
             imap: login,
             uid_validity: 7,
             uid: 5,
-            background: false,
+            class: app_core::EffectClass::Interactive,
         })
         .await
         .unwrap();

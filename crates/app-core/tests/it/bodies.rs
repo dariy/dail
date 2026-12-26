@@ -4,8 +4,9 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use app_core::{
-    AccountId, BodyState, Command, Ctx, Effect, Engine, Event, Flags, MailboxId, MailboxRole,
-    MessageId, Origin, PersistDelta, ProviderPreset, RemoteEnvelope, RemoteMailbox, UidFlags,
+    AccountId, BodyState, Command, Ctx, Effect, EffectClass, Engine, Event, Flags, MailboxId,
+    MailboxRole, MessageId, Origin, PersistDelta, ProviderPreset, RemoteEnvelope, RemoteMailbox,
+    UidFlags,
 };
 
 const T0: i64 = 1_700_000_000_000;
@@ -424,10 +425,8 @@ fn read_inbox() -> (Engine, Vec<app_core::ThreadId>) {
     let uids: Vec<u32> = of_kind(&out.effects, "fetch_body")
         .iter()
         .map(|e| match e {
-            Effect::FetchBody {
-                uid, background, ..
-            } => {
-                assert!(*background);
+            Effect::FetchBody { uid, class, .. } => {
+                assert_eq!(*class, EffectClass::Soon);
                 *uid
             }
             _ => unreachable!(),
@@ -444,7 +443,7 @@ fn preloaded(effects: &[Effect]) -> Vec<u32> {
         .filter_map(|e| match e {
             Effect::FetchBody {
                 uid,
-                background: true,
+                class: EffectClass::Soon,
                 ..
             } => Some(*uid),
             _ => None,
@@ -518,18 +517,23 @@ fn opening_a_thread_fetches_it_in_front_and_its_neighbours_behind() {
     let out = engine
         .dispatch(Command::OpenThread { id: rows[5] }, &user)
         .unwrap();
-    let all: Vec<(u32, bool)> = out
+    let all: Vec<(u32, EffectClass)> = out
         .effects
         .iter()
         .filter_map(|e| match e {
-            Effect::FetchBody {
-                uid, background, ..
-            } => Some((*uid, *background)),
+            Effect::FetchBody { uid, class, .. } => Some((*uid, *class)),
             _ => None,
         })
         .collect();
+    let soon = EffectClass::Soon;
     assert_eq!(
         all,
-        vec![(5, false), (4, true), (6, true), (3, true), (2, true)]
+        vec![
+            (5, EffectClass::Interactive),
+            (4, soon),
+            (6, soon),
+            (3, soon),
+            (2, soon)
+        ]
     );
 }
