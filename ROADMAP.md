@@ -1536,7 +1536,7 @@ the desktop and the TUI share the session and gain too. All new text ships in th
 - [ ] FLOW-19 (L) [docs][core][sync]: an ADR and its change: a state published without a copy: the engine knows whether
   an input changed anything, and the published state shares what did not change (`Arc` with copy-on-write). Today:
   10.9 ms of copy and 6.0 ms of compare per change at 20k messages
-- [ ] FLOW-20 (S) [core]: the engine's listing kept between navigations: `preload_around` lists every thread on each
+- [x] FLOW-20 (S) [core]: the engine's listing kept between navigations: `preload_around` lists every thread on each
   open (4.1 ms at 20k threads)
 
 ### D — Proof

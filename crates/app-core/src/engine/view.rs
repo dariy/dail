@@ -132,7 +132,7 @@ impl Engine {
             return Err(not_found("thread", *missing));
         }
         let ids = match (ids.is_empty(), check) {
-            (true, true) => crate::listing::visible_threads(&self.state),
+            (true, true) => self.visible_rows().to_vec(),
             (true, false) => std::mem::take(&mut self.state.view.checked),
             (false, _) => ids,
         };

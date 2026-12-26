@@ -29,6 +29,7 @@ mod history;
 mod identities;
 mod images;
 mod junk;
+mod kept_listing;
 mod keys;
 mod link;
 mod listbar;

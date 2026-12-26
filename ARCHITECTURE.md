@@ -776,7 +776,15 @@ first value is the engine's state after `Engine::new` (which re-queues running o
    without a body after each INBOX `EnvelopesFetched`. Navigation pre-loads too (MISC-29, `engine/preload.rs`): after
    `select_threads` and `open_thread`, the selected thread, the 3 rows ahead in the direction of travel and the 1 row
    behind; after `open_mailbox` and `open_unified_inbox`, the first 3 rows; at most 8 messages per navigation, newest
-   message of a thread first. Prefetch and pre-load effects carry `background: true`: each account's worker in
+   message of a thread first. The rows it walks (`listing::visible_threads`, ~4 ms at 20k threads) are kept between
+   navigations (FLOW-20, `engine/preload.rs` `KeptListing`, derived and never serialized), keyed by the view's `mailbox`,
+   `unified`, `search` and `filter` and by an epoch that `dispatch` and `ingest` bump before and after every input but
+   opening a list and the navigation inside it (`open_mailbox`, `open_unified_inbox`, `select_threads`,
+   `check_threads`, `uncheck_threads`, `open_thread`, `close_thread`, `expand_messages`, `collapse_messages`,
+   `focus_pane`), a body that arrives or fails while no row can depend on it (no search, no attachments filter), and
+   the bookkeeping that cannot change a row (`persisted`, `persist_failed`, `network_changed`, `device_seen`); debug
+   builds check every reuse against a fresh listing, and `Engine::listing_builds` counts the listings. Prefetch and pre-load
+   effects carry `background: true`: each account's worker in
    `app-sync` runs them only when nothing else is queued on its lane. A body the user waits on (`background: false`)
    goes the other way (FLOW-1): the worker runs it before every other effect queued on the lane, behind only the one
    already running, so an open thread's body never waits for a sync's fetches and ops (§5.1, *Effect execution*). An
