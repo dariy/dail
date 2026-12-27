@@ -590,3 +590,33 @@ async fn a_burst_of_commands_lets_a_result_in_after_eight() {
         "the queued results came in during the burst: {order:?}"
     );
 }
+
+/// FLOW-19: an input that changes nothing publishes nothing, so it wakes no front end; one that
+/// does publishes once.
+#[tokio::test(start_paused = true)]
+async fn an_input_that_changes_nothing_wakes_no_subscriber() {
+    let session = open(Arc::default()).await;
+    let mut published = session.subscribe();
+    published.borrow_and_update();
+    for _ in 0..3 {
+        session
+            .submit(Command::GetSettings {}, Origin::Gui)
+            .await
+            .unwrap()
+            .unwrap();
+        session
+            .ingest(Event::NetworkChanged { metered: false })
+            .await
+            .unwrap();
+    }
+    assert!(!published.has_changed().unwrap());
+    session
+        .ingest(Event::NetworkChanged { metered: true })
+        .await
+        .unwrap();
+    session.flush().await.unwrap();
+    assert!(published.has_changed().unwrap());
+    assert!(published.borrow_and_update().status.metered);
+    assert!(!published.has_changed().unwrap());
+    session.shutdown().await.unwrap();
+}

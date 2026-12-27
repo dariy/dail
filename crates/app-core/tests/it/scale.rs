@@ -6,6 +6,7 @@
 // reason: helpers outside `#[test]` fns may panic, and a measurement prints its results.
 #![allow(clippy::unwrap_used, clippy::print_stderr)]
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crate::support::{Mail, mail};
@@ -185,6 +186,47 @@ fn opens_in_a_20k_thread_list() {
         || {
             for row in rows.iter().take(OPENS as usize).rev() {
                 m.run(Command::SelectThreads { ids: vec![*row] }).unwrap();
+            }
+        },
+    );
+}
+
+/// FLOW-19 (ADR 0019): publishing a state of 20k messages after one body arrived. The published
+/// state shares everything but the entry the input wrote.
+#[test]
+#[ignore = "a measurement: run with --release --ignored"]
+fn a_20k_publication() {
+    const COUNT: u32 = 20_000;
+    const BODIES: usize = 200;
+    let mut m = Mail::hostinger();
+    let inbox = m.mailbox("INBOX");
+    m.feed(Event::EnvelopesFetched {
+        account: m.account,
+        mailbox: inbox,
+        uid_validity: 7,
+        uid_next: Some(COUNT + 1),
+        total: COUNT,
+        unread: 0,
+        envelopes: (1..=COUNT)
+            .map(|uid| mail(uid, &format!("m{uid}@x"), None, &format!("S{uid}"), true))
+            .collect(),
+    });
+    let ids: Vec<_> = m.engine.state().messages.keys().copied().collect();
+    let mut published = Arc::new(m.engine.state().clone());
+    timed(
+        "200 × (body_fetched, publish) (1 ms each)",
+        Duration::from_millis(BODIES as u64),
+        || {
+            for id in ids.iter().step_by(COUNT as usize / BODIES) {
+                m.feed(Event::BodyFetched {
+                    message: *id,
+                    blob: "ab".repeat(32),
+                    has_attachments: false,
+                    snippet: None,
+                });
+                if m.engine.state().changed_since(&published) {
+                    published = Arc::new(m.engine.state().clone());
+                }
             }
         },
     );

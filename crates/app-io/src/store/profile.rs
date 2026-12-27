@@ -81,12 +81,12 @@ impl Store for ProfileStore {
         state
             .mailboxes
             .retain(|_, m| accounts.contains_key(&m.account));
-        state
+        state.messages = state
             .messages
-            .retain(|_, m| accounts.contains_key(&m.account));
-        state
+            .filtered(|m| accounts.contains_key(&m.account));
+        state.threads = state
             .threads
-            .retain(|_, t| accounts.contains_key(&t.account));
+            .filtered(|t| accounts.contains_key(&t.account));
         state
             .outbox
             .retain(|_, op| accounts.contains_key(&op.account));

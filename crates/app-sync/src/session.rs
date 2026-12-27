@@ -666,9 +666,11 @@ impl EngineLoop {
         }
     }
 
+    /// Publishes the state if the input changed it. The published state shares `messages` and
+    /// `threads` with the engine's until the next write (ADR 0019).
     fn publish(&self) {
         let state = self.engine.state();
-        if self.state_tx.borrow().as_ref() != state {
+        if state.changed_since(&self.state_tx.borrow()) {
             self.state_tx.send_replace(Arc::new(state.clone()));
         }
     }

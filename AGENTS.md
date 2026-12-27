@@ -73,7 +73,7 @@ app-ios    ← app-core, app-io, app-sync, app-host (ADR 0010; its `demo` featur
 app-testkit← app-core, app-io, app-sync        (only as [dev-dependencies] elsewhere; exceptions: app-cli, ADR 0001; app-host `demo`, ADR 0010)
 ```
 - `app-core` may ONLY depend on: `serde`, `serde_json`, `schemars`, `thiserror`, `uuid` (no RNG features), `indexmap`, `slotmap`.
-- Never use `Rc<RefCell<T>>` / `Arc<Mutex<T>>` in `app-core`. Use typed IDs and `IndexMap`/slotmaps so state stays `Clone + Serialize`.
+- Never use `Rc<RefCell<T>>` / `Arc<Mutex<T>>` in `app-core`. Use typed IDs and `IndexMap`/slotmaps so state stays `Clone + Serialize`. `Arc<T>` without interior mutability, written by copy-on-write (`Arc::make_mut`), is allowed: `SharedMap` holds `messages` and `threads` (ADR 0019).
 - Network and async (`tokio`) code lives ONLY in `app-sync` (and in the binaries that host it).
 - Every crate's `Cargo.toml` uses `version.workspace = true`, `edition.workspace = true`, `[lints] workspace = true`, and takes all dependency versions from `[workspace.dependencies]`.
 

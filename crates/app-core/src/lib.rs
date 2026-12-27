@@ -28,6 +28,7 @@ pub mod replay;
 pub mod rules;
 pub mod scoping;
 pub mod search;
+pub mod shared;
 pub mod state;
 pub mod synced;
 pub mod threading;
@@ -70,6 +71,7 @@ pub use replay::{ReplayInput, ReplayRecord, ReplayStep, StepResult};
 pub use rules::{Placement as RulePlacement, RulePlan, Scope};
 pub use scoping::{AccountReach, carries_blob, device_scope, scope_state};
 pub use search::{Query, SearchOrder};
+pub use shared::SharedMap;
 pub use state::{
     AppState, AttachmentSave, CertOffer, Compaction, DiscoveredServers, Discovery, FocusTarget,
     IndexSearch, KeyPreset, ListFilter, Pane, QuarantinedRow, Revision, SaveState, ServerSearch,

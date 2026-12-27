@@ -196,8 +196,8 @@ AccountId, MailboxId, MessageId, ThreadId, DraftId, OpId, ApprovalId, RuleId, Re
 pub struct AppState {
     pub accounts:  IndexMap<AccountId, Account>,
     pub mailboxes: IndexMap<MailboxId, Mailbox>,
-    pub messages:  IndexMap<MessageId, Envelope>,     // metadata only; bodies via Store
-    pub threads:   IndexMap<ThreadId, Thread>,
+    pub messages:  SharedMap<MessageId, Envelope>,    // metadata only; bodies via Store. SharedMap (shared.rs, ADR 0019):
+    pub threads:   SharedMap<ThreadId, Thread>,        // an ordered map; a clone shares what did not change; JSON as IndexMap
     pub drafts:    IndexMap<DraftId, Draft>,
     pub outbox:    IndexMap<OpId, PendingOp>,          // remote ops not yet confirmed
     pub approvals: IndexMap<ApprovalId, ApprovalRequest>, // agent sends awaiting the user
@@ -761,6 +761,9 @@ now), flushes, then stops the engine task.
 `Ctx` is built from injected `Clock` (`SystemClock`, `VirtualClock` on tokio's paused time for tests) and `SeedSource`
 (`RandomSeeds`, deterministic `CounterSeeds`). State changes are published on a `watch` channel (`Session::subscribe`); its
 first value is the engine's state after `Engine::new` (which re-queues running ops and cancels sends from before a restart).
+Publishing copies no mail (ADR 0019): the published state shares `messages` and `threads` with the engine's until the next
+write, which copies the table of pointers and the entry it writes. `AppState::changed_since` decides whether an input
+is published: those two by pointer, the other fields by value. An input that changes nothing wakes no subscriber.
 
 ### 5.2 Sync model (MVP)
 1. `LIST` with SPECIAL-USE gives mailboxes and roles. Roles fall back to the preset mapping and then to name heuristics.

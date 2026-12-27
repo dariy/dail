@@ -15,7 +15,10 @@ use crate::ids::{AccountId, ApprovalId, DraftId, MailboxId, MessageId, OpId, Thr
 use crate::mailbox::{FolderKey, Mailbox};
 use crate::message::{Envelope, Thread};
 use crate::ops::PendingOp;
+use crate::shared::SharedMap;
 
+// The collections that grow with the mail are `SharedMap`s: a clone shares them until one side writes
+// (ADR 0019). Not in the doc comment, which is part of the wire schema's hash (`ipc::wire_schema`).
 /// The whole application state. `Clone + Serialize`, no interior mutability.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AppState {
@@ -24,9 +27,9 @@ pub struct AppState {
     /// Mailboxes of all accounts, as last listed by their servers.
     pub mailboxes: IndexMap<MailboxId, Mailbox>,
     /// Cached message envelopes of all mailboxes (metadata only; bodies are blobs in the store).
-    pub messages: IndexMap<MessageId, Envelope>,
+    pub messages: SharedMap<MessageId, Envelope>,
     /// Conversations over `messages`.
-    pub threads: IndexMap<ThreadId, Thread>,
+    pub threads: SharedMap<ThreadId, Thread>,
     /// Messages being written, oldest first.
     #[serde(default)]
     pub drafts: IndexMap<DraftId, Draft>,
@@ -67,6 +70,45 @@ pub struct AppState {
 }
 
 impl AppState {
+    /// Whether this state may differ from `published`, a clone taken of it earlier: what a
+    /// session asks before it publishes (ADR 0019). `messages` and `threads` count as changed
+    /// once they were written to, whatever was written; no entry is compared. The other fields
+    /// are small and compare by value.
+    pub fn changed_since(&self, published: &Self) -> bool {
+        // Every field is named, so that a new one has to be placed here.
+        let Self {
+            accounts,
+            mailboxes,
+            messages,
+            threads,
+            drafts,
+            outbox,
+            approvals,
+            devices,
+            view,
+            settings,
+            status,
+            update,
+            synced,
+            link,
+            revision: _,
+        } = self;
+        !messages.ptr_eq(&published.messages)
+            || !threads.ptr_eq(&published.threads)
+            || *view != published.view
+            || *status != published.status
+            || *accounts != published.accounts
+            || *mailboxes != published.mailboxes
+            || *drafts != published.drafts
+            || *outbox != published.outbox
+            || *approvals != published.approvals
+            || *devices != published.devices
+            || *settings != published.settings
+            || *update != published.update
+            || *synced != published.synced
+            || *link != published.link
+    }
+
     /// Whether a cached message is an unsent draft: flagged `\Draft`, or held in its account's
     /// Drafts mailbox (MISC-44).
     pub fn is_draft(&self, envelope: &Envelope) -> bool {

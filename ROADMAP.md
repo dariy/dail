@@ -1534,9 +1534,9 @@ the desktop and the TUI share the session and gain too. All new text ships in th
   and closed after 5 idle minutes, with each server's connection limit as preset data (Gmail's 15 and Hostinger's
   limit checked first); the opened mailbox's envelope fetch already queued by a round is raised to interactive (ADR 0018,
   *Consequences*)
-- [ ] FLOW-19 (L) [docs][core][sync]: an ADR and its change: a state published without a copy: the engine knows whether
-  an input changed anything, and the published state shares what did not change (`Arc` with copy-on-write). Today:
-  10.9 ms of copy and 6.0 ms of compare per change at 20k messages
+- [x] FLOW-19 (L) [docs][core][sync]: an ADR and its change (ADR 0019): a state published without a copy: `messages`
+  and `threads` share what did not change (`SharedMap`, copy-on-write), and their pointers say whether an input wrote
+  them. A body's input and its publication at 20k messages: 14.2 ms before, 0.8 ms after
 - [x] FLOW-20 (S) [core]: the engine's listing kept between navigations: `preload_around` lists every thread on each
   open (4.1 ms at 20k threads)
 

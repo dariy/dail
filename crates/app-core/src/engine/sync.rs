@@ -756,8 +756,12 @@ impl Engine {
     ) -> (MessageId, Merged) {
         if let Some(id) = target.by_uid.get(&remote.uid).copied() {
             let flags = self.with_pending_flags(id, remote.flags);
-            if let Some(known) = self.state.messages.get_mut(&id)
-                && known.flags != flags
+            if self
+                .state
+                .messages
+                .get(&id)
+                .is_some_and(|m| m.flags != flags)
+                && let Some(known) = self.state.messages.get_mut(&id)
             {
                 known.flags = flags;
                 changes.messages.insert(id);
@@ -920,8 +924,12 @@ impl Engine {
                 None if unlisted_exists(uid) => {}
                 Some(flags) => {
                     let flags = self.with_pending_flags(id, *flags);
-                    if let Some(envelope) = self.state.messages.get_mut(&id)
-                        && envelope.flags != flags
+                    if self
+                        .state
+                        .messages
+                        .get(&id)
+                        .is_some_and(|m| m.flags != flags)
+                        && let Some(envelope) = self.state.messages.get_mut(&id)
                     {
                         envelope.flags = flags;
                         changes.messages.insert(id);
@@ -965,7 +973,7 @@ impl Engine {
         self.state.status.bodies_in_flight.remove(&message);
         self.preloaded.remove(&message);
         self.prefetched.remove(&message);
-        let Some(envelope) = self.state.messages.get_mut(&message) else {
+        let Some(envelope) = self.state.messages.get(&message) else {
             return Outcome::new(receipt.affecting(EntityRef::Status));
         };
         // A second fetch of a body that arrived meanwhile (FLOW-2) cannot unmake it: its failure
@@ -975,12 +983,14 @@ impl Engine {
         {
             return Outcome::new(receipt.affecting(EntityRef::Status));
         }
-        envelope.body = body;
-        if let Some((has_attachments, snippet)) = parsed {
-            envelope.has_attachments = has_attachments;
-            envelope.snippet = snippet.as_deref().and_then(crate::message::snippet);
-        }
         let thread = envelope.thread;
+        if let Some(envelope) = self.state.messages.get_mut(&message) {
+            envelope.body = body;
+            if let Some((has_attachments, snippet)) = parsed {
+                envelope.has_attachments = has_attachments;
+                envelope.snippet = snippet.as_deref().and_then(crate::message::snippet);
+            }
+        }
         let mut changes = CacheChanges::default();
         changes.messages.insert(message);
         changes.threads.insert(thread);
@@ -1214,10 +1224,17 @@ impl Engine {
         for message in messages {
             self.remove_message(message, changes);
         }
-        for envelope in self.state.messages.values_mut() {
-            if envelope.moved_to == Some(id) {
+        let shown_here: Vec<MessageId> = self
+            .state
+            .messages
+            .values()
+            .filter(|m| m.moved_to == Some(id))
+            .map(|m| m.id)
+            .collect();
+        for message in shown_here {
+            if let Some(envelope) = self.state.messages.get_mut(&message) {
                 envelope.moved_to = None;
-                changes.messages.insert(envelope.id);
+                changes.messages.insert(message);
             }
         }
         self.state.mailboxes.shift_remove(&id);
@@ -1346,8 +1363,13 @@ impl Engine {
             .map(|e| e.subject.clone())
             .unwrap_or_default();
         let last_date_ms = members.iter().map(|(date, _)| *date).max().unwrap_or(0);
-        if let Some(thread) = self.state.threads.get_mut(&id) {
-            thread.messages = members.into_iter().map(|(_, m)| m).collect();
+        let messages: Vec<MessageId> = members.into_iter().map(|(_, m)| m).collect();
+        // Most changes (a body, a flag) leave the thread as it is: then nothing is written.
+        let same = thread.messages == messages
+            && thread.subject == subject
+            && thread.last_date_ms == last_date_ms;
+        if !same && let Some(thread) = self.state.threads.get_mut(&id) {
+            thread.messages = messages;
             thread.subject = subject;
             thread.last_date_ms = last_date_ms;
         }
