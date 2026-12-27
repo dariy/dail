@@ -1541,9 +1541,9 @@ the desktop and the TUI share the session and gain too. All new text ships in th
   open (4.1 ms at 20k threads)
 
 ### D — Proof
-- [ ] FLOW-21 (S) [sync][core][mobile]: budgets as tests: lane order and promotion, no tap lost while ten frames are
+- [x] FLOW-21 (S) [sync][core][mobile]: budgets as tests: lane order and promotion, no tap lost while ten frames are
   built, no tick from a quiet screen, the frame of an unchanged open message under 30 KB, and `publish` and
-  `open_thread` under a budget at 20k messages; a `time_to_body` trace in debug builds
+  `open_thread` under a budget at 20k messages (ARCHITECTURE §11, *user first*); a `time_to_body` trace in debug builds
 - [ ] FLOW-22 [user]: the device check, with QA-3, before stage A and after stage B: on 4G, open the newest unread
   message during a full round, scroll the list while it syncs, read a long newsletter for a minute. The numbers go into
   ARCHITECTURE §7.5

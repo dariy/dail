@@ -54,7 +54,7 @@ fn alerts() -> (Alerts, app_host::Alert) {
 }
 
 /// The fixture synced, its inbox open, under a host.
-fn synced_host() -> (Host, Arc<AtomicUsize>) {
+pub fn synced_host() -> (Host, Arc<AtomicUsize>) {
     let (host, wakes, _, _) = synced_host_with_alerts();
     (host, wakes)
 }
@@ -113,7 +113,7 @@ fn synced_host_over(
 }
 
 /// Frames until `done` holds (the session answers on its own threads).
-fn frame_until(host: &Host, done: impl Fn(&Output) -> bool) -> Output {
+pub fn frame_until(host: &Host, done: impl Fn(&Output) -> bool) -> Output {
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         let out = host.frame();
@@ -125,7 +125,7 @@ fn frame_until(host: &Host, done: impl Fn(&Output) -> bool) -> Output {
     }
 }
 
-fn configure(width_dp: u32) -> UiEvent {
+pub fn configure(width_dp: u32) -> UiEvent {
     UiEvent::Configure {
         width_dp,
         height_dp: 800,

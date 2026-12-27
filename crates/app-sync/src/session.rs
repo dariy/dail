@@ -15,6 +15,7 @@ use app_core::{
 };
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::{JoinHandle, JoinSet};
+use tokio::time::Instant;
 
 use crate::audit::{AuditLog, AuditWriter};
 use crate::backend::{Backend, BoxFuture};
@@ -834,24 +835,24 @@ async fn worker(
             && !declined_running
             && let Some(effect) = queue.pop_beside(|effect| backend.runs_beside(effect))
         {
-            beside = Some(Box::pin(run_beside(backend.as_ref(), effect)));
+            let opened = opened_body(&effect);
+            beside = Some(Box::pin(timed(
+                opened,
+                run_beside(backend.as_ref(), effect),
+            )));
         }
         if shared.is_none() {
             if held.is_some() {
                 if let Some(effect) = declined.take() {
                     declined_running = true;
-                    shared = Some(Box::pin(run_effect(
-                        backend.as_ref(),
-                        clock.as_ref(),
-                        effect,
-                    )));
+                    let opened = opened_body(&effect);
+                    let run = run_effect(backend.as_ref(), clock.as_ref(), effect);
+                    shared = Some(Box::pin(timed(opened, run)));
                 }
             } else if let Some(effect) = queue.pop() {
-                shared = Some(Box::pin(run_effect(
-                    backend.as_ref(),
-                    clock.as_ref(),
-                    effect,
-                )));
+                let opened = opened_body(&effect);
+                let run = run_effect(backend.as_ref(), clock.as_ref(), effect);
+                shared = Some(Box::pin(timed(opened, run)));
             }
         }
         if shared.is_none() && beside.is_none() && held.is_none() && !open {
@@ -932,6 +933,40 @@ async fn running<T>(slot: &mut Option<BoxFuture<'_, T>>) -> T {
     }
 }
 
+/// The message whose body the user waits for, if `effect` fetches one: what `time_to_body`
+/// traces (FLOW-21). Debug builds only.
+fn opened_body(effect: &Effect) -> Option<app_core::MessageId> {
+    match effect {
+        Effect::FetchBody {
+            message,
+            class: EffectClass::Interactive,
+            ..
+        } if cfg!(debug_assertions) => Some(*message),
+        _ => None,
+    }
+}
+
+/// Logs that a body the user waits for leaves the lane, and how long it waited there since it
+/// was asked for (`time_to_body`, FLOW-21).
+fn trace_wait(effect: &Effect, asked: Instant) {
+    if let Some(message) = opened_body(effect) {
+        let waited_ms = asked.elapsed().as_millis();
+        tracing::info!(%message, waited_ms, "time_to_body: left the lane");
+    }
+}
+
+/// Awaits `run`; if it fetches the body `opened`, logs how long it took (`time_to_body`,
+/// FLOW-21). A read the connection for the user declined logs twice: it runs twice.
+async fn timed<T>(opened: Option<app_core::MessageId>, run: impl Future<Output = T>) -> T {
+    let started = Instant::now();
+    let result = run.await;
+    if let Some(message) = opened {
+        let took_ms = started.elapsed().as_millis();
+        tracing::info!(%message, took_ms, "time_to_body: fetch ended");
+    }
+    result
+}
+
 /// Reports `count` dropped effects to `done`, each as an empty result; `false` if the engine
 /// loop is gone.
 fn report_dropped(done: &mpsc::UnboundedSender<Vec<Event>>, count: usize) -> bool {
@@ -998,6 +1033,8 @@ struct Queued {
     passes: bool,
     /// The connection for the user declined it (FLOW-18): it runs on the shared one.
     declined: bool,
+    /// When it was queued, or last raised to its class (`time_to_body`).
+    asked: Instant,
     effect: Effect,
 }
 
@@ -1075,6 +1112,9 @@ impl LaneQueue {
             }
             let class = effect.class();
             if let Some(queued) = self.queued.iter_mut().find(|q| key.fetched_by(&q.effect)) {
+                if class > queued.class {
+                    queued.asked = Instant::now();
+                }
                 queued.effect.raise_class(class);
                 queued.class = queued.effect.class();
                 return 1;
@@ -1084,6 +1124,7 @@ impl LaneQueue {
             class: effect.class(),
             passes: effect.passes(),
             declined: false,
+            asked: Instant::now(),
             effect,
         });
         0
@@ -1115,7 +1156,8 @@ impl LaneQueue {
         } else {
             self.passed_over += 1;
         }
-        let effect = self.queued.remove(at)?.effect;
+        let Queued { effect, asked, .. } = self.queued.remove(at)?;
+        trace_wait(&effect, asked);
         self.running = BodyKey::of(&effect);
         Some(effect)
     }
@@ -1136,7 +1178,8 @@ impl LaneQueue {
                 && !queued.declined
                 && beside(&queued.effect)
         })?;
-        let effect = self.queued.remove(at)?.effect;
+        let Queued { effect, asked, .. } = self.queued.remove(at)?;
+        trace_wait(&effect, asked);
         self.beside = BodyKey::of(&effect);
         Some(effect)
     }
