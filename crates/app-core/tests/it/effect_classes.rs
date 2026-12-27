@@ -284,6 +284,10 @@ fn examples() -> Vec<Effect> {
             account: account(),
             messages: vec![msg],
         },
+        Effect::PromoteEnvelopes {
+            account: account(),
+            mailbox,
+        },
     ]
 }
 
@@ -324,7 +328,8 @@ const fn covered(effect: &Effect) {
         | Effect::ProbeServer { .. }
         | Effect::PairWithServer { .. }
         | Effect::DisconnectServer { .. }
-        | Effect::DropPreloads { .. } => {}
+        | Effect::DropPreloads { .. }
+        | Effect::PromoteEnvelopes { .. } => {}
     }
 }
 
@@ -333,7 +338,7 @@ fn every_effect_has_the_class_and_passing_of_adr_0018() {
     use EffectClass::{Bulk, Interactive, Maintenance, Soon};
     // (name, class, passes), as ADR 0018's table; the two variants with a class field once
     // per class.
-    let table: [(&str, EffectClass, bool); 38] = [
+    let table: [(&str, EffectClass, bool); 39] = [
         ("persist_state", Soon, false),
         ("schedule_tick", Maintenance, false),
         ("store_secret", Soon, false),
@@ -372,6 +377,7 @@ fn every_effect_has_the_class_and_passing_of_adr_0018() {
         ("pair_with_server", Interactive, false),
         ("disconnect_server", Soon, false),
         ("drop_preloads", Interactive, false),
+        ("promote_envelopes", Interactive, false),
     ];
     let examples = examples();
     assert_eq!(examples.len(), table.len());
@@ -382,9 +388,12 @@ fn every_effect_has_the_class_and_passing_of_adr_0018() {
         assert_eq!(effect.passes(), passes, "{name} {class:?}");
     }
     let names: BTreeSet<&str> = examples.iter().map(Effect::name).collect();
-    assert_eq!(names.len(), 35, "every variant once");
-    // `drop_preloads` never reaches a mail server, and a mirror leaves it to its server.
-    assert!(!examples.last().unwrap().is_device_local());
+    assert_eq!(names.len(), 36, "every variant once");
+    // `drop_preloads` and `promote_envelopes` never reach a mail server, and a mirror leaves
+    // them to its server.
+    for effect in &examples[examples.len() - 2..] {
+        assert!(!effect.is_device_local(), "{}", effect.name());
+    }
 }
 
 #[test]
@@ -539,6 +548,8 @@ fn opening_a_stale_mailbox_fetches_it_as_interactive_and_polls_stay_maintenance(
         envelope_classes(&opened.effects),
         [(archive, EffectClass::Interactive)]
     );
+    // No fetch of it was in flight, so there is nothing to raise (FLOW-18).
+    assert!(promoted(&opened.effects).is_empty());
     // The listing's round fetches the other mailboxes as maintenance.
     let roles = [
         ("INBOX", None),
@@ -750,13 +761,35 @@ fn a_navigation_raises_the_unread_preload_to_soon() {
 }
 
 #[test]
-fn an_open_during_a_round_finds_its_fetch_queued_as_maintenance() {
-    // Known limit until FLOW-18 (ADR 0018): envelope fetches are not promoted. After the
-    // listing, the round's fetch of every mailbox is in flight, so the open emits none.
+fn an_open_during_a_round_raises_its_queued_fetch() {
+    // FLOW-18 lifted ADR 0018's known limit: after the listing, the round's fetch of every
+    // mailbox is in flight, so the open emits no second fetch but `promote_envelopes`, and the
+    // lane raises the queued one to interactive.
     let mut m = Mail::hostinger();
     m.fetch("INBOX", vec![mail(1, "a@x", None, "S", true)]);
     let archive = m.mailbox("Archive");
     assert!(m.engine.state().status.fetching.contains(&archive));
+    let pending = m.engine.state().status.sync[&m.account].pending;
     let opened = m.run(Command::OpenMailbox { id: archive }).unwrap();
     assert!(envelope_classes(&opened.effects).is_empty());
+    assert_eq!(promoted(&opened.effects), [(m.account, archive)]);
+    // It changes no state: the round's fetch is still the one in flight, counted once.
+    let state = m.engine.state();
+    assert!(state.status.fetching.contains(&archive));
+    assert_eq!(state.status.sync[&m.account].pending, pending);
+    // A mailbox fetched just now is not stale: the open neither fetches nor raises.
+    let inbox = m.mailbox("INBOX");
+    let again = m.run(Command::OpenMailbox { id: inbox }).unwrap();
+    assert!(envelope_classes(&again.effects).is_empty());
+    assert!(promoted(&again.effects).is_empty());
+}
+
+fn promoted(effects: &[Effect]) -> Vec<(AccountId, MailboxId)> {
+    effects
+        .iter()
+        .filter_map(|e| match e {
+            Effect::PromoteEnvelopes { account, mailbox } => Some((*account, *mailbox)),
+            _ => None,
+        })
+        .collect()
 }

@@ -60,6 +60,12 @@ impl Engine {
         } else {
             None
         };
+        // A fetch of it in flight already (a round's, FLOW-18): the lane raises it if it waits.
+        let promote = if stale && fetch.is_none() {
+            self.promote_envelopes(id)
+        } else {
+            None
+        };
         let preload = self.preload_around(None);
         let mut receipt = receipt
             .affecting(EntityRef::View)
@@ -70,7 +76,7 @@ impl Engine {
         Ok(Outcome {
             receipt: receipt
                 .with_data(serde_json::json!({ "mailbox": id, "fetching": fetch.is_some() })),
-            effects: fetch.into_iter().chain(preload).collect(),
+            effects: fetch.into_iter().chain(promote).chain(preload).collect(),
         })
     }
 

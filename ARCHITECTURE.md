@@ -428,7 +428,7 @@ messages shown in a mailbox as one undo step; redo plans again over the restored
   failure stays in `SyncStatus.folder_error` until a folder change succeeds — listings don't clear it), `Persisted`, `PersistFailed{error}`. JSON form: `{"event": "<name>", "args": {…}}`.
 - **`Effect`** — a request to the world: `VerifyAccount{account, login, imap, smtp, secret}`, `ListMailboxes{account, imap: ImapLogin}`, `FetchEnvelopes{account, mailbox, path, imap, uid_validity?, since_uid?, limit, class?}`,
   `ResyncFlags{account, mailbox, path, imap, uid_validity, from_uid, to_uid, changed_since?}`,
-  `FetchBody{account, message, path, imap, uid_validity, uid, class?}` (`class` ADR 0018: `interactive` left out; `FetchEnvelopes`' default is `maintenance`), `DropPreloads{account, messages}` (ADR 0018: handled by the account's lane when queued, never on a server), `RunRemoteOp{op, account, imap, steps: Vec<RemoteStep>}`, `InspectAttachment{draft, path}`, `ReadDraft{draft, message, blob}` (MISC-44: the stored draft's text and `Bcc`, `app_io::mime::draft_text`; MISC-44d: its attachments, inline `cid:` parts included, `app_io::mime::draft_attachments`, written with safe names under the profile's `draft-files/<draft>/` by `app_sync::draft_files` (the fake: `/draft-files/<draft>/` in its file system); only their paths, names, sizes and types reach the core; a write failure, or attachments without a `draft-files` folder, reports `DraftReadFailed`; folders no draft names are swept when `dail` or the mobile host opens a profile), `SaveAttachments{message, blob, parts, dir}`, `SaveDraft{draft, account, imap, path, revision, message: OutgoingMessage}`,
+  `FetchBody{account, message, path, imap, uid_validity, uid, class?}` (`class` ADR 0018: `interactive` left out; `FetchEnvelopes`' default is `maintenance`), `DropPreloads{account, messages}` (ADR 0018: handled by the account's lane when queued, never on a server), `PromoteEnvelopes{account, mailbox}` (FLOW-18: the same, raises the mailbox's queued `FetchEnvelopes` to `interactive`), `RunRemoteOp{op, account, imap, steps: Vec<RemoteStep>}`, `InspectAttachment{draft, path}`, `ReadDraft{draft, message, blob}` (MISC-44: the stored draft's text and `Bcc`, `app_io::mime::draft_text`; MISC-44d: its attachments, inline `cid:` parts included, `app_io::mime::draft_attachments`, written with safe names under the profile's `draft-files/<draft>/` by `app_sync::draft_files` (the fake: `/draft-files/<draft>/` in its file system); only their paths, names, sizes and types reach the core; a write failure, or attachments without a `draft-files` folder, reports `DraftReadFailed`; folders no draft names are swept when `dail` or the mobile host opens a profile), `SaveAttachments{message, blob, parts, dir}`, `SaveDraft{draft, account, imap, path, revision, message: OutgoingMessage}`,
   `DeleteDraft{draft, account, imap, path, message_id}`, `SearchMailbox{account, mailbox, path, imap, search, started_ms, mailboxes, query: Query, gmail_raw, limit}`,
   `SmtpSend{draft, account, smtp: SmtpLogin, message: OutgoingMessage,
   sent_copy?: SentCopy{imap, path}}`, `StoreSecret{account, secret, value: Secret}`,
@@ -699,6 +699,19 @@ same UIDVALIDITY (`CachedSession::examined`, set only by `imap::fetch_body`, cle
 the session and with every new session). Only `FetchBody` may skip them: its empty answer is an error, so a dead
 connection fails it and the retry on a fresh session (with `EXAMINE`) fetches the body, and a message that is gone is
 still reported as gone.
+*The connection for the user* (FLOW-18): beside the shared session and the IDLE watch, `LiveBackend` keeps a third
+session per account (`LiveBackend.user`) for the effects the user waits on, so a step that runs on the shared one (a
+backfill batch, a round's fetch) never delays an open. It runs exactly the effects that are interactive and pass
+(`Effect::class`, `Effect::passes`: today an interactive `FetchBody` or `FetchEnvelopes`, and `SearchMailbox`), one at a
+time; writes and everything else stay on the shared session in the lane's order. It is opened on first use like the
+shared one (login, then QRESYNC if offered, the 30 s `NOOP` skip and the retry once on a fresh session), and logged out
+and dropped after `live::INTERACTIVE_IDLE` (5 min) without use (`close_idle`, a task per open connection that sleeps on
+tokio's time, so paused-time tests drive it). It is not opened where the server's documented limit
+(`PresetProfile::imap_connections`, §5.3) is below 3, the most dail opens per account. If the server refuses it, the
+effect runs on the shared session instead (next, before the result of a shared step it overlapped; else back in the
+lane's queue, first); the account then gets no connection for the user
+until `INTERACTIVE_IDLE` has passed since the refusal. Other backends have none (`Backend::runs_beside` is `false` by
+default).
 Mail-effect failures are reported as `SyncFailed` events, never with the password in the message. A string in a
 command line is either a mailbox name (async-imap refuses CR/LF in those) or quoted with `imap::quoted` (`"` and `\`
 escaped, control characters replaced by spaces), so neither a search query nor a Message-ID can end the line and inject
@@ -729,7 +742,17 @@ account, message, path, UIDVALIDITY and UID), queued or running: a new fetch of 
 and its place, raises its class to the higher of the two and is dropped; a fetch of the running message is dropped, as
 that one's `BodyFetched` answers both. A `DropPreloads` is never queued: it removes the queued fetches of its messages
 of class `soon` or lower (a running one is not stopped, a promoted one stays) and is dropped itself; the backends
-treat one they receive as a no-op. The worker takes new effects while one runs, so it sees a duplicate of the running
+treat one they receive as a no-op. A `PromoteEnvelopes{account, mailbox}` (FLOW-18) is not queued either: it raises the
+queued `FetchEnvelopes` of the mailbox to `interactive` (class and `passes` both), leaves a running one alone, and is
+dropped itself. Beside the effect picked for the shared session, the worker gives the oldest queued effect that is
+interactive and passes to the connection for the user when the backend has one (`LaneQueue::pop_beside`,
+`Backend::execute_beside`); such an effect may run before every other, so no order breaks, and its result reports when
+it ends. Ordering is kept by one rule: a shared result that is ready while an effect runs beside is held, and the next
+shared effect waits, until that effect has reported; a beside result is never held. A read declined while a shared
+step runs or its result is held runs next on the shared session and reports before that result. So every read
+that overlapped a shared step reports before that step, as if it had run first: the modseq rule (§5.2 step 3), the
+pending flags a search's result is overlaid with until its op reports (`with_pending_flags`), and FLOW-9's early fetch
+before the listing hold. A body fetch running there counts as running for FLOW-2's rule. The worker takes new effects while one runs, so it sees a duplicate of the running
 fetch. Every effect a lane takes reports to the engine loop once, a dropped one with no events, so the loop's count of
 effects in flight
 stays right. `Session::flush()` waits until all
@@ -771,7 +794,8 @@ first value is the engine's state after `Engine::new` (which re-queues running o
    be lost, and it searches as with CONDSTORE. The modseq is stored only from a successful resync that covered every
    cached message of the mailbox: the lane reports each result before the next effect starts, a fetch queued before the
    resync still runs before it (the resync and every effect that does not pass keep their order, ADR 0018), and a
-   fetch that passes the resync also runs before its `SELECT`; so a message outside the range was fetched before the
+   fetch that passes the resync also runs before its `SELECT`, or beside it on the connection for the user (FLOW-18),
+   whose result then reports first: the lane holds the resync's result until it has; so a message outside the range was fetched before the
    resync's `SELECT` and merged after the resync was emitted, and a change in between would lie below the new modseq
    forever (a stale flag, with QRESYNC a message that never goes). Then the old modseq stays; a failed resync never skips
    changes; a new UIDVALIDITY forgets it.
@@ -808,8 +832,10 @@ first value is the engine's state after `Engine::new` (which re-queues running o
    `BodyFetched` the engine accepts. A message the reader shows, a reply quotes or a draft loads leaves the set
    (`tests/replay/drop_preloads.jsonl`). The mailbox just opened is fetched as `interactive` (`open_mailbox`'s refresh,
    `sync_now`'s early fetch, `tests/replay/open_during_round.jsonl`); polls, rounds and resyncs stay `maintenance`.
-   Known limit: envelope fetches are not promoted, so the opened mailbox's fetch already queued by a round keeps its
-   class until FLOW-18 (`open_mailbox` emits none while the mailbox is in `status.fetching`). Bodies are: `edit_draft`
+   An `open_mailbox` of a stale mailbox whose fetch is in flight already (a round's, after `MailboxesListed`) emits no
+   second fetch but `PromoteEnvelopes{account, mailbox}` (FLOW-18, `tests/replay/promote_envelopes.jsonl`), and the lane
+   raises the queued fetch to `interactive`, which then passes the round's work and runs on the connection for the user
+   (§5.1); state does not change. Bodies are: `edit_draft`
    and `get_thread`/`get_message` with `include_body` ask again as `interactive` while the body is in flight, a
    navigation asks again as `soon` for a body the unread pre-load queued (`Engine::prefetched`), and the lane raises
    the queued fetch in place; a body someone waits for leaves the pre-load set. A second answer for a
@@ -951,7 +977,10 @@ first value is the engine's state after `Engine::new` (which re-queues running o
   the account's `ListMailboxes`, so on the account's lane it runs first. It is the same `FetchEnvelopes` the round
   emits (counted in `SyncStatus.pending`, resynced after it as step 3 says). A mailbox never fetched (no UIDVALIDITY),
   one already in `status.fetching`, or one of another account gets none. The lane runs an account's effects in order
-  and reports each result before the next starts, so the early fetch has ended when `MailboxesListed` arrives: the
+  and reports each result before the next starts; the early fetch is interactive and may run beside the listing on the
+  connection for the user (FLOW-18), and then the lane holds the listing's result until the fetch has reported (run on the shared session next if that
+  connection is refused). So the
+  early fetch has ended when `MailboxesListed` arrives: the
   mailboxes fetched early are recorded in `SyncStatus.early` (runtime state, not stored), which the listing skips and
   clears. A failed early fetch (`SyncFailed{mailbox}`) takes its mailbox out, so the round fetches it; a failed step
   without a mailbox (the listing) clears the list. The listing also skips a shown mailbox whose fetch is in
@@ -966,11 +995,20 @@ first value is the engine's state after `Engine::new` (which re-queues running o
 
 ### 5.3 Provider presets
 
-| Preset | IMAP | SMTP | Archive | Sent copy | Notes |
-|---|---|---|---|---|---|
-| `hostinger` | imap.hostinger.com:993 TLS | smtp.hostinger.com:465 TLS | move → `archive` role, else `Archive` (created on first use, inside `INBOX<delim>` if the account's folders live there) | APPEND to Sent | |
-| `gmail` | imap.gmail.com:993 TLS | smtp.gmail.com:465 TLS | move INBOX → `[Gmail]/All Mail` (`archive_to_all`: the `all` role) | SMTP saves it automatically, so skip APPEND | App Password (2FA required); trash = `trash` role, else `[Gmail]/Trash`; server search via `X-GM-RAW` (`raw_search`) |
-| `custom` | user-supplied | user-supplied | SPECIAL-USE `\Archive` or `Archive` | APPEND | STARTTLS on 143/587 supported |
+| Preset | IMAP | SMTP | Archive | Sent copy | IMAP connections | Notes |
+|---|---|---|---|---|---|---|
+| `hostinger` | imap.hostinger.com:993 TLS | smtp.hostinger.com:465 TLS | move → `archive` role, else `Archive` (created on first use, inside `INBOX<delim>` if the account's folders live there) | APPEND to Sent | not published | |
+| `gmail` | imap.gmail.com:993 TLS | smtp.gmail.com:465 TLS | move INBOX → `[Gmail]/All Mail` (`archive_to_all`: the `all` role) | SMTP saves it automatically, so skip APPEND | 15 | App Password (2FA required); trash = `trash` role, else `[Gmail]/Trash`; server search via `X-GM-RAW` (`raw_search`) |
+| `custom` | user-supplied | user-supplied | SPECIAL-USE `\Archive` or `Archive` | APPEND | unknown | STARTTLS on 143/587 supported |
+
+IMAP connections (FLOW-18): `PresetProfile::imap_connections` is the most connections the server allows one account at
+a time, `None` where it is not documented. Gmail: 15 (Google's help, support.google.com/mail/answer/97150, as cited by
+Atlassian's KB; older sources said 10). Hostinger: none published (checked 2026-12-26: "Parameters and limits of
+Hostinger Mail" lists storage and sending limits only). dail opens at most 3 per account (the shared session, the IDLE
+watch, the connection for the user, §5.1), and none for the user where the limit is known and below 3; an unknown limit
+is tried, and a refusal falls back to the shared session. Effects carry an `ImapLogin`, not a preset, so the runtime
+finds the server's preset by its IMAP host (`ProviderPreset::of_imap_host`, ASCII case ignored): the limit belongs to
+the server, so a `custom` account on `imap.gmail.com` gets Gmail's. Nothing is added to effects, state or config.
 
 ManageSieve (RFC 5804, SET-8): `PresetProfile::managesieve` is the preset's default server and is `None` for all three
 (probed 2026-11-04: Hostinger resets ports 4190 and 2000 after IMAP login; Gmail has none). An account sets its own in
@@ -2966,7 +3004,7 @@ credential store and the logs. It builds and is tested on every host; the iOS-on
 | `skip_update_version` | Mutation | `version` (`x.y.z`, or null to offer every version again) → `settings.updates.skipped_version`; an `available` of that version becomes `idle`; undoable | Wave 7 |
 | `set_update_policy` | Mutation | `checks?: unset | on | off, interval_hours?` (1–720, default 24) → `settings.updates`; undoable. With `on`, a check is due `interval_hours` after `update.last_check_ms` (at once if none): it starts on `update_host_detected`, on a tick or on this command, otherwise a `ScheduleTick` is emitted once for the due time (`update.next_check_ms`) | Wave 7 |
 | `open_unified_inbox` | View | — (`g u`) → `{threads}`: `view.unified`, the list shows every account's inbox newest first (`listing::unified_threads`); `open_mailbox` leaves it, a search shows instead of it | Wave 2 |
-| `open_mailbox` / `select_threads` / `open_thread` / `close_thread` | View | `id` / `ids` / `id` / — (`open_mailbox` clears selection and reader; `open_thread` selects the thread unless it is already selected and downloads missing bodies: the expanded ones newest first as `interactive`, the collapsed ones newest first as `soon` pre-loads, FLOW-3 and ADR 0018; a navigation drops the pre-loads it moved away from (`drop_preloads`); nothing is marked read) | M3 |
+| `open_mailbox` / `select_threads` / `open_thread` / `close_thread` | View | `id` / `ids` / `id` / — (`open_mailbox` clears selection and reader; `open_thread` selects the thread unless it is already selected and downloads missing bodies: the expanded ones newest first as `interactive`, the collapsed ones newest first as `soon` pre-loads, FLOW-3 and ADR 0018; a navigation drops the pre-loads it moved away from (`drop_preloads`); `open_mailbox` of a stale mailbox whose fetch is in flight raises it (`promote_envelopes`, FLOW-18); nothing is marked read) | M3 |
 | `mark_mailbox_read` | Mutation | `id` → the `mark_read` receipt for the cached unread messages located in the mailbox plus `mailbox`, `uncached_affected`; when the server counts more unread than are cached, a second op `flag_mailbox{mailbox, flag, value}` runs `RemoteStep::StoreAll` (`UID STORE 1:* +FLAGS.SILENT (\\Seen)`); the mailbox's `unread` drops to 0 until the next fetch; undo (*Mark all read (n messages)*) restores only the cached ones; no default key; the palette and the GUI toolbar ask first above 50 unread (`palette::MARK_ALL_CONFIRM_ABOVE`); agents allowed | UX-7 |
 | `set_list_filter` | View | `unread?, starred?, attachments?: bool` (given ones replace) → `{filter, threads}`; `view.filter`, saved in `[view]` as `list_filter`; `listing::visible_threads` keeps the threads passing every filter that is on (`list_threads`/`search` are not filtered); checked threads it hides are unchecked; the palette asks for words (`unread starred attachments`) | UX-7 |
 | `mark_read` / `mark_unread` | Mutation | `ids?: [ThreadId], messages?: [MessageId]` (at least one; a thread means all its messages, a message includes its copies in other folders) → `{changed, ops, cancelled}`; undo restores exactly `changed` | M3 |

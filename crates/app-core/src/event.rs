@@ -1123,6 +1123,17 @@ pub enum Effect {
         /// The messages whose pre-loads are no longer wanted.
         messages: Vec<MessageId>,
     },
+    /// Raise the queued fetch of `mailbox` to `interactive` (FLOW-18, ADR 0018): the user
+    /// opened the mailbox while a round's fetch of it waits. The account's lane raises the
+    /// queued `FetchEnvelopes` of the mailbox when this effect reaches it, so the fetch passes
+    /// the round's work and runs on the account's connection for the user; a fetch that runs
+    /// already is left alone. It never runs on the server and reports no event.
+    PromoteEnvelopes {
+        /// The account.
+        account: AccountId,
+        /// The mailbox just opened.
+        mailbox: MailboxId,
+    },
 }
 
 /// Who waits for an effect (ADR 0018), chosen by the engine. An account's lane runs the
@@ -1205,6 +1216,7 @@ impl Effect {
             Self::PairWithServer { .. } => "pair_with_server",
             Self::DisconnectServer { .. } => "disconnect_server",
             Self::DropPreloads { .. } => "drop_preloads",
+            Self::PromoteEnvelopes { .. } => "promote_envelopes",
         }
     }
 
@@ -1225,7 +1237,8 @@ impl Effect {
             | Self::OpenPairing { .. }
             | Self::ProbeServer { .. }
             | Self::PairWithServer { .. }
-            | Self::DropPreloads { .. } => EffectClass::Interactive,
+            | Self::DropPreloads { .. }
+            | Self::PromoteEnvelopes { .. } => EffectClass::Interactive,
             Self::PersistState { .. }
             | Self::StoreSecret { .. }
             | Self::DeleteSecret { .. }
@@ -1256,8 +1269,8 @@ impl Effect {
     /// effects that are read-only on the server and whose results merge the same in any order.
     /// Every other effect keeps the lane's order, which the modseq rule (`resync_flags`), draft
     /// deletes after saves and the op queue rely on. `FetchEnvelopes` passes only when
-    /// interactive (the mailbox just opened). `DropPreloads` is handled when it reaches the
-    /// lane and never queued; timers and watches run beside the lanes.
+    /// interactive (the mailbox just opened). `DropPreloads` and `PromoteEnvelopes` are handled
+    /// when they reach the lane and never queued; timers and watches run beside the lanes.
     pub const fn passes(&self) -> bool {
         match self {
             Self::FetchBody { .. } | Self::SearchIndex { .. } | Self::SearchMailbox { .. } => true,
@@ -1292,7 +1305,8 @@ impl Effect {
             | Self::ProbeServer { .. }
             | Self::PairWithServer { .. }
             | Self::DisconnectServer { .. }
-            | Self::DropPreloads { .. } => false,
+            | Self::DropPreloads { .. }
+            | Self::PromoteEnvelopes { .. } => false,
         }
     }
 
@@ -1349,7 +1363,8 @@ impl Effect {
             | Self::OpenPairing { .. }
             | Self::RevokeDevice { .. }
             | Self::SetDeviceAccounts { .. }
-            | Self::DropPreloads { .. } => false,
+            | Self::DropPreloads { .. }
+            | Self::PromoteEnvelopes { .. } => false,
         }
     }
 
@@ -1370,7 +1385,7 @@ impl Effect {
             Self::ScheduleTick { at_ms } => Event::Tick { now_ms: *at_ms },
             // Never runs (the lane handles it when queued, a backend does nothing): a tick from
             // before every due time, which changes nothing.
-            Self::DropPreloads { .. } => Event::Tick { now_ms: 0 },
+            Self::DropPreloads { .. } | Self::PromoteEnvelopes { .. } => Event::Tick { now_ms: 0 },
             Self::StoreSecret { account, .. } | Self::DeleteSecret { account, .. } => {
                 Event::SecretFailed {
                     account: *account,

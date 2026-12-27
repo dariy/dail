@@ -23,7 +23,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
 
 #[derive(Default)]
-struct TestSecrets {
+pub(crate) struct TestSecrets {
     entries: Mutex<BTreeMap<SecretRef, Secret>>,
     broken: bool,
 }
@@ -51,7 +51,7 @@ impl SecretStore for TestSecrets {
 }
 
 /// Accepts exactly one password and records the logins it was asked to check.
-struct TestVerifier {
+pub(crate) struct TestVerifier {
     password: &'static str,
     calls: Mutex<Vec<(String, String)>>,
 }
@@ -79,21 +79,21 @@ impl AccountVerifier for TestVerifier {
     }
 }
 
-fn scratch(name: &str) -> PathBuf {
+pub(crate) fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("dail-sync-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
 
-fn verifier() -> Arc<TestVerifier> {
+pub(crate) fn verifier() -> Arc<TestVerifier> {
     Arc::new(TestVerifier {
         password: "app-password",
         calls: Mutex::new(Vec::new()),
     })
 }
 
-fn add(password: &str) -> Command {
+pub(crate) fn add(password: &str) -> Command {
     Command::AddAccount {
         preset: ProviderPreset::Gmail,
         email: "me@gmail.com".into(),
@@ -531,7 +531,12 @@ async fn list_mailboxes_with_a_wrong_password_is_a_sync_failure() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
-fn fetch(path: &str, uid_validity: Option<u32>, since_uid: Option<u32>, limit: u32) -> Effect {
+pub(crate) fn fetch(
+    path: &str,
+    uid_validity: Option<u32>,
+    since_uid: Option<u32>,
+    limit: u32,
+) -> Effect {
     let id = AccountId::from_uuid(uuid::Uuid::from_u128(1));
     Effect::FetchEnvelopes {
         account: id,
@@ -938,7 +943,7 @@ impl app_sync::Clock for ManualClock {
 }
 
 /// The commands of `log` from line `from` on that start with `verb`.
-fn sent(log: &[String], from: usize, verb: &str) -> usize {
+pub(crate) fn sent(log: &[String], from: usize, verb: &str) -> usize {
     log[from..]
         .iter()
         .filter(|line| line.split(' ').next() == Some(verb))

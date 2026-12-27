@@ -36,9 +36,13 @@ fn open_mailbox_sets_the_view_and_clears_selection() {
     let outcome = m.run(Command::OpenMailbox { id: archive }).unwrap();
     assert_eq!(outcome.receipt.kind, Some(CommandKind::View));
     assert!(outcome.receipt.affected.contains(&EntityRef::View));
-    // Nothing to fetch; the pre-loads in the INBOX the user left are dropped (ADR 0018).
-    assert_eq!(names(&outcome.effects), ["drop_preloads"]);
-    let Effect::DropPreloads { messages, .. } = &outcome.effects[0] else {
+    // The round's fetch of Archive is in flight: the open raises it rather than fetch again
+    // (FLOW-18); the pre-loads in the INBOX the user left are dropped (ADR 0018).
+    assert_eq!(
+        names(&outcome.effects),
+        ["promote_envelopes", "drop_preloads"]
+    );
+    let Effect::DropPreloads { messages, .. } = &outcome.effects[1] else {
         unreachable!()
     };
     for message in messages {

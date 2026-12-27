@@ -221,6 +221,10 @@ Later items build on it:
   mailbox's fetch already queued by the round keeps its class (`maintenance`) until FLOW-18. Body fetches are
   promoted: `open_thread`, `expand_messages`, `edit_draft` and queries with `include_body` ask again as
   `interactive`, and a navigation asks again as `soon` for a body the unread pre-load queued.
+  Lifted by FLOW-18 (2026-12-26): an `open_mailbox` of a stale mailbox whose fetch is in flight emits
+  `PromoteEnvelopes {account, mailbox}`, one more effect of `DropPreloads`'s shape (account lane, `interactive`, does
+  not pass, never queued, no event, not device-local). The lane raises the queued `FetchEnvelopes` of that mailbox to
+  `interactive`, recomputing `passes`, and leaves a running one alone. Envelope fetches are still not deduplicated.
 
 ## Alternatives considered
 

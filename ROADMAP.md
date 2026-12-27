@@ -1530,7 +1530,7 @@ the desktop and the TUI share the session and gain too. All new text ships in th
 - [x] FLOW-17 (M) [docs][core][sync]: an ADR and its first step: every `Effect` has a class (interactive, soon,
   maintenance, bulk) chosen by the engine; only read-only effects pass others; ageing for bulk work; pre-loads the user
   moved away from are dropped before they start. The class replaces `FetchBody.background`
-- [ ] FLOW-18 (M) [sync][core]: an IMAP connection of its own for an account's interactive effects, opened on first use
+- [x] FLOW-18 (M) [sync][core]: an IMAP connection of its own for an account's interactive effects, opened on first use
   and closed after 5 idle minutes, with each server's connection limit as preset data (Gmail's 15 and Hostinger's
   limit checked first); the opened mailbox's envelope fetch already queued by a round is raised to interactive (ADR 0018,
   *Consequences*)

@@ -122,7 +122,8 @@ impl Engine {
             // The account was removed while the listing was in flight.
             return Outcome::new(receipt);
         };
-        // `sync_now`'s fetches ahead of this listing ran before it on the account's lane.
+        // `sync_now`'s fetches ahead of this listing ran before it on the account's lane, or beside
+        // it and reported first (the lane holds the listing's result, FLOW-18).
         let early = self
             .state
             .status
@@ -541,6 +542,16 @@ impl Engine {
         Some(effect)
     }
 
+    /// `PromoteEnvelopes` for `mailbox` while a fetch of it is in flight (FLOW-18): the lane
+    /// raises that fetch to `interactive` if it still waits, as if the open had emitted it.
+    pub(super) fn promote_envelopes(&self, mailbox: MailboxId) -> Option<Effect> {
+        if !self.state.status.fetching.contains(&mailbox) {
+            return None;
+        }
+        let account = self.state.mailboxes.get(&mailbox)?.account;
+        Some(Effect::PromoteEnvelopes { account, mailbox })
+    }
+
     /// One sync effect of `account` completed (or failed). When none are left, the round is
     /// done.
     fn end_sync_effect(&mut self, account: AccountId, now_ms: i64) {
@@ -832,7 +843,9 @@ impl Engine {
     /// The server's mod-sequence is kept for the next resync only if this one covered every
     /// cached message of the mailbox. The lane reports each result before the next effect
     /// starts; a fetch queued before the resync still runs before it (the resync keeps its
-    /// order, ADR 0018), and a fetch that passes it runs before its `SELECT` too. So a cached
+    /// order, ADR 0018), and a fetch that passes it runs before its `SELECT` too, or beside it
+    /// on the connection for the user, where the lane holds the resync's result until the
+    /// fetch has reported (FLOW-18). So a cached
     /// message outside the range came from a fetch that ran before this resync's `SELECT` but
     /// was merged after the resync was emitted: a change between that fetch and the `SELECT` lies below the
     /// new mod-sequence, and `CHANGEDSINCE` would never report it. The old one stays (that fetch

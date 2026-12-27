@@ -34,27 +34,54 @@ pub async fn run_effect(backend: &dyn Backend, clock: &dyn Clock, effect: Effect
             }]
         }
         effect => {
-            let name = effect.name();
-            // A panic in a backend is this effect's failure, not its lane's end (STORE-4): the
-            // worker keeps running and the engine hears about it like any other failure.
-            let run = std::panic::AssertUnwindSafe(backend.execute(effect.clone()));
-            let result = match futures_util::FutureExt::catch_unwind(run).await {
-                Ok(result) => result,
-                Err(panic) => {
-                    tracing::error!(effect = name, panic = %panic_text(panic.as_ref()), "effect panicked");
-                    Err(SyncError::Effect {
-                        effect: name,
-                        reason: PANICKED.to_owned(),
-                    })
-                }
-            };
-            match result {
-                Ok(events) => events,
-                Err(err) => {
-                    tracing::warn!(effect = name, error = %err, "effect failed");
-                    vec![effect.failure_event(err.to_string())]
-                }
-            }
+            let run = backend.execute(effect.clone());
+            report(&effect, catch(effect.name(), run).await)
+        }
+    }
+}
+
+/// Runs `effect` on its account's connection for the user ([`Backend::execute_beside`],
+/// FLOW-18), as [`run_effect`] does; `Err(effect)`: the backend could not open that
+/// connection, and the effect is to run on the shared one.
+pub async fn run_beside(backend: &dyn Backend, effect: Effect) -> Result<Vec<Event>, Box<Effect>> {
+    let name = effect.name();
+    let run = std::panic::AssertUnwindSafe(backend.execute_beside(effect.clone()));
+    let result = match futures_util::FutureExt::catch_unwind(run).await {
+        Ok(Err(declined)) => return Err(declined),
+        Ok(Ok(result)) => result,
+        Err(panic) => Err(panicked(name, panic.as_ref())),
+    };
+    Ok(report(&effect, result))
+}
+
+/// Awaits a backend's run of the effect `name`; a panic in it becomes the effect's failure.
+async fn catch(
+    name: &'static str,
+    run: crate::backend::BoxFuture<'_, Result<Vec<Event>, SyncError>>,
+) -> Result<Vec<Event>, SyncError> {
+    // A panic in a backend is this effect's failure, not its lane's end (STORE-4): the
+    // worker keeps running and the engine hears about it like any other failure.
+    match futures_util::FutureExt::catch_unwind(std::panic::AssertUnwindSafe(run)).await {
+        Ok(result) => result,
+        Err(panic) => Err(panicked(name, panic.as_ref())),
+    }
+}
+
+fn panicked(name: &'static str, panic: &(dyn std::any::Any + Send)) -> SyncError {
+    tracing::error!(effect = name, panic = %panic_text(panic), "effect panicked");
+    SyncError::Effect {
+        effect: name,
+        reason: PANICKED.to_owned(),
+    }
+}
+
+/// The events of a run of `effect`: its own, or its failure event.
+fn report(effect: &Effect, result: Result<Vec<Event>, SyncError>) -> Vec<Event> {
+    match result {
+        Ok(events) => events,
+        Err(err) => {
+            tracing::warn!(effect = effect.name(), error = %err, "effect failed");
+            vec![effect.failure_event(err.to_string())]
         }
     }
 }

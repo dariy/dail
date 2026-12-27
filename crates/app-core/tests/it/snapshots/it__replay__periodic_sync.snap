@@ -584,7 +584,15 @@ expression: first
       "line": 10,
       "result": {
         "ok": {
-          "effects": [],
+          "effects": [
+            {
+              "args": {
+                "account": "00000000-0000-0001-0000-000000000000",
+                "mailbox": "00000000-0000-0003-0000-000000000001"
+              },
+              "effect": "promote_envelopes"
+            }
+          ],
           "receipt": {
             "affected": [
               {

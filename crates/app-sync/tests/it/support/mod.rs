@@ -111,6 +111,11 @@ pub struct FakeServer {
     pub refuse_enable: bool,
     /// Report every vanished UID in a `VANISHED (EARLIER)` of its own.
     pub split_vanished: bool,
+    /// Refuse `LOGIN` while more connections than this are open (a server's connection
+    /// limit).
+    pub max_open: Option<usize>,
+    /// Connections open now.
+    pub open: usize,
     /// Commands received, without tags (passwords replaced by `***`).
     pub log: Vec<String>,
 }
@@ -124,6 +129,21 @@ pub struct FakeImap {
     epoch: Arc<AtomicUsize>,
     /// Wakes a connection in IDLE ([`FakeImap::deliver`]).
     changes: Arc<tokio::sync::Notify>,
+    /// A command the server holds before it answers ([`FakeImap::hold`]).
+    hold: Arc<Mutex<Option<Hold>>>,
+}
+
+/// A command the server holds before it answers it, once.
+struct Hold {
+    matches: Box<dyn Fn(&str) -> bool + Send + Sync>,
+    reached: Arc<tokio::sync::Notify>,
+    release: Arc<tokio::sync::Notify>,
+}
+
+impl std::fmt::Debug for Hold {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Hold")
+    }
 }
 
 impl FakeImap {
@@ -135,6 +155,23 @@ impl FakeImap {
             server.folders = folders;
         }
         imap
+    }
+
+    /// Holds the answer to the next command (without its tag) that `matches` accepts, on any
+    /// connection: `reached` is notified when it arrives, and the server answers once
+    /// `release` is notified.
+    pub fn hold(
+        &self,
+        matches: impl Fn(&str) -> bool + Send + Sync + 'static,
+    ) -> (Arc<tokio::sync::Notify>, Arc<tokio::sync::Notify>) {
+        let reached = Arc::new(tokio::sync::Notify::new());
+        let release = Arc::new(tokio::sync::Notify::new());
+        *self.hold.lock().unwrap() = Some(Hold {
+            matches: Box::new(matches),
+            reached: Arc::clone(&reached),
+            release: Arc::clone(&release),
+        });
+        (reached, release)
     }
 
     /// Number of connections opened so far.
@@ -202,6 +239,7 @@ impl ImapConnector for FakeImap {
                 Arc::clone(&self.server),
                 Arc::clone(&self.epoch),
                 Arc::clone(&self.changes),
+                Arc::clone(&self.hold),
             ));
             greet_and_login(Box::new(client), login, password, "fake").await
         })
@@ -241,12 +279,26 @@ fn arguments(text: &str) -> Vec<String> {
     out
 }
 
+/// Counts a connection as open while it lives.
+struct Open(Arc<Mutex<FakeServer>>);
+
+impl Drop for Open {
+    fn drop(&mut self) {
+        if let Ok(mut server) = self.0.lock() {
+            server.open -= 1;
+        }
+    }
+}
+
 async fn serve(
     stream: DuplexStream,
     server: Arc<Mutex<FakeServer>>,
     epoch: Arc<AtomicUsize>,
     changes: Arc<tokio::sync::Notify>,
+    hold: Arc<Mutex<Option<Hold>>>,
 ) {
+    server.lock().unwrap().open += 1;
+    let _open = Open(Arc::clone(&server));
     let born = epoch.load(Ordering::SeqCst);
     let (read, mut write) = tokio::io::split(stream);
     let mut lines = BufReader::new(read).lines();
@@ -326,6 +378,18 @@ async fn serve(
                 return;
             }
             continue;
+        }
+        let held = {
+            let mut hold = hold.lock().unwrap();
+            if hold.as_ref().is_some_and(|hold| (hold.matches)(rest)) {
+                hold.take()
+            } else {
+                None
+            }
+        };
+        if let Some(held) = held {
+            held.reached.notify_one();
+            held.release.notified().await;
         }
         let reply = {
             let mut server = server.lock().unwrap();
@@ -769,7 +833,9 @@ fn respond(
         }
         "LOGIN" => {
             let args = arguments(args);
-            if args.get(1).map(String::as_str) == Some(server.password.as_str()) {
+            if server.max_open.is_some_and(|max| server.open > max) {
+                format!("{tag} NO [LIMIT] Too many connections\r\n")
+            } else if args.get(1).map(String::as_str) == Some(server.password.as_str()) {
                 format!("{tag} OK LOGIN completed\r\n")
             } else {
                 format!("{tag} NO [AUTHENTICATIONFAILED] Invalid credentials\r\n")
