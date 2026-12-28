@@ -9,6 +9,7 @@ use app_gui::attachments::{PartKey, PreviewData};
 use app_gui::images::ImageKey;
 use app_gui::{Background, Bridge, External, Purpose, Reply};
 use egui::accesskit::Role;
+use egui_kittest::Harness;
 use egui_kittest::kittest::{By, Queryable};
 use serde_json::json;
 
@@ -550,6 +551,103 @@ fn a_right_click_on_the_body_offers_to_copy_its_text() {
         h.query_by_label("Copy all text").is_none(),
         "the menu closed"
     );
+}
+
+/// egui collapses a label selection on any press; a right click on the body must not.
+#[test]
+fn a_right_click_on_the_body_keeps_the_selection() {
+    use egui::text_selection::LabelSelectionState;
+    let state = synced_state();
+    let (inbox, threads) = inbox_of(&state);
+    let message = state.threads[&threads[0]].messages[0];
+    let mut h = gui(state);
+    apply(&mut h, Command::OpenMailbox { id: inbox });
+    apply(&mut h, Command::OpenThread { id: threads[0] });
+    h.state_mut().replies.push(Reply {
+        purpose: Purpose::Background(Background::ReaderBodies(threads[0])),
+        name: CommandName::GetThread,
+        result: Ok(Ok(CommandReceipt {
+            ok: true,
+            name: "get_thread".into(),
+            kind: Some(CommandKind::Query),
+            affected: Vec::new(),
+            data: json!({ "messages": [{
+                "id": message,
+                "untrusted_content": { "body": {
+                    "text": "See you at the usual place.",
+                    "text_source": "plain",
+                    "attachments": [],
+                }},
+            }]}),
+            undo_label: None,
+        })),
+    });
+    h.run();
+    let button = |h: &mut Harness<'_, _>, pos, button, pressed| {
+        h.event(egui::Event::PointerButton {
+            pos,
+            button,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.step();
+    };
+    let copied = |h: &Harness<'_, _>| {
+        let commands = &h.output().platform_output.commands;
+        commands.iter().find_map(|command| match command {
+            egui::OutputCommand::CopyText(text) => Some(text.clone()),
+            _ => None,
+        })
+    };
+    let rect = h
+        .get_by_label_contains("See you at the usual place.")
+        .rect();
+    // Drag over the first half of the line: egui copies a whole label when its selection is empty.
+    let (from, to) = (rect.left_center() + egui::vec2(1.0, 0.0), rect.center());
+    h.event(egui::Event::PointerMoved(from));
+    h.step();
+    button(&mut h, from, egui::PointerButton::Primary, true);
+    h.event(egui::Event::PointerMoved(to));
+    h.step();
+    button(&mut h, to, egui::PointerButton::Primary, false);
+    h.run();
+
+    let text = app_gui::selection::selected(&h.ctx);
+    assert!(text.starts_with("See you") && text.len() < 20, "{text}");
+
+    // Right click in the middle of the selection.
+    let at = rect.left_center() + egui::vec2(20.0, 0.0);
+    h.event(egui::Event::PointerMoved(at));
+    h.step();
+    button(&mut h, at, egui::PointerButton::Secondary, true);
+    h.run();
+    button(&mut h, at, egui::PointerButton::Secondary, false);
+    h.run();
+    h.get_by_label("Copy all text");
+
+    // The selection stands: Ctrl+C asks egui itself for the highlighted text.
+    h.event(egui::Event::Copy);
+    h.step();
+    assert_eq!(copied(&h).as_ref(), Some(&text));
+    h.get_by_label("Copy").click();
+    h.step();
+    assert_eq!(copied(&h).as_ref(), Some(&text));
+    h.run();
+    assert!(h.query_by_label("Copy all text").is_none());
+
+    // A selection whose text leaves the screen is dropped, and *Copy* with it.
+    button(&mut h, from, egui::PointerButton::Primary, true);
+    h.event(egui::Event::PointerMoved(to));
+    h.step();
+    button(&mut h, to, egui::PointerButton::Primary, false);
+    h.run();
+    assert_eq!(app_gui::selection::selected(&h.ctx), text);
+    apply(&mut h, Command::CloseThread {});
+    let standing = h
+        .ctx
+        .with_plugin(|labels: &mut LabelSelectionState| labels.has_selection());
+    assert_eq!(standing, Some(false));
+    assert_eq!(app_gui::selection::selected(&h.ctx), "");
 }
 
 #[test]

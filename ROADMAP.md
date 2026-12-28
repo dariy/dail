@@ -1141,6 +1141,8 @@ English and French.
   text whenever there was one), and `show_body_as` switches a message between the two to compare them: an icon button on
   the GUI's card, the TUI's message actions, touch's long press on the card, `Shift+H`, the palette (reach table: a
   control on all three). HTML split around attachments (Apple Mail) is read whole *(requested 2026-12-28)*
+- [x] MISC-60 [gui]: a right click on a message's body keeps the selected text selected and highlighted while the copy
+  menu is open (egui collapsed it on any press) *(requested 2026-12-28)*
 
 ---
 
