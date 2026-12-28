@@ -216,3 +216,207 @@ nothing, so the server's audit log misses nothing it would replay; the device's 
 is missing from the store, the query goes to the server, which downloads the body if it does not have it either. A
 paired phone then opens what it holds with no round trip, no parse on the server and no parsed document on the
 network (docs/reviews/2026-12-21-mobile-responsiveness.md, F13).
+
+## Amendment 3 — device credentials and direct mode (2026-12-28, proposed)
+
+- Status: **proposed** (RES-0). No code of Wave 20 is written before the user accepts it.
+- Plan: `ROADMAP.md`, Wave 20 (RES-1 to RES-7). Input: `docs/requests/2026-12-26-server-blackout.md`, cited below as
+  *notes*, with its situations as S1 to S14.
+
+### Context
+A linked device reaches its mail only through the server. While the server is away the device shows cached mail and
+queues triage (*Offline*), but it gets no new mail and sends nothing. The user wants the mail to go on, without a
+second profile for the same mailbox.
+
+Two sentences of this ADR stand in the way: "Passwords live on the server only", and "the server runs the only engine
+that talks to mail servers". The intent of the first is narrower: the server never hands credentials to a device. A
+password the user types on a device leaks nothing.
+
+What the code does today, where it matters here:
+- `Engine::mirror` (`app-core/src/engine/link.rs`) is the one place where a mirror drops effects: it keeps those with
+  `Effect::is_device_local`. The bookkeeping of a dropped effect stays (an op is `running`, a draft is `sending`).
+- `[remote]` profiles already open over a full `LiveBackend` (`Session::open_remote`, behind `RemoteBackend`), so a
+  device has the IMAP and SMTP code. It never gets an effect for it.
+- The mirrored `Mailbox` holds the sync cursors (`uid_validity`, `uid_next`, `highest_modseq`), and `Account` the
+  endpoints, identities and `trusted_certs`.
+- The link task (`app-sync/src/link.rs`) dials for ever with a back-off of 1 s to 60 s. Each dial sets the status to
+  `connecting` and each failure to `offline`, so the status alone does not say how long the server has been away.
+- `Account.email` is also the login (`imap_login`, `smtp_login`), and `scope_state` returns the state unchanged for a
+  device that carries every account.
+- `Account.secret` is `account/<account id>`, and a mirror holds the server's account ID.
+
+### Decision
+
+#### Credentials on a device
+- **The rule.** Nothing the server sends to a device carries a password or a username. A device may keep, per account,
+  a username and a password that the user typed on it. They never travel to the server.
+- **`Account.login`** is the username; missing means the e-mail address. It stays on the server. Every projection for a
+  device leaves it out, also for the scope `all`, where `scope_state` returns early today. Receipts and previews for a
+  device leave it out too. The argument `login` of `add_account` and `update_account` is a `Secret`, so the exhaustive
+  `wire::secrets`, the redacted logs and the rule "never in the offline queue" cover it. A mirror that applies such a
+  command does not store it. Failure texts may quote a server's answer, so the runtime removes the login from them.
+- **Two commands.** `set_device_credentials {account, login?, password}` and `forget_device_credentials {account}`, both
+  `UserOnly`, `Placement::Client` and `OfflinePolicy::Local`. `login` and `password` are `Secret`s. `RemoteClient`
+  refuses to send a `Client` command, and a test pins it. The local profile socket does carry them, as it carries
+  `set_password`: it ends on the same machine, and the CLI needs it for channel parity.
+- **Storage.** One `SecretStore` entry per account holds the username and the password together, so they cannot get out
+  of step. Its `SecretRef` is new: `device/<link id>/<account id>`, with the link ID of the device token. The mirrored
+  `Account.secret` must not be used: with a server and a device profile on one machine, both would name the same
+  keyring entry, and *Remove from this device* would delete the server's password.
+- **What is remembered in the clear** (`config.toml`, under `[remote]`): the accounts that have an entry, and for each
+  the endpoints and certificate pins the user confirmed. It is there, not in `state.redb`, so that a rebuilt store
+  still knows which entries to delete. No username is in it.
+- **One test login** runs from the device when the credentials are typed, also while the server answers. A refused
+  login keeps nothing. If the mail server cannot be reached, the credentials are kept and shown as not tested.
+- **Who may hold them.** Only a device with the role `user`. An `agent` device holds none, because the server's agent
+  policy and approvals are its boundary.
+- **Per account** the user sees *On the server only* or *Also on this device*. When `set_password` from a device
+  succeeds and the device holds credentials for the account, the front end offers to keep the new password too.
+- **Deleted** by `forget_device_credentials`, when the account leaves the mirror (removed, or out of the device's
+  scope), by `disconnect_server`, and when the device learns that it is revoked.
+
+#### When an account is direct
+- Direct mode is per account and kept in `state.link`. An account is direct when, and only when, the device holds
+  usable credentials for it **and** the server has been unreachable for the grace period. Nobody is asked.
+- **Grace.** The link records when it went down (`down_since_ms`) and how many dials failed since. An account goes
+  direct after 60 s and at least two failed dials. `Connecting` does not reset the count; a `hello` that succeeds
+  does. The engine decides on a `Tick`, from `Ctx::now_ms`, so a replay reproduces it.
+- **Unreachable** means that no server with the pinned certificate answered: no route, a timeout, or another
+  certificate. An attacker who can present another certificate can also drop packets, so this gives him nothing new.
+  A server that answers and refuses is reachable. `Event::LinkFailed` therefore gets a reason (`unreachable`, `refused`,
+  `revoked`); today the runtime flattens the JSON-RPC code of `hello` into text.
+- `down_since_ms` and the direct accounts are persisted with the offline queue (`OfflineQueue`, new fields with serde
+  defaults; the golden profile `v0.1.9-remote` must open). A phone's short background check can then go direct, and a
+  device restarted in direct mode still does the return below.
+
+#### What the device runs
+- `Engine::mirror` keeps an effect of a direct account if a second exhaustive match, next to `is_device_local`, says
+  so. **Yes:** listing, envelopes, flag resyncs, bodies, older messages, IDLE, remote ops, folder changes, draft saves
+  and deletes, reading a server draft, IMAP search, SMTP, `drop_preloads` and `promote_envelopes`. **No:** the account's
+  password entry, the settings blob (ADR 0015), discovery, the server's full-text index, and everything about devices.
+  The effects keep their classes and lanes (ADR 0018).
+- **The switch.** The account starts from the mirror: same IDs, same cursors. The engine first resets the account's
+  stale bookkeeping, as `Engine::new` does after a restart (ops `running`, drafts being saved, searches and bodies in
+  flight). A body the state calls `fetched` but the device's store lacks is fetched from IMAP when it is opened.
+- **Logins.** The effects of a direct account name the device's `SecretRef`, and the runtime reads the username and the
+  password from that entry. So no state and no effect holds the username.
+- **The offline queue.** An entry made offline for direct accounts leaves the queue, and the pending ops it created in
+  the mirror run directly. An entry that names direct and other accounts is split. Server-wide entries (settings,
+  pins, rules) stay queued. A queued `send_draft` starts its undo window at the switch.
+- **An entry the server may have run.** A command can be queued because its answer was lost (`Event::Requeued`), or the
+  connection can break during a replay. Such an entry is marked before it is sent. Flags and moves run directly all the
+  same, because doing them twice changes nothing. A send, a copy or the creation of a folder does not: it stays
+  queued, and the server answers it from its memory of request IDs. Without this mark a message could leave twice.
+- **The server's own work** is not taken over. The mirrored pending ops the server created still show their effect,
+  but only the server runs them. A mirrored draft with a send of the server's (`send_at` or `sending`) is locked on the
+  device until the return.
+- **Sends.** A send within the undo window goes out from the device. There is no *send later* command today:
+  `send_draft` has only the undo window. The rule for a future one is decided here: in direct mode it is refused with
+  the reason that scheduling needs the server, so a scheduled send has one owner.
+- **Rules.** The device runs the mirrored rules on the mail its fetches add, as any engine does. ADR 0015 rules set
+  flags and move, and leave out what is already done.
+- **Refused or queued as offline today:** rule edits, account, device and settings commands. `sync_now`,
+  `delete_folder`, `empty_trash` and `empty_junk` of a direct account run (with `confirm` where they need it): they were
+  refused only because nothing could run them.
+- **Agents.** The device's role still decides who may submit: a `user` device refuses `mcp`, as its server would. So no
+  approval is created in direct mode. An approval that waits on the server is decided on the server only, else the
+  same message could be sent from both sides.
+- **Connections.** They count against the provider's limit together with the server's. FLOW-18's
+  `PresetProfile::imap_connections` bounds the device's own (at most three).
+
+#### The return
+The link task goes on dialing in direct mode. When `hello` succeeds, linked accounts come back at once, as today. A
+direct account returns on its own, step by step, and stays direct until the last step. While it is direct, the engine
+ignores what the server's snapshot and diffs say about it, except that the account is gone (S11).
+
+1. **Finish.** The device completes the account's running step, its pending ops and its sends within the undo window.
+   New commands on the account still run directly. This step takes at most two minutes. An op that is not done by
+   then becomes an entry of `link.rejected`, so it is visible and can be retried.
+2. **The server catches up.** The device submits `sync_now {account}` and waits until that round has finished in the
+   server's status. This is needed because a server that has just started answers with the state it had before it went
+   down, and a snapshot of it would undo on screen what the device did. A round that fails, or takes over two minutes,
+   does not hold the device: it switches, and the account shows the server's sync error.
+3. **Drafts.** The device hands over the drafts it created, changed, sent or discarded in direct mode, with
+   `restore_draft`, `update_draft`, `attach_file` (after `put_file`) and `discard_draft`. Draft IDs stay the same, so an
+   open composer stays open. The last save wins.
+4. **Switch.** The device takes a fresh snapshot, now with this account, clears its direct mark and its undo steps, and
+   sends new commands to the server.
+
+If the link drops during these steps, the account stays direct and the next `hello` starts them again. Each step can
+be repeated without harm.
+
+**IDs.** Mail that the device fetched itself has IDs the server does not know. At steps 3 and 4 the engine translates
+them once, by the IMAP key `(mailbox, uid_validity, uid)`, else by `Message-ID`. A reply's draft needs it for the
+message it quotes, and the open thread and the selection use it too. What has no match is reset.
+
+### The situations
+
+| # | Situation | Result |
+|---|---|---|
+| S1 | Server reachable, no credentials | Linked, as today. |
+| S2 | Server reachable, credentials | Linked. The credentials rest. Only the test login when they are typed goes to the mail servers. |
+| S3 | Server away, no credentials | Offline, as today: cached mail, queued triage. |
+| S4 | Server away, credentials | Direct after the grace period, without a question. |
+| S5 | Server running, but not reachable from this device | Direct, while the server syncs too: two IMAP clients of one mailbox. Rules do no harm twice, each send has one owner, the last save of a draft wins. |
+| S6 | Link that comes and goes | The grace period delays the switch. The return is complete only at its step 4. |
+| S7 | Server back | The return, without a question. |
+| S8 | Credentials removed while direct | The account stops at once and is offline. Its unfinished ops and changed drafts go into the offline queue. |
+| S9 | Wrong or changed password | *Password needed on this device*. The account is offline, and the login is not tried again until new credentials are typed. The runtime must tell a refused login from a failed connection by type, not by text. |
+| S10 | Endpoints changed on the server meanwhile | The device cannot know, and uses the last mirrored ones. |
+| S11 | Account removed, or out of the device's scope | At the next `hello` the device drops the account's mirror, bodies and credentials. Work it had not finished is lost, as today's queue is refused with `ERR015`. |
+| S12 | Device revoked | See below. |
+| S13 | Two devices direct at once | As S5. |
+| S14 | Connection limits | As *Connections* above. |
+
+### Security
+- **A revoked device.** `hello` with an unknown token is refused with `NOT_AUTHORIZED`, over a connection whose
+  certificate is pinned, so only the server can say it. The device then deletes the mirror, the offline queue and every
+  credential it holds. **A revoked device that never connects again keeps the passwords that were typed on it, and goes
+  on reading and sending mail in direct mode.** For a lost device, `revoke_device` is therefore not enough: change the
+  password at the provider. The *Revoke…* confirmation and *Also on this device* say so. This weakens a consequence
+  above ("a lost phone is one `revoke_device`"), which stays true only for a device without credentials.
+- A server that lost its `[[serve.devices]]` gives the same answer, so its devices wipe themselves too. They must be
+  paired again and the passwords typed again.
+- **A server that lies.** A compromised server could mirror a hostile endpoint to collect a password. The credentials
+  dialog shows host, port, security and the inherited certificate pins (ADR 0016), and flags what changed since the
+  last time. The dialog alone is not enough: the server could change the endpoint after the password was typed. So
+  credentials are bound to the endpoints and pins the user confirmed. If the mirror later names others, the account
+  is not direct until the user confirms them on the device (question 2).
+
+### Alternatives considered
+- **A second, standby profile** on the device: rejected by the user (two profiles for one mailbox).
+- **The server sends credentials to its devices:** no typing, but one stolen token would give every password.
+- **Direct whenever credentials exist, also while the server answers:** two sync engines all the time, and rules, drafts
+  and connection limits to reconcile for no benefit.
+- **The whole profile direct, not each account:** simpler, but accounts without credentials would lose the queue.
+
+### Consequences
+- With credentials, a device works through a blackout. Without them nothing changes.
+- "Passwords live on the server only" becomes "the server never gives a password or a username to a device".
+- Two engines may work on one mailbox (S5). A server that went down with pending ops runs them when it comes back, and
+  can so undo a later change the device made to the same message. A message the user moved back to the Inbox in direct
+  mode can be sorted again by the server's rules, because its new UID looks like new mail. Both are what two ordinary
+  mail clients do.
+- After a restart the server cancels its scheduled sends (`Engine::new`), and the draft says so. A send the server had
+  accepted just before it went down is then sent by nobody until the user sends it again. That is the chosen side: it
+  never leaves twice.
+- `LinkState`, `LinkFailed`, `Account`, `OfflineQueue` and `[remote]` gain fields, all optional with defaults. The link
+  protocol stays at version 1: a device sees nothing new. A device does not send `login` to a server whose
+  `hello.server_version` is older than the field, because that server would ignore it.
+- Every new text ships in all UI languages.
+
+### Open questions for the user
+1. **The grace period.** The notes say "for example 60 s, or two failed reconnects". Two failed dials can take only
+   about three seconds, so a restart of the server would already switch. *Proposed: 60 s and two failed dials, counted
+   across restarts of the app.*
+2. **An endpoint or a certificate pin that changes after the password was typed.** Either the account waits for a
+   confirmation on this device, so a user who moved an account to another host must confirm it on each device
+   beforehand, or the device trusts the mirror and only the dialog warns. *Proposed: wait for the confirmation.*
+3. **Agents in direct mode.** The notes approve agents' sends on the device. But a `user` device refuses `mcp` today, so
+   an agent would get access exactly while the server is away. *Proposed: keep the refusal; no agent in direct mode.*
+   The other choice lets `mcp` in on direct accounts, with approvals on the device.
+4. **A server that answers but speaks another protocol version** (it was updated, the device was not). By the rule
+   "never direct while the server answers" the device is offline until it is updated. *Proposed: keep the rule, and say
+   "update dail on this device".* The other choice counts it as unreachable.
+5. **Message IDs.** The notes leave open to derive IDs from the IMAP key everywhere, which would make the return almost
+   free but changes the identity of threads and stored rows. *Proposed: no; translate once at the return, as above.*
