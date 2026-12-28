@@ -704,7 +704,7 @@ fn the_header_is_selected_and_copied_like_the_body() {
             .unwrap()
     };
     let sender = inside(&h, "Carol <carol@example.org>");
-    let to = inside(&h, "to ");
+    let to = inside(&h, "alice@example.com");
     let date = inside(&h, "(");
     let mut lines = Vec::new();
     for rect in [sender, date, to] {
@@ -726,6 +726,7 @@ fn the_header_is_selected_and_copied_like_the_body() {
         lines.push(text);
     }
     assert_eq!(lines[0], "Carol <carol@example.org>");
+    assert_eq!(lines[2], "alice@example.com", "without the word before it");
 
     // One selection from the sender to the recipients has the date between them.
     let from = sender.left_center() + egui::vec2(1.0, 0.0);
@@ -735,6 +736,7 @@ fn the_header_is_selected_and_copied_like_the_body() {
     h.run();
     let text = app_gui::selection::selected(&h.ctx);
     assert!(lines.iter().all(|line| text.contains(line)), "{text}");
+    assert!(!text.contains("to alice"), "{text}");
 
     // *Copy all text*: the three lines; on the subject, the subject.
     let title = h.get_all_by_label(&subject).map(|node| node.rect());

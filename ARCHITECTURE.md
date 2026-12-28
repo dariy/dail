@@ -1858,7 +1858,8 @@ and that every `Palette` entry is offered by the palette.
   `clipboard` feature; without it egui keeps the text inside the app), and a right click on the body opens *Copy* (the
   selection) and *Copy all text* (`app_gui::selection`, which keeps the text egui reports when a selection settles, and
   takes right clicks on a body out of egui's input: egui would collapse the selection and its highlight). The subject
-  and the header (sender, date, recipients) are regions of their own with the same menu (MISC-61); in a conversation the
+  and the header (sender, date, recipients) are regions of their own with the same menu (MISC-61; the word "to" is not selectable, so a copy has the
+  addresses alone); in a conversation the
   click that collapses the message is sensed under the header's texts, so they stay selectable. On Android each top-level block of the body is a `SelectionContainer`
   of its own (the blocks are lazy items since FLOW-15), so a selection spans one block, not the whole body; one
   container over the reader's list is a follow-up, to be checked on a device against the pull gesture and the

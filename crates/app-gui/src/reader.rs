@@ -597,7 +597,7 @@ fn card_header(
         .chain(&message.cc)
         .map(format::full)
         .collect();
-    let to = (!to.is_empty()).then(|| t.f(Key::ToList, &[("to", &to.join(", "))]));
+    let to = (!to.is_empty()).then(|| to.join(", "));
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = t.m.space.md;
         let name = message
@@ -631,11 +631,18 @@ fn card_header(
                 });
             });
             if let Some(to) = &to {
-                ui.label(ui::text(
-                    &t.type_scale.body_sm,
-                    to.as_str(),
-                    t.text_secondary,
-                ));
+                // The words around the names are not selectable: a copy has the addresses alone.
+                let (before, after) = t.s(Key::ToList).split_once("{to}").unwrap_or_default();
+                let text = |s: &str| ui::text(&t.type_scale.body_sm, s, t.text_secondary);
+                ui.spacing_mut().interact_size.y = 0.0;
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 0.0;
+                    for (part, selectable) in [(before, false), (to, true), (after, false)] {
+                        if !part.is_empty() {
+                            ui.add(egui::Label::new(text(part)).selectable(selectable));
+                        }
+                    }
+                });
             }
         });
     });
