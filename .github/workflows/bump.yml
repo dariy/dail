@@ -89,6 +89,8 @@ jobs:
           id="$(gh api "users/$bot" --jq .id)"
           git config user.name "$bot"
           git config user.email "$id+$bot@users.noreply.github.com"
+          # `commit -a` leaves out new files: the store release notes `release bump` writes (STORE-18).
+          git add fastlane/metadata/android
           git commit -am "workspace: release v$next"
           git tag "v$next"
           git push --atomic origin HEAD:main "v$next"

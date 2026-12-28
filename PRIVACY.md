@@ -1,12 +1,13 @@
 # dail — privacy policy
 
-Effective 2026-11-03. This policy covers dail on Android (Google Play, F-Droid and the GitHub releases), on Linux,
+Effective 2026-12-28. This policy covers dail on Android (Google Play, F-Droid and the GitHub releases), on Linux,
 Windows and iOS.
 
 ## In short
 
-dail collects nothing. There are no dail servers, no accounts with dail, no analytics, no advertising and no crash
-reporting. Your mail goes only between your device and the mail servers you add.
+dail collects nothing. The makers of dail run no servers; there are no accounts with dail, no analytics, no advertising
+and no crash reporting. Your mail goes only between your device, the mail servers you add and, if you run one, your own
+dail server.
 
 ## What dail stores, and where
 
@@ -21,6 +22,9 @@ Uninstalling the app deletes all of it from the device. Your mail stays on your 
 ## Who dail talks to
 
 - **Your mail servers**, over IMAP and SMTP with TLS, to read, sync and send the mail of the accounts you add.
+- **Your own dail server**, only if you run one (`dail serve`) and link the device to it: over TLS, for the mail and
+  settings of the accounts it holds, and for the changes you make,
+  including the password of an account you add or change there from this device.
 - **Server lookup**, only when you tap *Find servers* while adding an account: your provider's autoconfiguration
   address and Mozilla's public list of mail servers (autoconfig.thunderbird.net). They receive the domain of your
   address, not the address or a password.
@@ -29,6 +33,11 @@ Uninstalling the app deletes all of it from the device. Your mail stays on your 
 
 dail never loads remote images on its own and never opens a link without showing you its real target first. Opening
 a link hands it to your browser.
+
+## Camera
+
+On Android and iOS dail uses the camera only while you scan the QR code that links the device to your own dail server.
+The picture is read on the device and is never stored or sent.
 
 ## Diagnostics
 

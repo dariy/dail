@@ -1,0 +1,1 @@
+Un cliente IMAP rápido y privado. Tu correo se queda en tu móvil y servidores.

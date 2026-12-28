@@ -2070,3 +2070,357 @@ pub(super) const fn latin_help(name: CommandName) -> &'static str {
         }
     }
 }
+
+/// The Italian title of `name`.
+pub(super) const fn italian(name: CommandName) -> &'static str {
+    match name {
+        CommandName::GetSettings => "Mostra le impostazioni",
+        CommandName::SetSetting => "Cambia un’impostazione",
+        CommandName::SetKeybinding => "Cambia i tasti di un comando",
+        CommandName::SetKeyPreset => "Scegli le scorciatoie (Gmail, Vim)",
+        CommandName::SetTheme => "Scegli il tema",
+        CommandName::OpenSettings => "Impostazioni",
+        CommandName::CloseSettings => "Chiudi le impostazioni",
+        CommandName::Undo => "Annulla",
+        CommandName::Redo => "Ripristina",
+        CommandName::OpenPalette => "Apri la palette dei comandi",
+        CommandName::ClosePalette => "Chiudi la palette dei comandi",
+        CommandName::AddAccount => "Aggiungi un account",
+        CommandName::TestAccount => "Verifica la connessione dell’account",
+        CommandName::DiscoverServers => "Trova i server di un indirizzo",
+        CommandName::UpdateAccount => "Modifica l’account",
+        CommandName::SetPassword => "Cambia la password dell’account",
+        CommandName::SetIdentity => "Aggiungi o modifica un indirizzo di invio",
+        CommandName::RemoveIdentity => "Rimuovi un indirizzo di invio",
+        CommandName::TrustCertificate => "Considera attendibile il certificato di un server",
+        CommandName::ForgetCertificate => "Dimentica un certificato attendibile",
+        CommandName::SetMailboxIdentity => "Invia da un indirizzo per questa cartella",
+        CommandName::CreateFolder => "Nuova cartella",
+        CommandName::RenameFolder => "Rinomina la cartella",
+        CommandName::DeleteFolder => "Elimina la cartella",
+        CommandName::EmptyTrash => "Svuota il cestino",
+        CommandName::EmptyJunk => "Svuota lo spam",
+        CommandName::SetDraftFrom => "Invia questa bozza da…",
+        CommandName::RemoveAccount => "Rimuovi l’account",
+        CommandName::SyncNow => "Sincronizza ora",
+        CommandName::PullSettings => "Leggi le impostazioni dal server",
+        CommandName::PushSettings => "Salva le impostazioni sul server",
+        CommandName::SetSettingsAccount => "Scegli l’account delle impostazioni",
+        CommandName::ListRules => "Elenca le regole di smistamento",
+        CommandName::SaveRule => "Crea una regola di smistamento",
+        CommandName::DeleteRule => "Elimina una regola di smistamento",
+        CommandName::EnableRule => "Attiva o disattiva una regola di smistamento",
+        CommandName::ApplyRules => "Applica le regole di smistamento a una cartella",
+        CommandName::ListMailboxes => "Elenca le cartelle",
+        CommandName::SetSyncWindow => "Scegli la posta da tenere offline",
+        CommandName::ListThreads => "Elenca le conversazioni",
+        CommandName::OpenMailbox => "Vai alla cartella",
+        CommandName::OpenUnifiedInbox => "Vai a tutta la posta in arrivo",
+        CommandName::SelectThreads => "Seleziona conversazioni",
+        CommandName::CheckThreads => "Seleziona tutte le conversazioni",
+        CommandName::UncheckThreads => "Deseleziona le conversazioni spuntate",
+        CommandName::OpenThread => "Apri la conversazione",
+        CommandName::CloseThread => "Chiudi la conversazione",
+        CommandName::ExpandMessages => "Espandi tutti i messaggi",
+        CommandName::CollapseMessages => "Comprimi tutti i messaggi",
+        CommandName::GetThread => "Mostra la conversazione",
+        CommandName::ShowBodyAs => "Mostra in HTML o testo normale",
+        CommandName::GetMessage => "Mostra il messaggio",
+        CommandName::ShowImagesFrom => "Mostra le immagini del mittente",
+        CommandName::HideImagesFrom => "Nascondi le immagini del mittente",
+        CommandName::PinMailbox => "Aggiungi ai Preferiti",
+        CommandName::UnpinMailbox => "Rimuovi la cartella dai Preferiti",
+        CommandName::HideMailbox => "Nascondi la cartella",
+        CommandName::ShowMailbox => "Mostra la cartella nascosta",
+        CommandName::SaveAttachments => "Salva gli allegati",
+        CommandName::MarkRead => "Segna come letto",
+        CommandName::MarkMailboxRead => "Segna tutto come letto",
+        CommandName::MarkUnread => "Segna come non letto",
+        CommandName::Star => "Aggiungi a Speciali",
+        CommandName::Unstar => "Rimuovi da Speciali",
+        CommandName::PinThreads => "Fissa in alto",
+        CommandName::UnpinThreads => "Non fissare più",
+        CommandName::ArchiveThreads => "Archivia",
+        CommandName::TrashThreads => "Sposta nel cestino",
+        CommandName::MarkJunk => "Segna come spam",
+        CommandName::MarkNotJunk => "Non è spam",
+        CommandName::MoveThreads => "Sposta in…",
+        CommandName::ListPendingOps => "Mostra le modifiche in attesa",
+        CommandName::RetryPendingOps => "Riprova le modifiche in attesa",
+        CommandName::DiscardPendingOp => "Scarta la modifica in attesa",
+        CommandName::CreateDraft => "Scrivi",
+        CommandName::Reply => "Rispondi",
+        CommandName::ReplyAll => "Rispondi a tutti",
+        CommandName::Forward => "Inoltra",
+        CommandName::UpdateDraft => "Modifica la bozza",
+        CommandName::DiscardDraft => "Elimina la bozza",
+        CommandName::EditDraft => "Modifica una bozza della conversazione",
+        CommandName::RestoreDraft => "Ripristina la bozza",
+        CommandName::AttachFile => "Allega un file",
+        CommandName::RemoveAttachment => "Rimuovi l’allegato",
+        CommandName::SendDraft => "Invia",
+        CommandName::CancelSend => "Annulla l’invio",
+        CommandName::Search => "Cerca nella posta",
+        CommandName::ListContacts => "Elenca i contatti",
+        CommandName::SetSearch => "Cerca",
+        CommandName::ClearSearch => "Cancella la ricerca",
+        CommandName::OpenComposer => "Apri la bozza",
+        CommandName::CloseComposer => "Chiudi la finestra di scrittura",
+        CommandName::FocusPane => "Attiva un riquadro",
+        CommandName::SetListFilter => "Filtra l’elenco",
+        CommandName::FocusMailbox => "Concentrati su questa cartella",
+        CommandName::ClearFocus => "Esci dalla concentrazione",
+        CommandName::CollapseFolders => "Comprimi le cartelle",
+        CommandName::ExpandFolders => "Espandi le cartelle",
+        CommandName::ToggleSidebar => "Mostra o nascondi la barra laterale",
+        CommandName::GetView => "Mostra lo stato della vista",
+        CommandName::CompactStore => "Compatta l’archivio locale",
+        CommandName::CheckForUpdates => "Cerca aggiornamenti",
+        CommandName::DownloadUpdate => "Scarica l’aggiornamento",
+        CommandName::InstallUpdate => "Installa l’aggiornamento",
+        CommandName::SkipUpdateVersion => "Salta questa versione",
+        CommandName::SetUpdatePolicy => "Ricerca di aggiornamenti",
+        CommandName::ListApprovals => "Mostra le richieste di invio",
+        CommandName::ApproveRequest => "Approva la richiesta di invio",
+        CommandName::RejectRequest => "Rifiuta la richiesta di invio",
+        CommandName::ListDevices => "Mostra i dispositivi associati",
+        CommandName::StartPairing => "Associa un dispositivo",
+        CommandName::RevokeDevice => "Revoca un dispositivo",
+        CommandName::SetDeviceAccounts => "Scegli gli account di un dispositivo",
+        CommandName::ConnectServer => "Connettiti a un server dail",
+        CommandName::TrustServer => "Considera attendibile il server dail e associa",
+        CommandName::DisconnectServer => "Disconnettiti dal server dail",
+        CommandName::RetryOffline => "Riprova le modifiche offline rifiutate",
+        CommandName::DismissOfflineRejection => "Ignora una modifica offline rifiutata",
+    }
+}
+
+/// The Italian one-sentence help of `name`.
+pub(super) const fn italian_help(name: CommandName) -> &'static str {
+    match name {
+        CommandName::GetSettings => "Mostra le impostazioni attuali.",
+        CommandName::SetSetting => "Cambia un’impostazione.",
+        CommandName::SetKeybinding => {
+            "Assegna dei tasti a un comando, al posto di quelli della preimpostazione."
+        }
+        CommandName::SetKeyPreset => {
+            "Scegli la preimpostazione dei tasti di partenza: `gmail` (predefinita) o `vim`."
+        }
+        CommandName::SetTheme => {
+            "Scegli l’aspetto: la modalità (sistema, chiaro, scuro) e il tema di ogni modalità."
+        }
+        CommandName::OpenSettings => "Mostra la pagina delle impostazioni, in una sezione precisa.",
+        CommandName::CloseSettings => "Chiudi la pagina delle impostazioni.",
+        CommandName::Undo => "Annulla l’ultimo comando annullabile.",
+        CommandName::Redo => "Ripristina l’ultimo comando annullato.",
+        CommandName::OpenPalette => "Apri la palette dei comandi.",
+        CommandName::ClosePalette => "Chiudi la palette dei comandi.",
+        CommandName::AddAccount => "Aggiungi un account di posta IMAP/SMTP.",
+        CommandName::TestAccount => {
+            "Verifica un account: connettiti ai server IMAP e SMTP con la password salvata."
+        }
+        CommandName::DiscoverServers => "Trova i server IMAP e SMTP del dominio di un indirizzo.",
+        CommandName::UpdateAccount => "Cambia il nome visualizzato o i server di un account.",
+        CommandName::SetPassword => "Sostituisci la password di un account.",
+        CommandName::SetIdentity => {
+            "Aggiungi un indirizzo di invio (un alias) o cambiane il nome o la firma."
+        }
+        CommandName::RemoveIdentity => {
+            "Rimuovi un alias, oppure il nome e la firma dell’indirizzo dell’account."
+        }
+        CommandName::TrustCertificate => {
+            "Considera attendibile, per un account, il certificato autofirmato o l’autorità privata presentati da uno dei suoi server."
+        }
+        CommandName::ForgetCertificate => {
+            "Non considerare più attendibile un certificato accettato per un account."
+        }
+        CommandName::SetMailboxIdentity => {
+            "Scegli l’indirizzo di invio delle nuove bozze scritte da una cartella."
+        }
+        CommandName::CreateFolder => "Crea una cartella sul server.",
+        CommandName::RenameFolder => {
+            "Rinomina o sposta una cartella del server, con le sue sottocartelle."
+        }
+        CommandName::DeleteFolder => "Elimina una cartella dal server, con tutti i suoi messaggi.",
+        CommandName::EmptyTrash => {
+            "Elimina per sempre tutti i messaggi nel cestino di un account, anche sul server."
+        }
+        CommandName::EmptyJunk => {
+            "Elimina per sempre tutti i messaggi di spam di un account, anche sul server."
+        }
+        CommandName::SetDraftFrom => "Scegli l’indirizzo di invio di una bozza.",
+        CommandName::RemoveAccount => {
+            "Rimuovi un account ed elimina la sua password dal portachiavi."
+        }
+        CommandName::SyncNow => "Sincronizza ora: elenca le cartelle e scarica la nuova posta.",
+        CommandName::PullSettings => {
+            "Leggi dal server di posta le impostazioni condivise tra i dispositivi e uniscile."
+        }
+        CommandName::PushSettings => {
+            "Salva le impostazioni condivise sul server di posta per gli altri dispositivi."
+        }
+        CommandName::SetSettingsAccount => {
+            "Scegli l’account il cui server conserva le impostazioni condivise tra i dispositivi."
+        }
+        CommandName::ListRules => "Elenca le regole che smistano la nuova posta.",
+        CommandName::SaveRule => {
+            "Crea o sostituisci una regola che smista la nuova posta; non può inoltrare né rispondere."
+        }
+        CommandName::DeleteRule => "Elimina una regola di smistamento, su tutti i dispositivi.",
+        CommandName::EnableRule => "Attiva o disattiva una regola di smistamento senza eliminarla.",
+        CommandName::ApplyRules => {
+            "Applica ora le regole di smistamento alla posta in cache di una cartella."
+        }
+        CommandName::ListMailboxes => {
+            "Elenca le cartelle in cache, con il loro ruolo e i loro conteggi."
+        }
+        CommandName::SetSyncWindow => {
+            "Scegli quanti dei messaggi più recenti di una cartella tenere nella cache locale."
+        }
+        CommandName::ListThreads => "Elenca le conversazioni di una cartella, dalla più recente.",
+        CommandName::OpenMailbox => "Mostra una cartella nell’elenco delle conversazioni.",
+        CommandName::OpenUnifiedInbox => {
+            "Mostra la posta in arrivo di tutti gli account (posta in arrivo unificata)."
+        }
+        CommandName::SelectThreads => "Sostituisci la selezione delle conversazioni.",
+        CommandName::CheckThreads => {
+            "Spunta delle conversazioni per agire su più di una alla volta."
+        }
+        CommandName::UncheckThreads => "Togli la spunta a delle conversazioni.",
+        CommandName::OpenThread => "Apri una conversazione nel lettore.",
+        CommandName::CloseThread => "Chiudi la conversazione mostrata nel lettore.",
+        CommandName::ExpandMessages => "Espandi dei messaggi della conversazione aperta.",
+        CommandName::CollapseMessages => {
+            "Comprimi in una riga dei messaggi della conversazione aperta."
+        }
+        CommandName::GetThread => {
+            "Mostra una conversazione e tutti i suoi messaggi, dal meno recente."
+        }
+        CommandName::ShowBodyAs => "Mostra la versione HTML o quella testuale di un messaggio.",
+        CommandName::GetMessage => "Mostra un messaggio.",
+        CommandName::ShowImagesFrom => {
+            "Mostra le immagini incluse nei messaggi di questo mittente."
+        }
+        CommandName::HideImagesFrom => {
+            "Non mostrare più le immagini incluse nei messaggi di questo mittente."
+        }
+        CommandName::PinMailbox => {
+            "Aggiungi una cartella ai *Preferiti*, in cima alla barra laterale."
+        }
+        CommandName::UnpinMailbox => "Rimuovi una cartella dai *Preferiti* della barra laterale.",
+        CommandName::HideMailbox => "Nascondi una cartella nell’albero della barra laterale.",
+        CommandName::ShowMailbox => {
+            "Mostra di nuovo una cartella nell’albero della barra laterale."
+        }
+        CommandName::SaveAttachments => {
+            "Salva gli allegati di un messaggio scaricato in una cartella di questo computer."
+        }
+        CommandName::MarkRead => "Segna conversazioni o messaggi come letti.",
+        CommandName::MarkMailboxRead => {
+            "Segna come letti tutti i messaggi di una cartella, anche quelli non in cache."
+        }
+        CommandName::MarkUnread => "Segna conversazioni o messaggi come non letti.",
+        CommandName::Star => "Aggiungi a Speciali conversazioni o messaggi.",
+        CommandName::Unstar => "Rimuovi da Speciali conversazioni o messaggi.",
+        CommandName::PinThreads => {
+            "Fissa delle conversazioni in cima agli elenchi che le mostrano."
+        }
+        CommandName::UnpinThreads => "Non fissare più conversazioni o messaggi.",
+        CommandName::ArchiveThreads => "Archivia conversazioni o messaggi.",
+        CommandName::TrashThreads => "Sposta conversazioni o messaggi nel cestino.",
+        CommandName::MarkJunk => "Sposta conversazioni o messaggi nella cartella spam.",
+        CommandName::MarkNotJunk => "Riporta lo spam nella posta in arrivo.",
+        CommandName::MoveThreads => {
+            "Sposta conversazioni o messaggi in un’altra cartella dello stesso account."
+        }
+        CommandName::ListPendingOps => "Elenca le modifiche locali non ancora arrivate al server.",
+        CommandName::RetryPendingOps => "Riprova ora le operazioni in attesa.",
+        CommandName::DiscardPendingOp => {
+            "Scarta un’operazione in attesa: la sua modifica viene annullata in locale."
+        }
+        CommandName::CreateDraft => "Inizia un nuovo messaggio da un account.",
+        CommandName::Reply => "Inizia una risposta al mittente di un messaggio.",
+        CommandName::ReplyAll => "Rispondi al mittente e a tutti gli altri destinatari.",
+        CommandName::Forward => "Inizia a inoltrare un messaggio.",
+        CommandName::UpdateDraft => "Cambia i campi di una bozza.",
+        CommandName::DiscardDraft => "Elimina una bozza.",
+        CommandName::EditDraft => {
+            "Modifica una bozza che appare in una conversazione, anche se scritta su un altro dispositivo."
+        }
+        CommandName::RestoreDraft => "Ripristina una bozza eliminata così com’era.",
+        CommandName::AttachFile => "Allega un file locale a una bozza.",
+        CommandName::RemoveAttachment => {
+            "Rimuovi un allegato da una bozza (il file non viene toccato)."
+        }
+        CommandName::SendDraft => "Invia una bozza.",
+        CommandName::CancelSend => {
+            "Ferma un invio programmato prima che parta; la bozza torna modificabile."
+        }
+        CommandName::Search => "Cerca nella posta in cache.",
+        CommandName::ListContacts => "Elenca le persone presenti nella posta in cache.",
+        CommandName::SetSearch => {
+            "Mostra i risultati di una ricerca al posto della cartella aperta."
+        }
+        CommandName::ClearSearch => {
+            "Esci dalla ricerca: l’elenco mostra di nuovo la cartella aperta."
+        }
+        CommandName::OpenComposer => "Mostra una bozza nella finestra di scrittura e attivala.",
+        CommandName::CloseComposer => "Chiudi la finestra di scrittura.",
+        CommandName::FocusPane => "Sposta la tastiera su un riquadro.",
+        CommandName::SetListFilter => "Filtra l’elenco: non letti, speciali, con allegati.",
+        CommandName::FocusMailbox => {
+            "Concentrati su una cartella o un account: la barra laterale mostra solo quello."
+        }
+        CommandName::ClearFocus => {
+            "Esci dalla modalità concentrazione: la barra laterale mostra di nuovo tutto."
+        }
+        CommandName::CollapseFolders => "Comprimi delle cartelle nell’albero della barra laterale.",
+        CommandName::ExpandFolders => "Espandi delle cartelle nell’albero della barra laterale.",
+        CommandName::ToggleSidebar => "Comprimi o espandi la barra laterale.",
+        CommandName::GetView => "Mostra che cosa sta guardando l’utente nell’interfaccia grafica.",
+        CommandName::CompactStore => {
+            "Compatta l’archivio locale ed elimina i testi dei messaggi rimasti orfani."
+        }
+        CommandName::CheckForUpdates => "Cerca ora una nuova versione di dail.",
+        CommandName::DownloadUpdate => {
+            "Scarica l’aggiornamento disponibile e verificane la dimensione e la firma."
+        }
+        CommandName::InstallUpdate => "Installa l’aggiornamento scaricato.",
+        CommandName::SkipUpdateVersion => "Salta una versione: non verrà più proposta.",
+        CommandName::SetUpdatePolicy => {
+            "Cambia la ricerca periodica di aggiornamenti e il suo intervallo."
+        }
+        CommandName::ListApprovals => {
+            "Elenca le richieste di invio degli agenti che attendono la tua decisione."
+        }
+        CommandName::ApproveRequest => "Approva la richiesta di invio di un agente.",
+        CommandName::RejectRequest => "Rifiuta la richiesta di invio di un agente.",
+        CommandName::ListDevices => {
+            "Elenca i dispositivi associati a questo server dail, con il loro ruolo e l’ultima connessione."
+        }
+        CommandName::StartPairing => {
+            "Crea un codice monouso, valido 10 minuti, per associare un dispositivo a questo server dail."
+        }
+        CommandName::RevokeDevice => {
+            "Revoca un dispositivo associato: perde l’accesso al server dail."
+        }
+        CommandName::SetDeviceAccounts => {
+            "Scegli quali account di questo server dail ha un dispositivo associato."
+        }
+        CommandName::ConnectServer => {
+            "Collega questo profilo a un server dail e mostra l’impronta del suo certificato."
+        }
+        CommandName::TrustServer => {
+            "Considera attendibile il certificato del server dail e associa questo dispositivo con il codice di associazione."
+        }
+        CommandName::DisconnectServer => {
+            "Scollega questo profilo dal suo server dail: la posta copiata e le modifiche offline in attesa vanno perse."
+        }
+        CommandName::RetryOffline => {
+            "Rimetti in coda le modifiche offline rifiutate dal server dail."
+        }
+        CommandName::DismissOfflineRejection => {
+            "Ignora una modifica offline rifiutata dal server dail, senza inviarla di nuovo."
+        }
+    }
+}

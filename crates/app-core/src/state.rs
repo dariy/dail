@@ -483,7 +483,7 @@ pub struct Settings {
     /// (three lines with the snippet, 72 px).
     pub list_density: u64,
     /// UI language: 0 = follow the system, 1 = English, 2 = French, 3 = Spanish, 4 = Romanian,
-    /// 5 = Brazilian Portuguese, 6 = European Portuguese, 7 = Latin.
+    /// 5 = Brazilian Portuguese, 6 = European Portuguese, 7 = Latin, 8 = Italian.
     pub language: u64,
     /// TUI colours: 0 = the terminal's own (default, ADR 0004), 1 = the active theme's roles in
     /// truecolor (UI-16).

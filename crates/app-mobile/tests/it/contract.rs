@@ -559,6 +559,7 @@ fn the_ios_camera_prompt_is_the_tables_in_every_language() {
         ("pt-BR", Lang::PortugueseBrazil),
         ("pt-PT", Lang::PortuguesePortugal),
         ("la", Lang::Latin),
+        ("it", Lang::Italian),
     ] {
         let prompt = text(lang, Key::NativeCameraPurpose);
         assert!(!prompt.contains(['"', '\\']), "{folder}: escape it");

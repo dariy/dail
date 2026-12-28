@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_sending">Invio</string>
+    <string name="sending">Invio della posta…</string>
+    <string name="channel_new_mail">Nuova posta</string>
+    <string name="channel_not_sent">Non inviati</string>
+    <string name="channel_background">Background</string>
+    <string name="push_starting">Connessione alla tua posta in arrivo</string>
+    <string name="failed_title">dail si è arrestato</string>
+    <string name="failed_body">La tua posta e le tue bozze sono salvate su questo dispositivo. Riavvia dail per continuare. Per segnalare il problema, copia la diagnostica: la versione, il dispositivo e le ultime righe del registro. Non viene inviato nulla automaticamente.</string>
+    <string name="failed_restart">Riavvia</string>
+    <string name="failed_copy">Copia la diagnostica</string>
+    <string name="failed_copied">Diagnostica copiata</string>
+</resources>

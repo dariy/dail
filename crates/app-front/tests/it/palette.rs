@@ -204,7 +204,8 @@ fn the_language_setting_offers_names_and_submits_the_value() {
             "Română",
             "Português (Brasil)",
             "Português (Portugal)",
-            "Latina"
+            "Latina",
+            "Italiano"
         ]
     );
     let Some(Target::Choice(choice)) = rows.last().map(|r| r.target.clone()) else {
@@ -212,7 +213,7 @@ fn the_language_setting_offers_names_and_submits_the_value() {
     };
     assert!(matches!(
         step.answer(&state, choice),
-        Flow::Run(Command::SetSetting { key: SettingKey::Language, value }) if value == 7
+        Flow::Run(Command::SetSetting { key: SettingKey::Language, value }) if value == 8
     ));
 }
 
