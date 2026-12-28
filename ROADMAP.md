@@ -1573,7 +1573,7 @@ typed there and never sent to the server. While the server is unreachable, those
 syncs, runs the server's rules and sends by itself, starting from its mirror, and goes back to the server on its own
 when it answers. The server never hands a device a password or a username. Design notes in
 [`docs/requests/2026-12-26-server-blackout.md`](docs/requests/2026-12-26-server-blackout.md); ADR 0017 *Amendment 3*
-is accepted before any code. All new text ships in the 8 languages.
+is accepted (2026-12-28). All new text ships in the 8 languages.
 
 **Exit criteria**
 - With the server stopped, a linked desktop and a linked phone that hold credentials go direct without a question,
@@ -1585,8 +1585,10 @@ is accepted before any code. All new text ships in the 8 languages.
 - No device state holds a password or a username (a test pins it): devices store the e-mail address, the display name
   and the dail account ID.
 
-- [ ] RES-0 (S) [docs]: ADR 0017 *Amendment 3*: device credentials and direct mode, the situations of the design notes,
-  the return, and the revoked-device caveat
+- [x] RES-0 (S) [docs]: ADR 0017 *Amendment 3*: device credentials and direct mode, the situations of the design notes,
+  the return, and the revoked-device caveat *(accepted by the user on 2026-12-28 with five answers: grace of 60 s and
+  two failed dials; a changed endpoint or pin waits for a confirmation on the device; no agents in direct mode, unlike
+  the design notes; offline on another protocol version; message IDs translated once at the return)*
 - [ ] RES-1 (M) [core][io]: `Account.login` (the username; missing means the e-mail address), kept on the server and
   left out of every device's state by `scope_state`; a golden profile and its migration (STORE-6); a test that device
   state carries no username and no secret

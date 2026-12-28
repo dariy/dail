@@ -217,9 +217,9 @@ is missing from the store, the query goes to the server, which downloads the bod
 paired phone then opens what it holds with no round trip, no parse on the server and no parsed document on the
 network (docs/reviews/2026-12-21-mobile-responsiveness.md, F13).
 
-## Amendment 3 — device credentials and direct mode (2026-12-28, proposed)
+## Amendment 3 — device credentials and direct mode (2026-12-28, accepted)
 
-- Status: **proposed** (RES-0). No code of Wave 20 is written before the user accepts it.
+- Status: accepted by the user on 2026-12-28 (RES-0), with the answers at the end.
 - Plan: `ROADMAP.md`, Wave 20 (RES-1 to RES-7). Input: `docs/requests/2026-12-26-server-blackout.md`, cited below as
   *notes*, with its situations as S1 to S14.
 
@@ -381,7 +381,7 @@ message it quotes, and the open thread and the selection use it too. What has no
   dialog shows host, port, security and the inherited certificate pins (ADR 0016), and flags what changed since the
   last time. The dialog alone is not enough: the server could change the endpoint after the password was typed. So
   credentials are bound to the endpoints and pins the user confirmed. If the mirror later names others, the account
-  is not direct until the user confirms them on the device (question 2).
+  is not direct until the user confirms them on the device (answer 2).
 
 ### Alternatives considered
 - **A second, standby profile** on the device: rejected by the user (two profiles for one mailbox).
@@ -405,18 +405,16 @@ message it quotes, and the open thread and the selection use it too. What has no
   `hello.server_version` is older than the field, because that server would ignore it.
 - Every new text ships in all UI languages.
 
-### Open questions for the user
-1. **The grace period.** The notes say "for example 60 s, or two failed reconnects". Two failed dials can take only
-   about three seconds, so a restart of the server would already switch. *Proposed: 60 s and two failed dials, counted
-   across restarts of the app.*
-2. **An endpoint or a certificate pin that changes after the password was typed.** Either the account waits for a
-   confirmation on this device, so a user who moved an account to another host must confirm it on each device
-   beforehand, or the device trusts the mirror and only the dialog warns. *Proposed: wait for the confirmation.*
-3. **Agents in direct mode.** The notes approve agents' sends on the device. But a `user` device refuses `mcp` today, so
-   an agent would get access exactly while the server is away. *Proposed: keep the refusal; no agent in direct mode.*
-   The other choice lets `mcp` in on direct accounts, with approvals on the device.
-4. **A server that answers but speaks another protocol version** (it was updated, the device was not). By the rule
-   "never direct while the server answers" the device is offline until it is updated. *Proposed: keep the rule, and say
-   "update dail on this device".* The other choice counts it as unreachable.
-5. **Message IDs.** The notes leave open to derive IDs from the IMAP key everywhere, which would make the return almost
-   free but changes the identity of threads and stored rows. *Proposed: no; translate once at the return, as above.*
+### Answers of the user (2026-12-28)
+The proposal asked five questions. The user accepted the proposed answer to each:
+1. **The grace period** is 60 s **and** two failed dials, counted across restarts of the app. Two failed dials alone
+   take only about three seconds, so a restart of the server would already switch.
+2. **An endpoint or a certificate pin that changed after the password was typed** stops direct mode for the account
+   until the user confirms it on this device. The other choice, to trust the mirror and only warn in the dialog, would
+   let a server that lies collect a password it could not show in the dialog.
+3. **Agents' sends are refused in direct mode**, as is everything else submitted as `mcp` on a `user` device. This departs
+   from the design notes, which let the device approve them: an agent would get access exactly while the server is away.
+4. **A server that answers but speaks another protocol version** is reachable, so the device stays offline and says
+   that dail must be updated.
+5. **Message IDs** are translated once, at the return. They are not derived from the IMAP key everywhere, which would
+   change the identity of threads and stored rows.
