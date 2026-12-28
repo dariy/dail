@@ -14,6 +14,9 @@ ignore = [
     { id = "RUSTSEC-2026-0370", reason = "zvariant: merged into zbus 6; no upgrade path in keyring/accesskit yet" },
     { id = "RUSTSEC-2026-0371", reason = "zbus_names: merged into zbus 6; no upgrade path in keyring/accesskit yet" },
     { id = "RUSTSEC-2026-0372", reason = "zvariant_derive: merged into zbus 6; no upgrade path in keyring/accesskit yet" },
+    # zbus: a real vulnerability (local denial of service), fixed in the 5.19.1 we lock (Cargo.toml requires it), but the
+    # advisory lists only >= 6.9.0 as patched. Drop this once RustSec lists 5.19.1.
+    { id = "RUSTSEC-2026-0724", reason = "zbus: fixed in 5.19.1 by backport; the advisory does not list it as patched yet" },
     # pin-utils: unmaintained (not vulnerable), a few pinning macros. It comes in only through
     # async-imap, whose newest release (0.12.0) still depends on it. Drop this once async-imap does.
     { id = "RUSTSEC-2026-0441", reason = "pin-utils: unmaintained, not vulnerable; async-imap 0.12.0 (newest) still uses it" },
