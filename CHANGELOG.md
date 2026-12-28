@@ -3,6 +3,10 @@
 One section per release, newest first. `cargo xtask release bump <x.y.z>` adds the stub; the release notes are
 the section of the tagged version.
 
+## 0.1.18
+
+- Wave 19 and 20: bodies once, effect classes, state without a copy; HTML bodies and text copying
+
 ## 0.1.17
 
 - Wave 19: what the user touches comes first (FLOW-1 to FLOW-14)
