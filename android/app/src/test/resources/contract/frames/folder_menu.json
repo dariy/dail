@@ -185,7 +185,7 @@
   },
   "menu": {
     "close": {
-      "action": 41,
+      "action": 42,
       "icon": "close",
       "label": "Close"
     },
@@ -232,6 +232,11 @@
       },
       {
         "action": 40,
+        "icon": "person",
+        "label": "Send from…"
+      },
+      {
+        "action": 41,
         "icon": "delete",
         "label": "Delete…"
       }

@@ -785,64 +785,67 @@ impl Mobile {
                     None => {}
                 }
             }
-            Step::Addresses => match setup.addresses.as_ref() {
-                Some(form) => match form.editing.as_ref() {
-                    None => {
-                        for row in form.rows(state) {
-                            presets.push(PresetChoice {
-                                label: clean(&row.email),
-                                hint: row.detail,
-                                selected: false,
-                                action: self.add(Act::Setup(SetupAct::EditAddress(row.email))),
-                            });
+            Step::Addresses => {
+                if let Some(form) = setup.addresses.as_ref() {
+                    match form.editing.as_ref() {
+                        None => {
+                            for row in form.rows(state) {
+                                presets.push(PresetChoice {
+                                    label: clean(&row.email),
+                                    hint: row.detail,
+                                    selected: false,
+                                    action: self.add(Act::Setup(SetupAct::EditAddress(row.email))),
+                                });
+                            }
+                            actions.push(
+                                self.setup_button(i18n::s(Key::AddAddress), SetupAct::AddAddress),
+                            );
                         }
-                        actions.push(
-                            self.setup_button(i18n::s(Key::AddAddress), SetupAct::AddAddress),
-                        );
-                    }
-                    Some(edit) => {
-                        if !edit.own() {
+                        Some(edit) => {
+                            if !edit.own() {
+                                fields.push(field(
+                                    Field::Email,
+                                    i18n::s(Key::EmailAddress),
+                                    "sales@example.org",
+                                    InputKind::Email,
+                                    &edit.email,
+                                ));
+                            }
+                            let account = state.accounts.get(&form.account);
                             fields.push(field(
-                                Field::Email,
-                                i18n::s(Key::EmailAddress),
-                                "sales@example.org",
-                                InputKind::Email,
-                                &edit.email,
+                                Field::Name,
+                                i18n::s(Key::NameOptional),
+                                &account.map_or_else(String::new, |a| clean(&a.display_name)),
+                                InputKind::Name,
+                                &edit.name,
                             ));
-                        }
-                        let account = state.accounts.get(&form.account);
-                        fields.push(field(
-                            Field::Name,
-                            i18n::s(Key::NameOptional),
-                            &account.map_or_else(String::new, |a| clean(&a.display_name)),
-                            InputKind::Name,
-                            &edit.name,
-                        ));
-                        fields.push(field(
-                            Field::Signature,
-                            i18n::s(Key::SignatureOptional),
-                            "",
-                            InputKind::Multiline,
-                            &edit.signature,
-                        ));
-                        note = Some(i18n::s(Key::SignatureHint).to_owned());
-                        if let Some(email) = edit.saved().filter(|_| !edit.own()) {
-                            let act = SetupAct::RemoveAddress(email.to_owned());
-                            actions.push(self.setup_button(i18n::s(Key::Remove), act));
-                        }
-                        match form.problem(state) {
-                            Some(problem) => {
-                                error = (!edit.email.trim().is_empty()).then(|| clean(&problem));
+                            fields.push(field(
+                                Field::Signature,
+                                i18n::s(Key::SignatureOptional),
+                                "",
+                                InputKind::Multiline,
+                                &edit.signature,
+                            ));
+                            note = Some(i18n::s(Key::SignatureHint).to_owned());
+                            if let Some(email) = edit.saved().filter(|_| !edit.own()) {
+                                let act = SetupAct::RemoveAddress(email.to_owned());
+                                actions.push(self.setup_button(i18n::s(Key::Remove), act));
                             }
-                            None => {
-                                actions
-                                    .push(self.setup_button(i18n::s(Key::Save), SetupAct::Submit));
+                            match form.problem(state) {
+                                Some(problem) => {
+                                    error =
+                                        (!edit.email.trim().is_empty()).then(|| clean(&problem));
+                                }
+                                None => {
+                                    actions.push(
+                                        self.setup_button(i18n::s(Key::Save), SetupAct::Submit),
+                                    );
+                                }
                             }
                         }
                     }
-                },
-                None => {}
-            },
+                }
+            }
             Step::Test => match setup.status(state) {
                 (1, _) => {
                     note = Some(i18n::s(Key::ConnectedLogin).to_owned());

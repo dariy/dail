@@ -561,12 +561,15 @@ fn closed_sets_are_lists_with_the_current_value_marked() {
             .map(|row| row.title)
             .collect::<Vec<_>>()
     };
-    assert_eq!(marked(&state), [own.clone()]);
+    assert_eq!(marked(&state), std::slice::from_ref(&own));
     let mut moved = state.clone();
     moved.mailboxes[&mailbox].identity = Some("Sales@example.org".into());
     assert_eq!(marked(&moved), ["sales@example.org"]);
     // The palette's two questions keep the name the address has (`rich_state`'s *Sales*).
     let Flow::Ask(step) = palette::flow(CommandName::SetIdentity, &state) else {
+        panic!("asks for the account");
+    };
+    let Flow::Ask(step) = step.answer(&state, Choice::Account(account)) else {
         panic!("asks for the address");
     };
     let Flow::Ask(step) = step.answer(&state, Choice::Text("sales@example.org".into())) else {

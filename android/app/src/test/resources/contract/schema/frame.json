@@ -968,6 +968,11 @@
           "const": "code",
           "description": "*Connect to a dail server*: the 8-character pairing code.",
           "type": "string"
+        },
+        {
+          "const": "signature",
+          "description": "*Sending addresses*: the signature, of several lines.",
+          "type": "string"
         }
       ]
     },
@@ -1151,6 +1156,11 @@
         {
           "const": "code",
           "description": "A short code to type (no autofill, no autocorrect, capitals).",
+          "type": "string"
+        },
+        {
+          "const": "multiline",
+          "description": "Text of several lines, such as a signature: Return starts a new line (no autofill).",
           "type": "string"
         }
       ]
@@ -2449,7 +2459,7 @@
           ]
         },
         "presets": {
-          "description": "The providers, in the first step.",
+          "description": "The providers, in the first step; the addresses in *Sending addresses*, a tap edits one.",
           "items": {
             "$ref": "#/$defs/PresetChoice"
           },

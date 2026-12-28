@@ -72,6 +72,11 @@
           "const": "code",
           "description": "*Connect to a dail server*: the 8-character pairing code.",
           "type": "string"
+        },
+        {
+          "const": "signature",
+          "description": "*Sending addresses*: the signature, of several lines.",
+          "type": "string"
         }
       ]
     },

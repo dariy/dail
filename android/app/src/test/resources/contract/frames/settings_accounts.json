@@ -28,6 +28,10 @@
               },
               {
                 "action": 6,
+                "label": "Addresses"
+              },
+              {
+                "action": 7,
                 "label": "Remove"
               }
             ],
@@ -39,7 +43,7 @@
           {
             "actions": [
               {
-                "action": 7,
+                "action": 8,
                 "label": "Add an account"
               }
             ],
