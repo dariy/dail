@@ -186,3 +186,32 @@ fn typed_text_the_engine_would_refuse_says_why() {
         "The signature is too long: 4097 of at most 4096 bytes."
     );
 }
+
+#[test]
+fn a_refused_save_still_refuses_an_address_the_account_has() {
+    let (mut state, id, mut form) = with_sales();
+    let shop = Identity {
+        email: "shop@example.org".into(),
+        ..sales()
+    };
+    state.accounts[&id].identities.push(shop);
+    form.edit(&state, "sales@example.org");
+    edit(&mut form).email = "info@example.org".into();
+    assert_eq!(form.submit(&state).unwrap().len(), 2);
+    // Refused (a linked device that is offline): the state is as it was, and the same text can
+    // be sent again.
+    form.settle(&state);
+    assert_eq!(form.problem(&state), None);
+    assert_eq!(form.clone().submit(&state).unwrap().len(), 2);
+    // Another address, which the account has: it would be overwritten and sales removed.
+    edit(&mut form).email = "shop@example.org".into();
+    form.settle(&state);
+    assert!(form.editing.is_some(), "it was not sent");
+    let exists = "This account already sends from shop@example.org.";
+    assert_eq!(form.problem(&state).as_deref(), Some(exists));
+    assert_eq!(form.submit(&state), Err(exists.to_owned()));
+    // So is the account's own address.
+    let own = form.email.clone();
+    edit(&mut form).email = own;
+    assert!(form.submit(&state).is_err());
+}

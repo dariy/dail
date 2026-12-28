@@ -35,8 +35,9 @@ pub struct Edit {
     before: Option<Identity>,
     /// Whether it is the account's own address, which can be neither changed nor removed.
     own: bool,
-    /// Whether it was sent and the state does not show it yet.
-    sent: bool,
+    /// The identity last sent, which the state may not show yet. It counts only while the typed
+    /// text is still it: after a refusal the user may type another address.
+    sent: Option<Identity>,
 }
 
 /// One address of the list.
@@ -80,7 +81,7 @@ impl Edit {
             signature: before.signature.clone().unwrap_or_default(),
             before: None,
             own: self.own,
-            sent: false,
+            sent: None,
         }
         .typed()
         .ok()
@@ -152,7 +153,7 @@ impl Form {
             signature: identity.signature.clone().unwrap_or_default(),
             own: identity.email.eq_ignore_ascii_case(&account.email),
             before: Some(identity),
-            sent: false,
+            sent: None,
         });
     }
 
@@ -164,7 +165,7 @@ impl Form {
             signature: String::new(),
             before: None,
             own: false,
-            sent: false,
+            sent: None,
         });
     }
 
@@ -176,7 +177,7 @@ impl Form {
     /// Goes back to the list once the state shows the address that was sent. Front ends call it
     /// before they draw.
     pub fn settle(&mut self, state: &AppState) {
-        let Some(edit) = self.editing.as_ref().filter(|edit| edit.sent) else {
+        let Some(edit) = &self.editing else {
             return;
         };
         let stored = state
@@ -184,6 +185,7 @@ impl Form {
             .get(&self.account)
             .and_then(|account| account.identity(&edit.email));
         if let (Some(stored), Ok(typed)) = (stored, edit.typed())
+            && edit.sent.as_ref() == Some(&typed)
             && same(&stored, &typed)
         {
             self.editing = None;
@@ -214,9 +216,9 @@ impl Form {
             .before
             .as_ref()
             .is_some_and(|before| before.email.eq_ignore_ascii_case(&typed.email));
-        // Once sent, the state may show the address itself.
+        // The address just sent may be in the state already.
         let taken = !kept
-            && !edit.sent
+            && edit.sent.as_ref() != Some(&typed)
             && state
                 .accounts
                 .get(&self.account)
@@ -241,7 +243,7 @@ impl Form {
             self.editing = None;
             return Ok(Vec::new());
         }
-        edit.sent = true;
+        edit.sent = Some(typed.clone());
         // The account's own address without a name and a signature of its own is what it is
         // without an identity.
         if edit.own && typed.name.is_none() && typed.signature.is_none() {
