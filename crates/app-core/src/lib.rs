@@ -28,6 +28,7 @@ pub mod replay;
 pub mod rules;
 pub mod scoping;
 pub mod search;
+pub mod shared;
 pub mod state;
 pub mod synced;
 pub mod threading;
@@ -46,7 +47,7 @@ pub use draft::{
 };
 pub use engine::{Change, Diff, Engine, PREFETCH_MAX_BYTES, Preview};
 pub use error::CoreError;
-pub use event::{Effect, Event, FolderAction, MailDelta, PersistDelta, SentCopy};
+pub use event::{Effect, EffectClass, Event, FolderAction, MailDelta, PersistDelta, SentCopy};
 pub use history::{History, HistoryEntry};
 pub use ids::{
     AccountId, ApprovalId, DeviceId, DraftId, IdGen, MailboxId, MessageId, OpId, RequestId, RuleId,
@@ -70,11 +71,12 @@ pub use replay::{ReplayInput, ReplayRecord, ReplayStep, StepResult};
 pub use rules::{Placement as RulePlacement, RulePlan, Scope};
 pub use scoping::{AccountReach, carries_blob, device_scope, scope_state};
 pub use search::{Query, SearchOrder};
+pub use shared::SharedMap;
 pub use state::{
-    AppState, AttachmentSave, CertOffer, Compaction, DiscoveredServers, Discovery, FocusTarget,
-    IndexSearch, KeyPreset, ListFilter, Pane, QuarantinedRow, Revision, SaveState, ServerSearch,
-    Settings, SettingsSection, StatusState, SyncIssue, SyncStatus, ViewPrefs, ViewState,
-    WatchState,
+    AppState, AttachmentSave, BodyFormat, CertOffer, Compaction, DiscoveredServers, Discovery,
+    FocusTarget, IndexSearch, KeyPreset, ListFilter, Pane, QuarantinedRow, Revision, SaveState,
+    ServerSearch, Settings, SettingsSection, StatusState, SyncIssue, SyncStatus, ViewPrefs,
+    ViewState, WatchState,
 };
 pub use synced::{
     Condition, LocalSettings, Rule, RuleAction, RuleEntry, SETTINGS_MAX_BYTES, SETTINGS_SCHEMA,

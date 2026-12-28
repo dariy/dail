@@ -7,7 +7,7 @@
 
 use std::path::PathBuf;
 
-use app_io::mime::{TextSource, parse_message, parse_message_with_document};
+use app_io::mime::{TextSource, parse_message, parse_message_with_documents};
 
 /// The crate's directory. Cargo sets `CARGO_MANIFEST_DIR` when it runs a test, and `cargo xtask
 /// android test` sets it to where it pushed the test data on the emulator; the build-time value is
@@ -33,7 +33,8 @@ fn eml_corpus_matches_snapshots() {
         let name = path.file_stem().unwrap().to_string_lossy().into_owned();
         insta::assert_json_snapshot!(name.clone(), parsed);
         // The reader's document of every body with text, HTML or plain (MISC-28); the text is the same either way.
-        let (with_document, document) = parse_message_with_document(&raw);
+        let (with_document, documents) = parse_message_with_documents(&raw);
+        let document = documents.shown;
         assert_eq!(with_document, parsed);
         assert_eq!(
             document.is_some(),
@@ -133,4 +134,28 @@ Content-Transfer-Encoding: base64\r\n\r\nJVBERg==\r\n\
     assert_eq!(files[0].1, b"%PDF");
     assert_eq!(app_io::mime::draft_text(raw).0.trim(), "Hello");
     assert!(app_io::mime::draft_attachments(b"not mail").is_empty());
+}
+
+#[test]
+fn both_versions_of_a_message_are_offered() {
+    let read = |raw: &str| parse_message_with_documents(raw.replace('\n', "\r\n").as_bytes()).1;
+    let both = "Content-Type: multipart/alternative; boundary=b\n\n--b\n\nSee online\n\
+                --b\nContent-Type: text/html\n\nHTML\n--b--\n";
+    let documents = read(&both.replace("HTML", "<p>Total <b>$5</b></p>"));
+    assert_eq!(documents.shown.unwrap().plain_text(), "Total $5");
+    assert_eq!(documents.plain.unwrap().plain_text(), "See online");
+    // HTML that shows nothing: the text, and nothing to compare it with.
+    let documents = read(&both.replace("HTML", "<img src=x>"));
+    assert_eq!(documents.shown.unwrap().plain_text(), "See online");
+    assert_eq!(documents.plain, None);
+    let documents = read("Content-Type: text/html\n\n<p>Hi</p>\n");
+    assert!(documents.shown.is_some() && documents.plain.is_none());
+    // Apple Mail: the HTML goes on after an attachment.
+    let split = "Content-Type: multipart/mixed; boundary=b\n\n--b\nContent-Type: text/html\n\n<p>One</p>\n\
+                 --b\nContent-Type: application/pdf\nContent-Disposition: attachment\n\nx\n\
+                 --b\nContent-Type: text/html\n\n<p>Two</p>\n--b\nContent-Type: text/plain\n\nThree\n--b--\n";
+    assert_eq!(
+        read(split).shown.unwrap().plain_text(),
+        "One\n\nTwo\n\nThree"
+    );
 }

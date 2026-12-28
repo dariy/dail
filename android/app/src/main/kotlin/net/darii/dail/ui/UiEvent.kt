@@ -195,6 +195,11 @@ sealed interface UiEvent {
         override fun json() = event("tick")
     }
 
+    /** A frame named a body's key whose blocks the app does not hold (FLOW-15): the next frame carries them. */
+    data object MissingBodies : UiEvent {
+        override fun json() = event("missing_bodies")
+    }
+
     /** A `mailto:` link or a share from another app; Rust decides what the draft gets. */
     data class Share(
         val mailto: String?,

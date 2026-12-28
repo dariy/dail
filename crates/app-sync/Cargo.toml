@@ -53,4 +53,5 @@ rustls-native-certs.workspace = true
 apple-native-keyring-store.workspace = true
 
 [dev-dependencies]
+tracing-subscriber.workspace = true
 tokio = { workspace = true, features = ["test-util"] }

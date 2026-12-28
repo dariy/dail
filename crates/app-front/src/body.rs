@@ -19,10 +19,34 @@ pub struct Body {
     pub text: String,
     /// `plain`, `html` or `none`.
     pub source: String,
-    /// An HTML body's blocks, for a front-end that renders them ([`Bodies::rich`]).
+    /// The body's blocks, for a front-end that renders them ([`Bodies::rich`]): the HTML version's if
+    /// there is one, else the plain text's.
     pub document: Option<Document>,
+    /// The plain-text version's blocks, if the message was sent in both versions (MISC-59).
+    pub plain: Option<Document>,
     /// Attachment names and sizes.
     pub attachments: Vec<Attachment>,
+}
+
+impl Body {
+    /// The document the reader shows of `message`: the plain-text version if the user asked for it
+    /// (`show_body_as`) and there is one, else [`Body::document`]. `None` if it has no blocks.
+    pub fn shown(&self, state: &AppState, message: MessageId) -> Option<&Document> {
+        self.plain
+            .as_ref()
+            .filter(|_| state.view.plain_text.contains(&message))
+            .or(self.document.as_ref())
+            .filter(|document| !document.blocks.is_empty())
+    }
+
+    /// The whole text of what the reader shows of `message`, to copy.
+    pub fn copy_text(&self, state: &AppState, message: MessageId) -> String {
+        let html = self.plain.is_some() && !state.view.plain_text.contains(&message);
+        match self.shown(state, message).filter(|_| html) {
+            Some(document) => document.plain_text(),
+            None => self.text.clone(),
+        }
+    }
 }
 
 /// One attachment of a received message.
@@ -173,15 +197,18 @@ fn parse_body(text: &str, body: &Value) -> Body {
             size: a["size"].as_u64().unwrap_or(0),
         })
         .collect();
+    let document = |name| {
+        body.get(name)
+            .and_then(|d| serde_json::from_value(d.clone()).ok())
+    };
     Body {
         text: text.to_owned(),
         source: body["text_source"]
             .as_str()
             .unwrap_or(crate::i18n::s(Key::None))
             .to_owned(),
-        document: body
-            .get("document")
-            .and_then(|d| serde_json::from_value(d.clone()).ok()),
+        document: document("document"),
+        plain: document("plain_document"),
         attachments,
     }
 }

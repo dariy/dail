@@ -13,6 +13,7 @@ pub mod error;
 pub mod host;
 pub mod outgoing;
 pub mod platform;
+mod trace;
 
 pub use config::{
     BackendChoice, BlobRequest, Config, DebugTask, ImportTask, NotificationTask, PdfTile, SaveTask,

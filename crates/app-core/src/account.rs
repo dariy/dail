@@ -312,6 +312,11 @@ pub struct PresetProfile {
     /// Default ManageSieve server (RFC 5804; usually port 4190 with STARTTLS). `None`: the
     /// provider has none; an account may still set one (`Account::managesieve`).
     pub managesieve: Option<ServerDefault>,
+    /// The most IMAP connections the server allows one account at a time (`None`: not
+    /// documented). dail opens at most three per account (the shared one, the IDLE watch and
+    /// the one for the user, FLOW-18); below three it opens no connection for the user
+    /// (`ARCHITECTURE.md §5.3`).
+    pub imap_connections: Option<u16>,
 }
 
 const HOSTINGER: PresetProfile = PresetProfile {
@@ -334,6 +339,9 @@ const HOSTINGER: PresetProfile = PresetProfile {
     raw_search: false,
     // Probed 2026-11-04: ports 4190 and 2000 accept TCP but reset the connection after IMAP login.
     managesieve: None,
+    // Checked 2026-12-26: "Parameters and limits of Hostinger Mail" lists storage and sending
+    // limits only, no IMAP connection limit.
+    imap_connections: None,
 };
 
 const GMAIL: PresetProfile = PresetProfile {
@@ -356,6 +364,9 @@ const GMAIL: PresetProfile = PresetProfile {
     raw_search: true,
     // Probed 2026-11-04: Gmail has no ManageSieve server (filters are web or API only).
     managesieve: None,
+    // Google's help (support.google.com/mail/answer/97150, as cited by Atlassian's KB): 15
+    // simultaneous IMAP connections per account (older sources said 10).
+    imap_connections: Some(15),
 };
 
 const CUSTOM: PresetProfile = PresetProfile {
@@ -370,6 +381,8 @@ const CUSTOM: PresetProfile = PresetProfile {
     raw_search: false,
     // Servers must be given: the account's own `managesieve` turns it on (self-hosted Dovecot).
     managesieve: None,
+    // Unknown server: dail opens its connection for the user and falls back when refused.
+    imap_connections: None,
 };
 
 impl ProviderPreset {
@@ -392,6 +405,18 @@ impl ProviderPreset {
             Self::Gmail => &GMAIL,
             Self::Custom => &CUSTOM,
         }
+    }
+
+    /// The preset whose default IMAP server is `host` (ASCII case ignored), if any: what the
+    /// runtime knows of a server from the `ImapLogin` an effect carries, such as its
+    /// connection limit ([`PresetProfile::imap_connections`], FLOW-18).
+    pub fn of_imap_host(host: &str) -> Option<Self> {
+        Self::ALL.iter().copied().find(|preset| {
+            preset
+                .profile()
+                .imap
+                .is_some_and(|imap| imap.host.eq_ignore_ascii_case(host.trim_end_matches('.')))
+        })
     }
 
     /// The preset's default ManageSieve server, if the provider has one.

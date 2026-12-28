@@ -12,7 +12,7 @@ use std::cell::Cell;
 
 use app_mobile::Mobile;
 
-use crate::support::{NOW, Phone, advance, configure, inbox_of};
+use crate::support::{NOW, Phone, advance, configure, inbox_of, plain_body};
 
 /// The fixture's last sync (`support::synced_state`): `synced 9h ago` at [`NOW`].
 const SYNCED: i64 = app_testkit::synced::START_MS;
@@ -79,6 +79,9 @@ fn an_open_message_ticks_for_its_timer_and_not_after_it_is_marked_read() {
                 .any(|m| !state.messages[m].flags.seen)
         })
         .unwrap();
+    // Its bodies are read: a missing one ticks of its own (FLOW-16, `loading.rs`).
+    let count = phone.state().threads[&thread].messages.len();
+    phone.bodies = Some(vec![plain_body("Lunch at noon?"); count]);
     phone.dispatch(Command::OpenThread { id: thread });
     phone.frame();
     let delay = phone.state().settings.mark_read_after_ms;

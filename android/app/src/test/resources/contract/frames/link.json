@@ -241,6 +241,7 @@
             "type": "fold"
           }
         ],
+        "body_key": "1700035200000-1",
         "date": "Nov 14",
         "expanded": true,
         "from": "Carol <carol@example.org>",
@@ -318,7 +319,7 @@
     "subject": "Lunch?",
     "thread": "00000000-0000-0007-0000-000000000002"
   },
-  "revision": 3,
+  "revision": 4,
   "top_bar": {
     "actions": [
       {

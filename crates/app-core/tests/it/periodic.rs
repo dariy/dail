@@ -87,8 +87,10 @@ fn opening_a_stale_mailbox_fetches_it_once() {
     let stale = open(&mut m, archive, fetched_at + 60_000);
     assert_eq!(fetched_paths(&stale), ["Archive"]);
     assert!(m.engine.state().status.fetching.contains(&archive));
+    // Asking again raises the fetch in flight if it still waits (FLOW-18); no second fetch.
     let again = open(&mut m, archive, fetched_at + 61_000);
-    assert!(again.effects.is_empty());
+    assert_eq!(names(&again.effects), ["promote_envelopes"]);
+    assert_eq!(again.receipt.data["fetching"], false);
     // Never fetched (its first fetch failed): always.
     let trash = m.mailbox("Trash");
     m.feed(Event::SyncFailed {

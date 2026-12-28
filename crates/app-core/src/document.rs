@@ -205,6 +205,12 @@ impl Document {
         }
     }
 
+    /// The document as plain text, to copy: blocks one blank line apart, list items after `- ` or
+    /// their number, table cells separated by tabs. A link whose text its note replaced shows its target.
+    pub fn plain_text(&self) -> String {
+        plain_blocks(&self.blocks)
+    }
+
     /// The links of the document, in order of appearance, without duplicates.
     pub fn links(&self) -> Vec<&str> {
         let mut out: Vec<&str> = Vec::new();
@@ -263,6 +269,68 @@ impl Block {
             }
             Self::Preformatted { .. } | Self::Rule => {}
         }
+    }
+}
+
+fn plain_blocks(blocks: &[Block]) -> String {
+    let texts: Vec<String> = blocks
+        .iter()
+        .map(plain_block)
+        .filter(|text| !text.trim().is_empty())
+        .collect();
+    texts.join("\n\n")
+}
+
+fn plain_block(block: &Block) -> String {
+    let line = |spans: &[Span]| -> String {
+        spans
+            .iter()
+            .map(|span| match (&span.link, span.note) {
+                (Some(link), Some(_)) if span.text.is_empty() => {
+                    link.strip_prefix("mailto:").unwrap_or(link)
+                }
+                _ => span.text.as_str(),
+            })
+            .collect()
+    };
+    match block {
+        Block::Paragraph { spans } | Block::Heading { spans, .. } => line(spans),
+        Block::List {
+            ordered,
+            start,
+            items,
+        } => {
+            let items: Vec<String> = items
+                .iter()
+                .zip(u64::from(*start)..)
+                .map(|(item, n)| {
+                    let marker = if *ordered {
+                        format!("{n}. ")
+                    } else {
+                        "- ".to_owned()
+                    };
+                    let text = plain_blocks(item).replace('\n', "\n  ");
+                    format!("{marker}{text}")
+                })
+                .collect();
+            items.join("\n")
+        }
+        Block::Quote { blocks } | Block::Fold { blocks, .. } => plain_blocks(blocks),
+        Block::Preformatted { text } => text.clone(),
+        Block::Table { rows } => {
+            let rows: Vec<String> = rows
+                .iter()
+                .map(|row| {
+                    let cells: Vec<String> = row
+                        .iter()
+                        .map(|cell| line(&cell.spans).replace('\n', " "))
+                        .collect();
+                    cells.join("\t")
+                })
+                .collect();
+            rows.join("\n")
+        }
+        Block::Rule => "---".to_owned(),
     }
 }
 

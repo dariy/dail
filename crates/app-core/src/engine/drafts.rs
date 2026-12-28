@@ -14,7 +14,7 @@ use crate::draft::{
     prefixed_subject, reply_header, reply_recipients, reply_references,
 };
 use crate::error::CoreError;
-use crate::event::{Effect, PersistDelta};
+use crate::event::{Effect, EffectClass, PersistDelta};
 use crate::ids::{AccountId, DraftId, IdGen, MessageId};
 use crate::message::{Addr, BodyState};
 use crate::receipt::{CommandReceipt, EntityRef, Outcome};
@@ -197,8 +197,10 @@ impl Engine {
         self.sign(&mut draft, Some(original.location()), Some(&original));
         // The quote needs the original's text when the draft is rendered.
         let mut effects = Vec::new();
+        // A pre-load of it that waits now serves the quote: no navigation drops it (ADR 0018).
+        self.claim_body(message);
         if !matches!(original.body, BodyState::Fetched { .. })
-            && let Some(fetch) = self.start_body_fetch(message)
+            && let Some(fetch) = self.start_body_fetch(message, EffectClass::Soon)
         {
             effects.push(fetch);
         }
@@ -496,7 +498,9 @@ impl Engine {
     }
 
     /// The effect that brings server draft `message`'s text into draft `id`: `ReadDraft` if
-    /// its body is cached, else its download (`None` if it is downloading or can't be).
+    /// its body is cached, else its interactive download (`None` if it can't be downloaded).
+    /// The download is emitted even while the body is in flight: a pre-load of it may wait in
+    /// its lane, which raises it in place (ADR 0018), and no navigation drops it any more.
     fn draft_load_effect(&mut self, id: DraftId, message: MessageId) -> Option<Effect> {
         match &self.state.messages.get(&message)?.body {
             BodyState::Fetched { blob } => Some(Effect::ReadDraft {
@@ -504,7 +508,7 @@ impl Engine {
                 message,
                 blob: blob.clone(),
             }),
-            _ => self.start_body_fetch(message),
+            _ => self.start_wanted_fetch(message),
         }
     }
 

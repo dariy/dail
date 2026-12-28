@@ -377,6 +377,7 @@ async fn backend_fetches_fixture_envelopes_with_window_rules() {
         uid_validity,
         since_uid,
         limit,
+        class: app_core::EffectClass::Maintenance,
     };
     let events = backend.execute(fetch(None, None, 1)).await.unwrap();
     let [

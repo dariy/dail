@@ -35,14 +35,14 @@ mod watch;
 pub use preview::{Change, Diff, Preview};
 pub use watch::WATCH_RETRY_MS;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::command::{Command, SettingKey, ThemeMode};
 use crate::ctx::{Ctx, Origin};
 use crate::error::CoreError;
 use crate::event::{Effect, Event, PersistDelta};
 use crate::history::{History, HistoryEntry};
-use crate::ids::AccountId;
+use crate::ids::{AccountId, MessageId};
 use crate::message::BodyState;
 use crate::ops::{FlagKind, OpState};
 use crate::receipt::{CommandReceipt, EntityRef, Outcome};
@@ -66,6 +66,21 @@ pub struct Engine {
     /// Bumped whenever messages change outside a merge (removed, placeholders added), which
     /// the kept indexes don't follow.
     index_epoch: u64,
+    /// The thread list's rows kept between navigations (FLOW-20, [`preload::KeptListing`]).
+    /// Derived from `state`, never serialized.
+    listing: Option<preload::KeptListing>,
+    /// Bumped before and after every input that may change what the rows depend on.
+    listing_epoch: u64,
+    /// How many times the rows were listed rather than reused ([`Engine::listing_builds`]).
+    listing_builds: u64,
+    /// The messages the last navigation pre-loaded (ADR 0018): `preload_around`'s and the
+    /// collapsed messages of `open_thread`, not the unread pre-load. The next navigation drops
+    /// those it moved away from (`DropPreloads`). Derived, never serialized.
+    preloaded: BTreeSet<MessageId>,
+    /// The messages whose download in flight the unread INBOX pre-load started (class
+    /// `maintenance`): a navigation that pre-loads one asks again as `soon`, and the lane raises
+    /// it in place (ADR 0018). Derived, never serialized.
+    prefetched: BTreeSet<MessageId>,
 }
 
 /// The result of applying one command, before history bookkeeping.
@@ -128,6 +143,11 @@ impl Engine {
             history: History::default(),
             threaders: BTreeMap::new(),
             index_epoch: 0,
+            listing: None,
+            listing_epoch: 0,
+            listing_builds: 0,
+            preloaded: BTreeSet::new(),
+            prefetched: BTreeSet::new(),
         }
     }
 
@@ -154,6 +174,12 @@ impl Engine {
         &self.state
     }
 
+    /// How many times the engine listed the thread list's rows instead of reusing the kept ones
+    /// (FLOW-20). A diagnostic for tests and measurements; it is not state.
+    pub fn listing_builds(&self) -> u64 {
+        self.listing_builds
+    }
+
     /// Read-only view of the undo/redo history.
     pub fn history(&self) -> &History {
         &self.history
@@ -174,7 +200,23 @@ impl Engine {
     /// run on a server (its view, its appearance), run on the projection of the state on its
     /// scope ([`crate::scope_state`]): their receipts hold only what it carries, their changes
     /// are dropped, and only a query's effects run.
+    ///
+    /// Only opening a list and the navigation inside it keep the thread list's rows for the next
+    /// navigation; every other command drops them, before it runs and after (FLOW-20).
     pub fn dispatch(&mut self, cmd: Command, ctx: &Ctx) -> Result<Outcome, CoreError> {
+        let keeps = preload::keeps_listing(&cmd);
+        if !keeps {
+            self.listing_changed();
+        }
+        let outcome = self.dispatch_kept(cmd, ctx);
+        if !keeps {
+            self.listing_changed();
+        }
+        outcome
+    }
+
+    /// [`Engine::dispatch`] within the rule on the kept rows.
+    fn dispatch_kept(&mut self, cmd: Command, ctx: &Ctx) -> Result<Outcome, CoreError> {
         self.state.revision.bump();
         if let Some(scope) = self.only_scope(ctx) {
             if !self.reach(&cmd).within(&scope, &self.state) {
@@ -272,8 +314,11 @@ impl Engine {
     /// (moved, archived, hidden by the filter) is unchecked.
     fn settle_view(&mut self) {
         if !self.state.view.checked.is_empty() {
-            let shown = crate::listing::visible_threads(&self.state);
-            self.state.view.checked.retain(|id| shown.contains(id));
+            self.visible_rows();
+            if let Some(kept) = &self.listing {
+                let shown = kept.rows();
+                self.state.view.checked.retain(|id| shown.contains(id));
+            }
         }
         let AppState {
             view,
@@ -321,7 +366,24 @@ impl Engine {
 
     /// Fact from the outside world (the result of an `Effect`). Never recorded in history.
     /// In mirror mode only the effects that stay on the device are returned.
+    ///
+    /// Every event but a body's arrival (while no row can depend on it) and the bookkeeping
+    /// that cannot change the rows (`persisted`, `network_changed`, ...) drops the thread
+    /// list's kept rows, before it is applied and after (FLOW-20).
     pub fn ingest(&mut self, event: Event, ctx: &Ctx) -> Result<Outcome, CoreError> {
+        let keeps = preload::event_keeps_listing(&event, &self.state.view);
+        if !keeps {
+            self.listing_changed();
+        }
+        let outcome = self.ingest_kept(event, ctx);
+        if !keeps {
+            self.listing_changed();
+        }
+        outcome
+    }
+
+    /// [`Engine::ingest`] within the rule on the kept rows.
+    fn ingest_kept(&mut self, event: Event, ctx: &Ctx) -> Result<Outcome, CoreError> {
         self.state.revision.bump();
         let prefs = self.state.view.prefs();
         let queue = self.queue_mark();
@@ -921,14 +983,21 @@ impl Engine {
             Command::CollapseMessages { ids } => {
                 self.set_expanded(ids, false, receipt).map(Applied::plain)
             }
+            Command::ShowBodyAs { message, format } => self
+                .show_body_as(message, format, receipt)
+                .map(Applied::plain),
             Command::GetThread {
                 id, include_body, ..
-            } => self
-                .get_thread(id, include_body, receipt)
-                .map(Applied::plain),
-            Command::GetMessage { id, include_body } => self
-                .get_message(id, include_body, receipt)
-                .map(Applied::plain),
+            } => {
+                let outcome = self.get_thread(id, include_body, receipt)?;
+                self.claim_query_bodies(&outcome);
+                Ok(Applied::plain(outcome))
+            }
+            Command::GetMessage { id, include_body } => {
+                let outcome = self.get_message(id, include_body, receipt)?;
+                self.claim_query_bodies(&outcome);
+                Ok(Applied::plain(outcome))
+            }
             Command::SaveAttachments {
                 message,
                 parts,

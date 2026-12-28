@@ -177,6 +177,11 @@ impl MemoryBackend {
 
     fn run(&self, effect: Effect) -> Result<Vec<Event>, SyncError> {
         self.executed.lock().push(effect.clone());
+        // A lane handles them when queued (ADR 0018, FLOW-18); run without a lane, they are
+        // no-ops that take no fault.
+        if let Effect::DropPreloads { .. } | Effect::PromoteEnvelopes { .. } = effect {
+            return Ok(Vec::new());
+        }
         if let Some(reason) = self.faults.lock().pop_front() {
             return Err(SyncError::Effect {
                 effect: effect.name(),
@@ -252,6 +257,7 @@ impl MemoryBackend {
                 uid_validity,
                 since_uid,
                 limit,
+                class: _,
             } => Ok(vec![
                 match self.fetch(&imap, &path, uid_validity, since_uid, limit) {
                     Ok((uid_validity, uid_next, total, unread, envelopes)) => {
@@ -673,6 +679,7 @@ impl MemoryBackend {
                 }
                 Ok(Vec::new())
             }
+            Effect::DropPreloads { .. } | Effect::PromoteEnvelopes { .. } => Ok(Vec::new()),
             Effect::ScheduleTick { .. } => Err(SyncError::Unsupported {
                 backend: self.name(),
                 effect: effect.name(),

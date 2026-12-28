@@ -15,15 +15,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
@@ -255,9 +257,23 @@ fun ReaderPane(
                 }
             }
             item(key = "toolbar") { Toolbar(reader, send) }
-            items(reader.messages, key = { it.message }) { message ->
-                MessageCard(message, send)
-                HorizontalDivider()
+            // FLOW-15: a card is its head, each top-level block of its body, and its foot, as lazy
+            // items. The frame types are @Immutable and a block keeps its action IDs while on
+            // screen (FLOW-6), so a block equal to the last frame's is skipped, and a long body
+            // composes only the blocks in view.
+            reader.messages.forEach { message ->
+                item(key = message.message, contentType = "head") { MessageHead(message, send) }
+                if (message.expanded) {
+                    message.body?.let { blocks ->
+                        itemsIndexed(
+                            blocks,
+                            key = { index, _ -> "${message.message}/$index" },
+                            contentType = { _, block -> block::class },
+                        ) { _, block -> BodyBlock(block, send) }
+                    }
+                    item(key = "${message.message}/foot", contentType = "foot") { MessageFoot(message, send) }
+                }
+                item(key = "${message.message}/divider", contentType = "divider") { HorizontalDivider() }
             }
         }
         // The gap a pull opens shows what a release does: the reload, or who is there; while
@@ -353,8 +369,11 @@ private fun Toolbar(
     }
 }
 
+/** The least height of a body not drawn yet (FLOW-16): the card keeps its place while it loads. */
+private val BODY_PLACEHOLDER_HEIGHT = 120.dp
+
 @Composable
-private fun MessageCard(
+private fun MessageHead(
     message: ReaderMessage,
     send: (UiEvent) -> Unit,
 ) {
@@ -369,7 +388,7 @@ private fun MessageCard(
                 true
             }
         }
-    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(vertical = 8.dp)) {
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(top = 8.dp)) {
         Box {
             Column(
                 Modifier
@@ -400,16 +419,52 @@ private fun MessageCard(
                 }
             }
         }
-        if (!message.expanded) return@Column
-        message.status?.let { Text(it, Modifier.padding(vertical = 8.dp)) }
+        if (!message.expanded) {
+            Spacer(Modifier.height(8.dp))
+            return@Column
+        }
+        // FLOW-16: the card keeps its place while the body loads: at least one height, whatever
+        // the status says (nothing, Loading…, the connection, the failure); a long one grows it.
+        if (message.placeholder) {
+            Box(Modifier.fillMaxWidth().heightIn(min = BODY_PLACEHOLDER_HEIGHT)) {
+                message.status?.let { Text(it, Modifier.padding(vertical = 8.dp)) }
+            }
+        } else {
+            message.status?.let { Text(it, Modifier.padding(vertical = 8.dp)) }
+        }
         message.images?.let { images ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(images.text, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = { send(UiEvent.Tap(images.toggle.action)) }) { Text(images.toggle.label) }
             }
         }
-        // The body's text can be selected and copied (a long press, then the system's toolbar).
-        message.body?.let { SelectionContainer { Blocks(it, send) } }
+    }
+}
+
+/**
+ * One top-level block of a body (FLOW-15). Its text can be selected and copied (a long press,
+ * then the system's toolbar), within this block only: one container over the whole list waits
+ * for a check on a device (the pull gesture, the header's long press).
+ */
+@Composable
+private fun BodyBlock(
+    block: DocBlock,
+    send: (UiEvent) -> Unit,
+) {
+    Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(bottom = 8.dp)) {
+        // A block may draw several siblings (an open fold: its toggle, then its blocks), and
+        // `SelectionContainer` stacks its children: a column keeps them one under the other.
+        SelectionContainer { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Block(block, send) } }
+    }
+}
+
+/** The end of an expanded card: its attachments and *Links (N)*. */
+@Composable
+private fun MessageFoot(
+    message: ReaderMessage,
+    send: (UiEvent) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(bottom = 8.dp)) {
         message.attachments.forEach { file ->
             Row(
                 Modifier.fillMaxWidth().clickable { send(UiEvent.Tap(file.open)) },

@@ -34,7 +34,8 @@ final class ContractTests: XCTestCase {
             return frame.nextTickMs
         }
         XCTAssertNil(try tick("no_accounts"))
-        XCTAssertEqual(try tick("thread_360x800"), 2000)
+        // FLOW-16: that thread's body is still loading, so its next moment is Loading… at 300 ms.
+        XCTAssertEqual(try tick("thread_360x800"), 300)
         for name in frames.keys {
             if let ms = try tick(name) { XCTAssertGreaterThanOrEqual(ms, 50, name) }
         }
@@ -49,6 +50,26 @@ final class ContractTests: XCTestCase {
         let rows = drawer.accounts[0].mailboxes.map { "\($0.depth) \($0.label) \($0.fold?.collapsed.description ?? "-")" }
         XCTAssertEqual(Array(rows.suffix(4)), ["0 Lists false", "1 rust -", "0 Work false", "1 Clients -"])
         XCTAssertNotNil(drawer.accounts[0].fold)
+    }
+
+    /// FLOW-15: the frame after the open names the body's key only; the app draws what it holds.
+    func testABodyCrossesOnceAndIsHeldByKey() throws {
+        let frames = try fixtures("frames")
+        let first: Frame = try strictly("reader_html", try XCTUnwrap(frames["reader_html"]))
+        let next: Frame = try strictly("reader_held", try XCTUnwrap(frames["reader_held"]))
+        let sent = try XCTUnwrap(first.reader).messages[0]
+        let named = try XCTUnwrap(next.reader).messages[0]
+        XCTAssertNotNil(sent.body)
+        XCTAssertNotNil(sent.bodyKey)
+        XCTAssertEqual(sent.bodyKey, named.bodyKey)
+        XCTAssertNil(named.body)
+        let held = HeldBodies()
+        XCTAssertFalse(held.take(first).missing)
+        let drawn = held.take(next)
+        XCTAssertFalse(drawn.missing)
+        XCTAssertEqual(try XCTUnwrap(drawn.frame.reader).messages[0].body, sent.body)
+        // An app that never saw the first frame asks again.
+        XCTAssertTrue(HeldBodies().take(next).missing)
     }
 
     func testEveryExternalDecodesStrictly() throws {
@@ -78,6 +99,7 @@ final class ContractTests: XCTestCase {
             "key": .key(chord: "Ctrl+Z"),
             "key_down": .keyDown(code: 33, unicode: 101, ctrl: false, shift: false, alt: false, meta: false),
             "long_press": .longPress(8),
+            "missing_bodies": .missingBodies,
             "refresh": .refresh,
             "online": .online,
             "network": .network(metered: true),

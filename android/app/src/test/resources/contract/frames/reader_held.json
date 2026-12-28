@@ -1,0 +1,226 @@
+{
+  "back": true,
+  "layout": {
+    "class": "compact",
+    "page": "reader",
+    "panes": [
+      "list"
+    ]
+  },
+  "list": {
+    "checked": 0,
+    "density": "cozy",
+    "offset": 0,
+    "refreshing": false,
+    "rows": [
+      {
+        "a11y": "unread, Carol, Lunch?, Nov 14",
+        "action": 3,
+        "attachments": false,
+        "checked": false,
+        "date": "Nov 14",
+        "long_press": 4,
+        "messages": 1,
+        "selected": true,
+        "sender": "Carol",
+        "snippet": "Lunch at noon?",
+        "starred": false,
+        "subject": "Lunch?",
+        "swipe_end": 6,
+        "swipe_start": 5,
+        "thread": "00000000-0000-0007-0000-000000000002",
+        "unread": true
+      },
+      {
+        "a11y": "Bob, Q3 numbers, Nov 14",
+        "action": 7,
+        "attachments": false,
+        "checked": false,
+        "date": "Nov 14",
+        "long_press": 8,
+        "messages": 1,
+        "selected": false,
+        "sender": "Bob",
+        "snippet": "",
+        "starred": false,
+        "subject": "Q3 numbers",
+        "swipe_end": 10,
+        "swipe_start": 9,
+        "thread": "00000000-0000-0007-0000-000000000000",
+        "unread": false
+      }
+    ],
+    "title": "Inbox",
+    "total": 2
+  },
+  "next_tick_ms": 2000,
+  "reader": {
+    "actions": [
+      {
+        "action": 11,
+        "icon": "archive",
+        "label": "Archive"
+      },
+      {
+        "action": 12,
+        "icon": "delete",
+        "label": "Trash"
+      },
+      {
+        "action": 17,
+        "icon": "drive_file_move",
+        "label": "Move…"
+      },
+      {
+        "action": 19,
+        "icon": "reply",
+        "label": "Reply"
+      }
+    ],
+    "close": {
+      "action": 35,
+      "icon": "close",
+      "label": "Close message"
+    },
+    "messages": [
+      {
+        "actions": [
+          {
+            "action": 27,
+            "icon": "reply",
+            "label": "Reply"
+          },
+          {
+            "action": 28,
+            "icon": "reply_all",
+            "label": "Reply all"
+          },
+          {
+            "action": 29,
+            "icon": "forward",
+            "label": "Forward"
+          },
+          {
+            "action": 30,
+            "icon": "mark_email_read",
+            "label": "Mark read"
+          },
+          {
+            "action": 31,
+            "icon": "star",
+            "label": "Star"
+          },
+          {
+            "action": 32,
+            "icon": "edit",
+            "label": "Make a rule…"
+          },
+          {
+            "action": 33,
+            "icon": "archive",
+            "label": "Archive"
+          },
+          {
+            "action": 34,
+            "icon": "delete",
+            "label": "Trash"
+          }
+        ],
+        "attachments": [],
+        "body_key": "1700035200000-1",
+        "date": "Nov 14",
+        "expanded": true,
+        "from": "Carol <carol@example.org>",
+        "images": {
+          "shown": false,
+          "text": "Pictures in this message are hidden.",
+          "toggle": {
+            "action": 26,
+            "icon": "visibility",
+            "label": "Show images from carol@example.org"
+          }
+        },
+        "links": [
+          {
+            "action": 25,
+            "icon": "link",
+            "label": "https://example.org/q3"
+          }
+        ],
+        "message": "00000000-0000-0007-0000-000000000003",
+        "snippet": "Q3 numbers See the report",
+        "to": "alice@example.com",
+        "toggle": 22
+      }
+    ],
+    "next": {
+      "date": "Nov 14",
+      "open": {
+        "action": 21,
+        "icon": "expand_more",
+        "label": "Next conversation"
+      },
+      "sender": "Bob",
+      "subject": "Q3 numbers"
+    },
+    "overflow": [
+      {
+        "action": 13,
+        "icon": "report",
+        "label": "Junk"
+      },
+      {
+        "action": 14,
+        "icon": "mark_email_read",
+        "label": "Mark read"
+      },
+      {
+        "action": 15,
+        "icon": "star",
+        "label": "Star"
+      },
+      {
+        "action": 16,
+        "icon": "push_pin",
+        "label": "Pin"
+      },
+      {
+        "action": 18,
+        "icon": "edit",
+        "label": "Make a rule…"
+      },
+      {
+        "action": 20,
+        "icon": "search",
+        "label": "Search or run a command"
+      }
+    ],
+    "position": "1 of 2",
+    "refresh": {
+      "action": 36,
+      "icon": "sync",
+      "label": "Refresh"
+    },
+    "refreshing": false,
+    "subject": "Lunch?",
+    "thread": "00000000-0000-0007-0000-000000000002"
+  },
+  "revision": 2,
+  "top_bar": {
+    "actions": [
+      {
+        "action": 2,
+        "icon": "search",
+        "label": "Search or run a command"
+      }
+    ],
+    "navigation": {
+      "action": 1,
+      "icon": "menu",
+      "label": "Mailboxes"
+    },
+    "overflow": [],
+    "subtitle": "synced 9h ago",
+    "title": "Inbox"
+  }
+}

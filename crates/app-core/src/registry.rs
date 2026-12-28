@@ -184,6 +184,8 @@ pub enum CommandName {
     ExpandMessages,
     /// See [`Command::CollapseMessages`].
     CollapseMessages,
+    /// See [`Command::ShowBodyAs`].
+    ShowBodyAs,
     /// See [`Command::GetThread`].
     GetThread,
     /// See [`Command::GetMessage`].
@@ -547,6 +549,7 @@ impl CommandName {
         Self::CloseThread,
         Self::ExpandMessages,
         Self::CollapseMessages,
+        Self::ShowBodyAs,
         Self::GetThread,
         Self::GetMessage,
         Self::ShowImagesFrom,
@@ -669,6 +672,7 @@ impl CommandName {
             Self::CloseThread => "close_thread",
             Self::ExpandMessages => "expand_messages",
             Self::CollapseMessages => "collapse_messages",
+            Self::ShowBodyAs => "show_body_as",
             Self::GetThread => "get_thread",
             Self::GetMessage => "get_message",
             Self::ShowImagesFrom => "show_images_from",
@@ -849,6 +853,7 @@ impl CommandName {
             | Self::CloseThread
             | Self::ExpandMessages
             | Self::CollapseMessages
+            | Self::ShowBodyAs
             | Self::SetSearch
             | Self::ClearSearch
             | Self::OpenComposer
@@ -940,6 +945,7 @@ impl CommandName {
             | Self::CloseThread
             | Self::ExpandMessages
             | Self::CollapseMessages
+            | Self::ShowBodyAs
             | Self::GetThread
             | Self::GetMessage
             | Self::ShowImagesFrom
@@ -1038,6 +1044,7 @@ impl CommandName {
             | Self::CloseThread
             | Self::ExpandMessages
             | Self::CollapseMessages
+            | Self::ShowBodyAs
             | Self::SetSearch
             | Self::ClearSearch
             | Self::OpenComposer
@@ -1246,6 +1253,7 @@ impl CommandName {
             | Self::CloseThread
             | Self::ExpandMessages
             | Self::CollapseMessages
+            | Self::ShowBodyAs
             | Self::SetSearch
             | Self::ClearSearch
             | Self::OpenComposer
@@ -1472,6 +1480,14 @@ impl CommandName {
             Self::CollapseMessages => CommandSpec {
                 available: |state| state.view.thread.is_some(),
                 ..base("Collapse all messages", Category::Navigation, &[])
+            },
+            Self::ShowBodyAs => CommandSpec {
+                available: |state| state.view.thread.is_some(),
+                ..base(
+                    "Show HTML or plain text",
+                    Category::Navigation,
+                    &["Shift+H"],
+                )
             },
             Self::GetThread => CommandSpec {
                 available: has_threads,
@@ -1891,6 +1907,10 @@ impl CommandName {
                 ids: vec![EXAMPLE_MESSAGE],
             },
             Self::CollapseMessages => Command::CollapseMessages { ids: Vec::new() },
+            Self::ShowBodyAs => Command::ShowBodyAs {
+                message: EXAMPLE_MESSAGE,
+                format: crate::BodyFormat::Plain,
+            },
             Self::GetThread => Command::GetThread {
                 id: EXAMPLE_THREAD,
                 include_body: false,

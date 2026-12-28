@@ -501,7 +501,7 @@ expression: first
             {
               "args": {
                 "account": "00000000-0000-0005-0000-000000000000",
-                "background": true,
+                "class": "maintenance",
                 "imap": {
                   "login": "me@gmail.com",
                   "secret": {
@@ -903,7 +903,7 @@ expression: first
             {
               "args": {
                 "account": "00000000-0000-0005-0000-000000000000",
-                "background": true,
+                "class": "maintenance",
                 "imap": {
                   "login": "me@gmail.com",
                   "secret": {
