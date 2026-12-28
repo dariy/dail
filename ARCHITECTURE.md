@@ -1617,16 +1617,16 @@ steps + final state with `insta` and checks that replaying twice is identical.
 ## 7. Front-ends
 
 **Strings and languages** (`app_front::i18n`): the texts of the front-ends are keys of a strings table
-(`i18n/table.rs`: one row per `i18n::Key` with its English, French, Spanish, Romanian, Brazilian Portuguese, European Portuguese and Latin templates, `{name}` placeholders filled by
+(`i18n/table.rs`: one row per `i18n::Key` with its English, French, Spanish, Romanian, Brazilian Portuguese, European Portuguese, Latin and Italian templates, `{name}` placeholders filled by
 `i18n::tr`; `i18n::text` is the plain `&'static str` lookup). Command titles have an exhaustive table
 (`i18n/commands.rs`, read through `i18n::title`; the one-sentence help there too). Engine errors and undo labels are
 translated in `i18n/engine.rs`, one column per language. Spanish uses the informal *tú* of most Spanish mail apps,
 Romanian the formal imperative and the comma-below letters ș ț (a test refuses the cedilla forms). Brazilian
 Portuguese uses *você*; European Portuguese the Portugal norm (*ficheiro*, *ecrã*, "A enviar…"); a bare `pt` tag is
-Brazilian. Latin is Neo-Latin UI vocabulary (*epistula*, *capsa*, *ratio*). Android's own strings are in `values-fr`,
-`values-es`, `values-ro`, `values-pt` (Brazilian), `values-pt-rPT` and `values-la`. The `language` setting (0 =
+Brazilian. Latin is Neo-Latin UI vocabulary (*epistula*, *capsa*, *ratio*). Italian uses the informal *tu*. Android's own strings are in `values-fr`,
+`values-es`, `values-ro`, `values-pt` (Brazilian), `values-pt-rPT`, `values-la` and `values-it`. The `language` setting (0 =
 system, 1 = English, 2 = French, 3 = Spanish, 4 = Romanian, 5 = Brazilian Portuguese, 6 = European Portuguese, 7 =
-Latin; every front-end offers these by name, from `i18n::languages`) picks
+Latin, 8 = Italian; every front-end offers these by name, from `i18n::languages`) picks
 the language: each front-end resolves it per frame (`Lang::resolve`, the system being `$DAIL_LANG`, the POSIX locale
 variables, or the device's locale) and calls `i18n::set_current`; code with no `Lang` at hand uses `i18n::s`/`f`.
 The GUI also carries it on `Tokens` (`t.s`, `t.f`). Kotlin and Swift compose a few texts themselves and read them
@@ -3172,12 +3172,13 @@ re-rendered by `icons.yml` only when the SVG changes (MISC-39). `release.yml` ru
 `vX.Y.Z` tags behind a guard job (`cargo xtask release check-tag`; the version sites are `SITES` in
 `xtask/src/release.rs`, which `cargo xtask release bump <x.y.z>` rewrites); by hand it is a dry run (ADR 0011).
 The store listings live in `fastlane/metadata/android/{en-US,fr-FR}` (title, short and full description, images), the
-single source for Google Play and F-Droid (STORE-18). Their `phoneScreenshots` and `tenInchScreenshots` come from
+single source for Google Play and F-Droid (STORE-18); `es-ES`, `it-IT`, `ro`, `pt-BR` and `pt-PT` hold the text only and show the
+English images. Their `phoneScreenshots` and `tenInchScreenshots` come from
 `store-screenshots.yml` (by hand, or on a push that changes it, `StoreScreenshotsTest` or
 `scripts/android-store-shots.sh`): the test, off unless the runner gets `store=true`, reaches the inbox, the reader,
 the palette, the composer and the Appearance settings by command through the debug bridge, in English then French,
 with SystemUI's demo mode on; the artifact is laid out as `fastlane/metadata/android` and is committed by hand. `release bump` also writes each language's
-`changelogs/<versionCode>.txt` for the AAB's and each ABI's code, at most 500 characters. `PRIVACY.md` is the privacy
+`changelogs/<versionCode>.txt` for the AAB's and each ABI's code, at most 500 characters; `bump.yml` commits them and the `play` job sends the AAB's to Play. `PRIVACY.md` is the privacy
 policy, linked from the phone's About (`About.privacy`) and the listings; `docs/store/play-console.md` drafts the
 Play declarations (Data safety, foreground services, content rating, target audience; STORE-19). A tag's `play` job
 (`release.yml`, environment `release`) uploads the signed AAB (`scripts/release-android.sh` writes it to `aab/`, outside

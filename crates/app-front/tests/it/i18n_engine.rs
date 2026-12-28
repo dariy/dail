@@ -1,4 +1,4 @@
-//! Engine texts for display: English unchanged, French, Spanish, Romanian, Portuguese and Latin translated (MISC-32).
+//! Engine texts for display: English unchanged, French, Spanish, Romanian, Portuguese, Latin and Italian translated (MISC-32).
 
 use app_core::{CommandName, CoreError};
 use app_front::i18n::{self, Lang, error_in, help_in, label_in};
@@ -127,6 +127,7 @@ fn spanish_and_romanian_translate_helps_errors_and_labels() {
             Lang::PortugueseBrazil,
             Lang::PortuguesePortugal,
             Lang::Latin,
+            Lang::Italian,
         ] {
             let help = help_in(lang, name);
             assert!(!help.is_empty(), "{lang:?} {name:?}");
@@ -182,7 +183,7 @@ fn spanish_and_romanian_translate_helps_errors_and_labels() {
 }
 
 #[test]
-fn portuguese_and_latin_translate_errors_and_labels() {
+fn portuguese_latin_and_italian_translate_errors_and_labels() {
     let err = CoreError::InvalidArgument {
         field: "password".to_owned(),
         reason: "must not be empty".to_owned(),
@@ -210,5 +211,13 @@ fn portuguese_and_latin_translate_errors_and_labels() {
     assert_eq!(
         label_in(Lang::Latin, "Archive (3 messages)"),
         "In archivum condere (3 messages)"
+    );
+    assert_eq!(
+        error_in(Lang::Italian, &err),
+        "ERR002: argomento `password` non valido: non può essere vuoto"
+    );
+    assert_eq!(
+        label_in(Lang::Italian, "Keep the newest 50 of Work offline"),
+        "Tieni offline i 50 più recenti di Work"
     );
 }

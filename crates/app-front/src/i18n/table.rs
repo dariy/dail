@@ -1,11 +1,11 @@
 //! The strings of every language. A row is a key with its English, French, Spanish, Romanian,
-//! Brazilian Portuguese, European Portuguese and Latin templates, so a key cannot miss a language;
+//! Brazilian Portuguese, European Portuguese, Latin and Italian templates, so a key cannot miss a language;
 //! the doc of a key is its English text.
 
 /// Declares [`Key`], [`Key::ALL`] and a function per language from one table.
 macro_rules! strings {
     ($($key:ident: $english:literal, $french:literal, $spanish:literal, $romanian:literal,
-        $pt_br:literal, $pt_pt:literal, $latin:literal;)*) => {
+        $pt_br:literal, $pt_pt:literal, $latin:literal, $italian:literal;)*) => {
         /// A string of the table.
         #[derive(Debug, Clone, Copy, PartialEq, Eq)]
         pub enum Key {
@@ -65,6 +65,13 @@ macro_rules! strings {
                 $(Key::$key => $latin,)*
             }
         }
+
+        /// The Italian table.
+        pub const fn italian(key: Key) -> &'static str {
+            match key {
+                $(Key::$key => $italian,)*
+            }
+        }
     };
 }
 
@@ -76,7 +83,8 @@ strings! {
         "eroare la stocarea locală",
         "falha no armazenamento local",
         "falha no armazenamento local",
-        "repositorium locale defecit";
+        "repositorium locale defecit",
+        "archivio locale non riuscito";
     Quarantined:
         "{count} saved items could not be read",
         "{count} éléments enregistrés n’ont pas pu être lus",
@@ -84,7 +92,8 @@ strings! {
         "{count} elemente salvate nu au putut fi citite",
         "{count} itens salvos não puderam ser lidos",
         "{count} itens guardados não puderam ser lidos",
-        "{count} res servatae legi non potuerunt";
+        "{count} res servatae legi non potuerunt",
+        "{count} elementi salvati non sono leggibili";
     QuarantinedHint:
         "They are kept aside in the profile, not deleted: a later version of dail may read them. Report it with the version you updated from.",
         "Ils sont mis de côté dans le profil, pas supprimés : une version ultérieure de dail pourra peut-être les lire. Signalez-le en indiquant la version précédente.",
@@ -92,7 +101,8 @@ strings! {
         "Sunt păstrate deoparte în profil, nu șterse: o versiune ulterioară de dail le-ar putea citi. Raportați problema, menționând versiunea de la care ați actualizat.",
         "Eles ficam separados no perfil, não são excluídos: uma versão futura do dail pode lê-los. Informe o problema com a versão de onde você atualizou.",
         "Ficam à parte no perfil, não são eliminados: uma versão futura do dail poderá lê-los. Comunique o problema indicando a versão a partir da qual atualizou.",
-        "Seorsum in profilo servantur, non delentur: versio posterior dail eas legere fortasse poterit. Rem nuntia cum versione unde renovavisti.";
+        "Seorsum in profilo servantur, non delentur: versio posterior dail eas legere fortasse poterit. Rem nuntia cum versione unde renovavisti.",
+        "Sono conservati a parte nel profilo, non eliminati: una versione successiva di dail potrebbe leggerli. Segnala il problema indicando la versione da cui hai aggiornato.";
     KeyringFailed:
         "keyring failed",
         "échec du trousseau",
@@ -100,7 +110,8 @@ strings! {
         "eroare la portofelul de chei",
         "falha no chaveiro",
         "falha no porta-chaves",
-        "clavarium defecit";
+        "clavarium defecit",
+        "portachiavi non riuscito";
     KeyringHint:
         "The system keyring (Secret Service on Linux, Credential Manager on Windows) is locked or missing: unlock it, or start a keyring service.",
         "Le trousseau du système (Secret Service sous Linux, Gestionnaire d’identifiants sous Windows) est verrouillé ou absent : déverrouillez-le ou démarrez un service de trousseau.",
@@ -108,7 +119,8 @@ strings! {
         "Portofelul de chei al sistemului (Secret Service pe Linux, Credential Manager pe Windows) este blocat sau lipsește: deblocați-l sau porniți un serviciu de chei.",
         "O chaveiro do sistema (Secret Service no Linux, Gerenciador de Credenciais no Windows) está bloqueado ou ausente: desbloqueie-o ou inicie um serviço de chaveiro.",
         "O porta-chaves do sistema (Secret Service no Linux, Gestor de Credenciais no Windows) está bloqueado ou em falta: desbloqueie-o ou inicie um serviço de porta-chaves.",
-        "Clavarium systematis (Secret Service in Linux, Credential Manager in Windows) clausum est aut deest: id resera aut ministerium clavarii incipe.";
+        "Clavarium systematis (Secret Service in Linux, Credential Manager in Windows) clausum est aut deest: id resera aut ministerium clavarii incipe.",
+        "Il portachiavi di sistema (Secret Service su Linux, Gestione credenziali su Windows) è bloccato o assente: sbloccalo oppure avvia un servizio di portachiavi.";
     LoginFailed:
         "{email}: login failed",
         "{email} : échec de la connexion",
@@ -116,7 +128,8 @@ strings! {
         "{email}: autentificarea a eșuat",
         "{email}: falha no login",
         "{email}: falha no início de sessão",
-        "{email}: ingressus defecit";
+        "{email}: ingressus defecit",
+        "{email}: accesso non riuscito";
     SyncFailed:
         "{email}: sync failed",
         "{email} : échec de la synchronisation",
@@ -124,7 +137,8 @@ strings! {
         "{email}: sincronizarea a eșuat",
         "{email}: falha na sincronização",
         "{email}: falha na sincronização",
-        "{email}: synchronizatio defecit";
+        "{email}: synchronizatio defecit",
+        "{email}: sincronizzazione non riuscita";
     FixPassword:
         "re-enter password",
         "saisir à nouveau le mot de passe",
@@ -132,7 +146,8 @@ strings! {
         "reintroduceți parola",
         "digitar a senha novamente",
         "introduzir a palavra-passe novamente",
-        "tesseram iterum insere";
+        "tesseram iterum insere",
+        "reinserisci la password";
     FixRetry:
         "retry",
         "réessayer",
@@ -140,7 +155,8 @@ strings! {
         "reîncercați",
         "tentar novamente",
         "tentar novamente",
-        "iterum conare";
+        "iterum conare",
+        "riprova";
     FixTest:
         "test again",
         "tester à nouveau",
@@ -148,7 +164,8 @@ strings! {
         "testați din nou",
         "testar novamente",
         "testar novamente",
-        "iterum proba";
+        "iterum proba",
+        "verifica di nuovo";
     HintPasswordGmail:
         "Gmail refused the password. It needs an App Password (Google account → Security → 2-Step Verification → App passwords), not your Google password.",
         "Gmail a refusé le mot de passe. Il faut un mot de passe d’application (compte Google → Sécurité → Validation en deux étapes → Mots de passe des applications), pas votre mot de passe Google.",
@@ -156,7 +173,8 @@ strings! {
         "Gmail a refuzat parola. Este nevoie de o parolă pentru aplicații (Cont Google → Securitate → Verificare în doi pași → Parole pentru aplicații), nu de parola contului Google.",
         "O Gmail recusou a senha. É preciso uma senha de app (Conta do Google → Segurança → Verificação em duas etapas → Senhas de app), não a sua senha do Google.",
         "O Gmail recusou a palavra-passe. É necessária uma palavra-passe de aplicação (Conta Google → Segurança → Validação em dois passos → Palavras-passe de aplicações), não a sua palavra-passe Google.",
-        "Gmail tesseram recusavit. Tessera applicationis requiritur (Ratio Google → Securitas → Verificatio duplex → Tesserae applicationum), non tessera tua Google.";
+        "Gmail tesseram recusavit. Tessera applicationis requiritur (Ratio Google → Securitas → Verificatio duplex → Tesserae applicationum), non tessera tua Google.",
+        "Gmail ha rifiutato la password. Serve una password per le app (account Google → Sicurezza → Verifica in due passaggi → Password per le app), non la tua password Google.";
     HintPassword:
         "The server refused the password (or none is stored). Enter it again; if you changed it on the web, use the new one.",
         "Le serveur a refusé le mot de passe (ou aucun n’est enregistré). Saisissez-le à nouveau ; si vous l’avez changé sur le web, utilisez le nouveau.",
@@ -164,7 +182,8 @@ strings! {
         "Serverul a refuzat parola (sau nu este salvată niciuna). Introduceți-o din nou; dacă ați schimbat-o pe web, folosiți-o pe cea nouă.",
         "O servidor recusou a senha (ou nenhuma está salva). Digite-a novamente; se você a alterou na web, use a nova.",
         "O servidor recusou a palavra-passe (ou nenhuma está guardada). Introduza-a novamente; se a alterou na web, use a nova.",
-        "Servitor tesseram recusavit (aut nulla servata est). Eam iterum insere; si in interreti mutavisti, novam adhibe.";
+        "Servitor tesseram recusavit (aut nulla servata est). Eam iterum insere; si in interreti mutavisti, novam adhibe.",
+        "Il server ha rifiutato la password (o non ce n’è una salvata). Inseriscila di nuovo; se l’hai cambiata sul web, usa quella nuova.";
     HintQuota:
         "The mailbox is full. Delete or archive mail and empty the Trash, then retry.",
         "La boîte aux lettres est pleine. Supprimez ou archivez du courrier et videz la corbeille, puis réessayez.",
@@ -172,7 +191,8 @@ strings! {
         "Căsuța poștală este plină. Ștergeți sau arhivați mesaje și goliți coșul de gunoi, apoi reîncercați.",
         "A caixa de correio está cheia. Exclua ou arquive mensagens e esvazie a lixeira; depois tente novamente.",
         "A caixa de correio está cheia. Elimine ou arquive mensagens e esvazie o lixo; depois tente novamente.",
-        "Capsa epistularum plena est. Epistulas dele aut in archivum conde et quisquilias exhauri, deinde iterum conare.";
+        "Capsa epistularum plena est. Epistulas dele aut in archivum conde et quisquilias exhauri, deinde iterum conare.",
+        "La casella è piena. Elimina o archivia dei messaggi e svuota il cestino, poi riprova.";
     HintTlsCiphers:
         "The server offers only TLS versions or ciphers dail does not support (dail needs TLS 1.2 or 1.3 with ChaCha20-Poly1305 or AES-GCM). Ask the provider; nothing in dail's settings changes this.",
         "Le serveur ne propose que des versions ou des chiffrements TLS que dail ne prend pas en charge (dail exige TLS 1.2 ou 1.3 avec ChaCha20-Poly1305 ou AES-GCM). Contactez le fournisseur ; aucun réglage de dail n’y change rien.",
@@ -180,7 +200,8 @@ strings! {
         "Serverul oferă doar versiuni sau cifruri TLS pe care dail nu le acceptă (dail are nevoie de TLS 1.2 sau 1.3 cu ChaCha20-Poly1305 ori AES-GCM). Contactați furnizorul; nicio setare din dail nu schimbă asta.",
         "O servidor só oferece versões ou cifras TLS que o dail não suporta (o dail precisa de TLS 1.2 ou 1.3 com ChaCha20-Poly1305 ou AES-GCM). Fale com o provedor; nenhuma configuração do dail muda isso.",
         "O servidor só oferece versões ou cifras TLS que o dail não suporta (o dail precisa de TLS 1.2 ou 1.3 com ChaCha20-Poly1305 ou AES-GCM). Contacte o fornecedor; nenhuma definição do dail altera isto.",
-        "Servitor solum versiones aut cifras TLS praebet quas dail non sustinet (dail requirit TLS 1.2 aut 1.3 cum ChaCha20-Poly1305 aut AES-GCM). Provisorem interroga; nulla optio dail hoc mutat.";
+        "Servitor solum versiones aut cifras TLS praebet quas dail non sustinet (dail requirit TLS 1.2 aut 1.3 cum ChaCha20-Poly1305 aut AES-GCM). Provisorem interroga; nulla optio dail hoc mutat.",
+        "Il server offre solo versioni TLS o cifrari che dail non supporta (dail richiede TLS 1.2 o 1.3 con ChaCha20-Poly1305 o AES-GCM). Chiedi al provider: nessuna impostazione di dail può cambiarlo.";
     HintCertificate:
         "The server's certificate is not trusted: expired, self-signed or for another name. Check the server name. If you run the server and it uses its own certificate, trust it with “trust…”.",
         "Le certificat du serveur n’est pas fiable : expiré, auto-signé ou émis pour un autre nom. Vérifiez le nom du serveur. Si le serveur est le vôtre et utilise son propre certificat, acceptez-le avec « faire confiance… ».",
@@ -188,7 +209,8 @@ strings! {
         "Certificatul serverului nu este de încredere: expirat, autosemnat sau emis pentru alt nume. Verificați numele serverului. Dacă serverul este al dvs. și folosește propriul certificat, îl puteți accepta cu „acceptați…”.",
         "O certificado do servidor não é confiável: expirado, autoassinado ou emitido para outro nome. Verifique o nome do servidor. Se o servidor é seu e usa um certificado próprio, confie nele com “confiar…”.",
         "O certificado do servidor não é fidedigno: expirado, autoassinado ou emitido para outro nome. Verifique o nome do servidor. Se o servidor é seu e usa um certificado próprio, confie nele com “confiar…”.",
-        "Testimonium servitoris fide non dignum est: exspiravit, a se ipso signatum est aut alii nomini datum. Nomen servitoris inspice. Si servitor tuus est et proprio testimonio utitur, ei confide per «confide…».";
+        "Testimonium servitoris fide non dignum est: exspiravit, a se ipso signatum est aut alii nomini datum. Nomen servitoris inspice. Si servitor tuus est et proprio testimonio utitur, ei confide per «confide…».",
+        "Il certificato del server non è attendibile: scaduto, autofirmato o emesso per un altro nome. Controlla il nome del server. Se il server è tuo e usa un proprio certificato, accettalo con «considera attendibile…».";
     HintNetwork:
         "The server could not be reached. Check the connection and the server name; syncing tries again by itself.",
         "Le serveur est injoignable. Vérifiez la connexion et le nom du serveur ; la synchronisation réessaie d’elle-même.",
@@ -196,7 +218,8 @@ strings! {
         "Serverul nu a putut fi contactat. Verificați conexiunea și numele serverului; sincronizarea reîncearcă singură.",
         "Não foi possível alcançar o servidor. Verifique a conexão e o nome do servidor; a sincronização tenta de novo sozinha.",
         "Não foi possível contactar o servidor. Verifique a ligação e o nome do servidor; a sincronização volta a tentar automaticamente.",
-        "Servitor attingi non potuit. Conexionem et nomen servitoris inspice; synchronizatio sponte iterum conatur.";
+        "Servitor attingi non potuit. Conexionem et nomen servitoris inspice; synchronizatio sponte iterum conatur.",
+        "Impossibile raggiungere il server. Controlla la connessione e il nome del server; la sincronizzazione riprova da sola.";
     Syncing:
         "⟳ syncing…",
         "⟳ synchronisation…",
@@ -204,7 +227,8 @@ strings! {
         "⟳ se sincronizează…",
         "⟳ sincronizando…",
         "⟳ a sincronizar…",
-        "⟳ synchronizatur…";
+        "⟳ synchronizatur…",
+        "⟳ sincronizzazione…";
     ActivityFolders:
         "⟳ loading folders…",
         "⟳ chargement des dossiers…",
@@ -212,7 +236,8 @@ strings! {
         "⟳ se încarcă dosarele…",
         "⟳ carregando pastas…",
         "⟳ a carregar pastas…",
-        "⟳ capsae onerantur…";
+        "⟳ capsae onerantur…",
+        "⟳ caricamento delle cartelle…";
     ActivityNewMail:
         "⟳ loading new mail · {mailbox}",
         "⟳ chargement du nouveau courrier · {mailbox}",
@@ -220,7 +245,8 @@ strings! {
         "⟳ se încarcă e-mailurile noi · {mailbox}",
         "⟳ carregando e-mails novos · {mailbox}",
         "⟳ a carregar correio novo · {mailbox}",
-        "⟳ epistulae novae onerantur · {mailbox}";
+        "⟳ epistulae novae onerantur · {mailbox}",
+        "⟳ caricamento della nuova posta · {mailbox}";
     ActivityNewMailMore:
         "⟳ loading new mail · {mailbox} (+{more})",
         "⟳ chargement du nouveau courrier · {mailbox} (+{more})",
@@ -228,7 +254,8 @@ strings! {
         "⟳ se încarcă e-mailurile noi · {mailbox} (+{more})",
         "⟳ carregando e-mails novos · {mailbox} (+{more})",
         "⟳ a carregar correio novo · {mailbox} (+{more})",
-        "⟳ epistulae novae onerantur · {mailbox} (+{more})";
+        "⟳ epistulae novae onerantur · {mailbox} (+{more})",
+        "⟳ caricamento della nuova posta · {mailbox} (+{more})";
     ActivityOlder:
         "⟳ loading older mail · {cached} of {wanted}",
         "⟳ chargement du courrier ancien · {cached} sur {wanted}",
@@ -236,7 +263,8 @@ strings! {
         "⟳ se încarcă e-mailurile mai vechi · {cached} din {wanted}",
         "⟳ carregando e-mails antigos · {cached} de {wanted}",
         "⟳ a carregar correio antigo · {cached} de {wanted}",
-        "⟳ epistulae veteres onerantur · {cached} ex {wanted}";
+        "⟳ epistulae veteres onerantur · {cached} ex {wanted}",
+        "⟳ caricamento della posta meno recente · {cached} di {wanted}";
     ActivityBodies:
         "⟳ downloading {n} messages",
         "⟳ téléchargement de {n} messages",
@@ -244,7 +272,8 @@ strings! {
         "⟳ se descarcă {n} mesaje",
         "⟳ baixando {n} mensagens",
         "⟳ a transferir {n} mensagens",
-        "⟳ {n} epistulae deprimuntur";
+        "⟳ {n} epistulae deprimuntur",
+        "⟳ download di {n} messaggi";
     Synced:
         "synced {age}",
         "synchronisé {age}",
@@ -252,7 +281,8 @@ strings! {
         "sincronizat {age}",
         "sincronizado {age}",
         "sincronizado {age}",
-        "synchronizatum {age}";
+        "synchronizatum {age}",
+        "sincronizzato {age}";
     NoAccounts:
         "no accounts",
         "aucun compte",
@@ -260,7 +290,8 @@ strings! {
         "niciun cont",
         "nenhuma conta",
         "nenhuma conta",
-        "nullae rationes";
+        "nullae rationes",
+        "nessun account";
     NotSynced:
         "not synced",
         "non synchronisé",
@@ -268,7 +299,8 @@ strings! {
         "nesincronizat",
         "não sincronizado",
         "não sincronizado",
-        "non synchronizatum";
+        "non synchronizatum",
+        "non sincronizzato";
     NextPoll:
         "next {when}",
         "prochaine {when}",
@@ -276,7 +308,8 @@ strings! {
         "următoarea {when}",
         "próxima {when}",
         "próxima {when}",
-        "proxima {when}";
+        "proxima {when}",
+        "prossima {when}";
     Pending:
         "{pending} pending",
         "{pending} en attente",
@@ -284,7 +317,8 @@ strings! {
         "{pending} în așteptare",
         "{pending} pendentes",
         "{pending} pendentes",
-        "{pending} exspectant";
+        "{pending} exspectant",
+        "{pending} in attesa";
     PendingFailed:
         "{pending} pending · {failed} failed",
         "{pending} en attente · {failed} en échec",
@@ -292,7 +326,8 @@ strings! {
         "{pending} în așteptare · {failed} eșuate",
         "{pending} pendentes · {failed} com falha",
         "{pending} pendentes · {failed} com falha",
-        "{pending} exspectant · {failed} defecerunt";
+        "{pending} exspectant · {failed} defecerunt",
+        "{pending} in attesa · {failed} non riuscite";
     CollapseSidebar:
         "Collapse sidebar (Ctrl+B)",
         "Réduire la barre latérale (Ctrl+B)",
@@ -300,7 +335,8 @@ strings! {
         "Restrângeți bara laterală (Ctrl+B)",
         "Recolher a barra lateral (Ctrl+B)",
         "Recolher a barra lateral (Ctrl+B)",
-        "Tabulam lateralem contrahe (Ctrl+B)";
+        "Tabulam lateralem contrahe (Ctrl+B)",
+        "Comprimi la barra laterale (Ctrl+B)";
     ExpandSidebar:
         "Expand sidebar (Ctrl+B)",
         "Développer la barre latérale (Ctrl+B)",
@@ -308,7 +344,8 @@ strings! {
         "Extindeți bara laterală (Ctrl+B)",
         "Expandir a barra lateral (Ctrl+B)",
         "Expandir a barra lateral (Ctrl+B)",
-        "Tabulam lateralem expande (Ctrl+B)";
+        "Tabulam lateralem expande (Ctrl+B)",
+        "Espandi la barra laterale (Ctrl+B)";
     Compose:
         "Compose",
         "Rédiger",
@@ -316,7 +353,8 @@ strings! {
         "Scrieți",
         "Escrever",
         "Escrever",
-        "Scribe";
+        "Scribe",
+        "Scrivi";
     ComposeKey:
         "Compose (C)",
         "Rédiger (C)",
@@ -324,7 +362,8 @@ strings! {
         "Scrieți (C)",
         "Escrever (C)",
         "Escrever (C)",
-        "Scribe (C)";
+        "Scribe (C)",
+        "Scrivi (C)";
     Settings:
         "Settings",
         "Paramètres",
@@ -332,7 +371,8 @@ strings! {
         "Setări",
         "Configurações",
         "Definições",
-        "Optiones";
+        "Optiones",
+        "Impostazioni";
     ShowAllFolders:
         "Show all folders",
         "Afficher tous les dossiers",
@@ -340,7 +380,8 @@ strings! {
         "Afișați toate dosarele",
         "Mostrar todas as pastas",
         "Mostrar todas as pastas",
-        "Omnes capsas monstra";
+        "Omnes capsas monstra",
+        "Mostra tutte le cartelle";
     AllInboxes:
         "All inboxes",
         "Dossiers unifiés",
@@ -348,7 +389,8 @@ strings! {
         "Toate căsuțele de intrare",
         "Todas as caixas de entrada",
         "Todas as caixas de entrada",
-        "Omnes capsae acceptorum";
+        "Omnes capsae acceptorum",
+        "Tutta la posta in arrivo";
     Favourites:
         "Favourites",
         "Dossiers préférés",
@@ -356,7 +398,8 @@ strings! {
         "Favorite",
         "Favoritos",
         "Favoritos",
-        "Dilecta";
+        "Dilecta",
+        "Preferiti";
     HideHiddenFolders:
         "Hide hidden folders",
         "Masquer les dossiers cachés",
@@ -364,7 +407,8 @@ strings! {
         "Ascundeți dosarele ascunse",
         "Ocultar as pastas ocultas",
         "Ocultar as pastas ocultas",
-        "Capsas occultas cela";
+        "Capsas occultas cela",
+        "Nascondi le cartelle nascoste";
     NoAccountsYet:
         "No accounts yet.",
         "Aucun compte pour l’instant.",
@@ -372,7 +416,8 @@ strings! {
         "Încă nu există conturi.",
         "Ainda não há contas.",
         "Ainda não há contas.",
-        "Nullae rationes adhuc.";
+        "Nullae rationes adhuc.",
+        "Ancora nessun account.";
     AddAccount:
         "Add account",
         "Ajouter un compte",
@@ -380,7 +425,8 @@ strings! {
         "Adăugați un cont",
         "Adicionar conta",
         "Adicionar conta",
-        "Rationem adde";
+        "Rationem adde",
+        "Aggiungi account";
     AddAccountPlus:
         "+ Add account",
         "+ Ajouter un compte",
@@ -388,7 +434,8 @@ strings! {
         "+ Adăugați un cont",
         "+ Adicionar conta",
         "+ Adicionar conta",
-        "+ Rationem adde";
+        "+ Rationem adde",
+        "+ Aggiungi account";
     SyncingNow:
         "Syncing",
         "Synchronisation",
@@ -396,7 +443,8 @@ strings! {
         "Se sincronizează",
         "Sincronizando",
         "A sincronizar",
-        "Synchronizatur";
+        "Synchronizatur",
+        "Sincronizzazione";
     Offline:
         "offline",
         "hors ligne",
@@ -404,7 +452,8 @@ strings! {
         "offline",
         "offline",
         "offline",
-        "sine conexione";
+        "sine conexione",
+        "offline";
     NewSubfolder:
         "New subfolder…",
         "Nouveau sous-dossier…",
@@ -412,7 +461,8 @@ strings! {
         "Subdosar nou…",
         "Nova subpasta…",
         "Nova subpasta…",
-        "Nova subcapsa…";
+        "Nova subcapsa…",
+        "Nuova sottocartella…";
     Rename:
         "Rename…",
         "Renommer…",
@@ -420,7 +470,8 @@ strings! {
         "Redenumiți…",
         "Renomear…",
         "Mudar o nome…",
-        "Renomina…";
+        "Renomina…",
+        "Rinomina…";
     UnpinFavourites:
         "Unpin from Favourites",
         "Retirer des dossiers préférés",
@@ -428,7 +479,8 @@ strings! {
         "Eliminați din Favorite",
         "Remover dos Favoritos",
         "Remover dos Favoritos",
-        "E dilectis remove";
+        "E dilectis remove",
+        "Rimuovi dai Preferiti";
     PinFavourites:
         "Pin to Favourites",
         "Ajouter aux dossiers préférés",
@@ -436,7 +488,8 @@ strings! {
         "Fixați în Favorite",
         "Fixar nos Favoritos",
         "Fixar nos Favoritos",
-        "In dilectis fige";
+        "In dilectis fige",
+        "Aggiungi ai Preferiti";
     ShowFolder:
         "Show folder",
         "Afficher le dossier",
@@ -444,7 +497,8 @@ strings! {
         "Afișați dosarul",
         "Mostrar a pasta",
         "Mostrar a pasta",
-        "Capsam monstra";
+        "Capsam monstra",
+        "Mostra la cartella";
     HideFolder:
         "Hide folder",
         "Masquer le dossier",
@@ -452,7 +506,8 @@ strings! {
         "Ascundeți dosarul",
         "Ocultar a pasta",
         "Ocultar a pasta",
-        "Capsam cela";
+        "Capsam cela",
+        "Nascondi la cartella";
     FocusMailbox:
         "Focus this mailbox",
         "Se concentrer sur ce dossier",
@@ -460,7 +515,8 @@ strings! {
         "Concentrați-vă pe acest dosar",
         "Focar nesta pasta",
         "Focar nesta pasta",
-        "In hac capsa intende";
+        "In hac capsa intende",
+        "Concentrati su questa cartella";
     MarkAllRead:
         "Mark all as read",
         "Tout marquer comme lu",
@@ -468,7 +524,8 @@ strings! {
         "Marcați tot ca citit",
         "Marcar tudo como lido",
         "Marcar tudo como lido",
-        "Omnia ut lecta nota";
+        "Omnia ut lecta nota",
+        "Segna tutto come letto";
     Delete:
         "Delete…",
         "Supprimer…",
@@ -476,7 +533,8 @@ strings! {
         "Ștergeți…",
         "Excluir…",
         "Eliminar…",
-        "Dele…";
+        "Dele…",
+        "Elimina…";
     SearchOrRun:
         "Search or run a command",
         "Rechercher ou lancer une commande",
@@ -484,7 +542,8 @@ strings! {
         "Căutați sau rulați o comandă",
         "Pesquise ou execute um comando",
         "Pesquise ou execute um comando",
-        "Quaere aut mandatum exsequere";
+        "Quaere aut mandatum exsequere",
+        "Cerca o esegui un comando";
     MoveHint:
         "j / k to move",
         "j / k pour se déplacer",
@@ -492,7 +551,8 @@ strings! {
         "j / k pentru deplasare",
         "j / k para mover",
         "j / k para mover",
-        "j / k ad movendum";
+        "j / k ad movendum",
+        "j / k per spostarti";
     SyncNow:
         "Sync now",
         "Synchroniser",
@@ -500,7 +560,8 @@ strings! {
         "Sincronizați acum",
         "Sincronizar agora",
         "Sincronizar agora",
-        "Nunc synchroniza";
+        "Nunc synchroniza",
+        "Sincronizza ora";
     SearchingServer:
         "searching the server…",
         "recherche sur le serveur…",
@@ -508,7 +569,8 @@ strings! {
         "se caută pe server…",
         "pesquisando no servidor…",
         "a pesquisar no servidor…",
-        "in servitore quaeritur…";
+        "in servitore quaeritur…",
+        "ricerca sul server…";
     RetryFailed:
         "Retry failed changes",
         "Réessayer les modifications en échec",
@@ -516,7 +578,8 @@ strings! {
         "Reîncercați modificările eșuate",
         "Tentar de novo as alterações com falha",
         "Tentar de novo as alterações com falha",
-        "Mutationes quae defecerunt iterum conare";
+        "Mutationes quae defecerunt iterum conare",
+        "Riprova le modifiche non riuscite";
     Undo:
         "Undo",
         "Annuler",
@@ -524,7 +587,8 @@ strings! {
         "Anulați",
         "Desfazer",
         "Anular",
-        "Revoca";
+        "Revoca",
+        "Annulla";
     ReadOnlyCaption:
         "Read-only · untrusted data",
         "Lecture seule · données non fiables",
@@ -532,7 +596,8 @@ strings! {
         "Doar citire · date nesigure",
         "Somente leitura · dados não confiáveis",
         "Só de leitura · dados não fidedignos",
-        "Tantum legendum · data non fida";
+        "Tantum legendum · data non fida",
+        "Sola lettura · dati non attendibili";
     RawData:
         "Raw data",
         "Données brutes",
@@ -540,7 +605,8 @@ strings! {
         "Date brute",
         "Dados brutos",
         "Dados brutos",
-        "Data cruda";
+        "Data cruda",
+        "Dati grezzi";
     ReadOnlyResult:
         "Read-only result. Email content in it is untrusted data.",
         "Résultat en lecture seule. Le contenu des e-mails y est une donnée non fiable.",
@@ -548,7 +614,8 @@ strings! {
         "Rezultat doar pentru citire. Conținutul de e-mail din el reprezintă date nesigure.",
         "Resultado somente leitura. O conteúdo de e-mail nele são dados não confiáveis.",
         "Resultado só de leitura. O conteúdo de e-mail nele são dados não fidedignos.",
-        "Effectus tantum legendus. Argumentum epistularum in eo data non fida sunt.";
+        "Effectus tantum legendus. Argumentum epistularum in eo data non fida sunt.",
+        "Risultato di sola lettura. Il contenuto delle email al suo interno è costituito da dati non attendibili.";
     CheckUpdates:
         "Check for updates",
         "Rechercher des mises à jour",
@@ -556,7 +623,8 @@ strings! {
         "Căutați actualizări",
         "Procurar atualizações",
         "Procurar atualizações",
-        "Renovationes quaere";
+        "Renovationes quaere",
+        "Cerca aggiornamenti";
     NoThanks:
         "No thanks",
         "Non merci",
@@ -564,7 +632,8 @@ strings! {
         "Nu, mulțumesc",
         "Não, obrigado",
         "Não, obrigado",
-        "Non, gratias";
+        "Non, gratias",
+        "No, grazie";
     NotSaved:
         "NOT SAVED",
         "NON ENREGISTRÉ",
@@ -572,7 +641,8 @@ strings! {
         "NESALVAT",
         "NÃO SALVO",
         "NÃO GUARDADO",
-        "NON SERVATUM";
+        "NON SERVATUM",
+        "NON SALVATO";
     CloseEsc:
         "Close (Esc)",
         "Fermer (Échap)",
@@ -580,7 +650,8 @@ strings! {
         "Închideți (Esc)",
         "Fechar (Esc)",
         "Fechar (Esc)",
-        "Claude (Esc)";
+        "Claude (Esc)",
+        "Chiudi (Esc)";
     From:
         "From",
         "De",
@@ -588,7 +659,8 @@ strings! {
         "De la",
         "De",
         "De",
-        "A";
+        "A",
+        "Da";
     CcBcc:
         "Cc/Bcc",
         "Copie à/Copie cachée à",
@@ -596,7 +668,8 @@ strings! {
         "Cc/Bcc",
         "Cc/Cco",
         "Cc/Bcc",
-        "Cc/Bcc";
+        "Cc/Bcc",
+        "Cc/Ccn";
     Subject:
         "Subject",
         "Objet",
@@ -604,7 +677,8 @@ strings! {
         "Subiect",
         "Assunto",
         "Assunto",
-        "Res";
+        "Res",
+        "Oggetto";
     WriteMessage:
         "Write your message…",
         "Écrivez votre message…",
@@ -612,7 +686,8 @@ strings! {
         "Scrieți mesajul…",
         "Escreva sua mensagem…",
         "Escreva a sua mensagem…",
-        "Epistulam tuam scribe…";
+        "Epistulam tuam scribe…",
+        "Scrivi il messaggio…";
     OriginalBelow:
         "The original is added below when sent",
         "L’original est ajouté dessous à l’envoi",
@@ -620,7 +695,8 @@ strings! {
         "Originalul este adăugat dedesubt la trimitere",
         "O original é adicionado abaixo ao enviar",
         "O original é adicionado abaixo ao enviar",
-        "Archetypum infra additur cum mittitur";
+        "Archetypum infra additur cum mittitur",
+        "L’originale viene aggiunto sotto al momento dell’invio";
     CancelSend:
         "Cancel send",
         "Annuler l’envoi",
@@ -628,7 +704,8 @@ strings! {
         "Anulați trimiterea",
         "Cancelar o envio",
         "Cancelar o envio",
-        "Missionem rescinde";
+        "Missionem rescinde",
+        "Annulla l’invio";
     AttachFiles:
         "Attach files…",
         "Joindre des fichiers…",
@@ -636,7 +713,8 @@ strings! {
         "Atașați fișiere…",
         "Anexar arquivos…",
         "Anexar ficheiros…",
-        "Documenta adiunge…";
+        "Documenta adiunge…",
+        "Allega file…";
     Send:
         "Send",
         "Envoyer",
@@ -644,7 +722,8 @@ strings! {
         "Trimiteți",
         "Enviar",
         "Enviar",
-        "Mitte";
+        "Mitte",
+        "Invia";
     Discard:
         "Discard",
         "Abandonner",
@@ -652,7 +731,8 @@ strings! {
         "Renunțați",
         "Descartar",
         "Rejeitar",
-        "Abice";
+        "Abice",
+        "Elimina";
     NameExample:
         "name@example.com",
         "nom@example.com",
@@ -660,7 +740,8 @@ strings! {
         "nume@example.com",
         "nome@example.com",
         "nome@example.com",
-        "nomen@example.com";
+        "nomen@example.com",
+        "nome@example.com";
     AddRecipient:
         "Add this recipient",
         "Ajouter ce destinataire",
@@ -668,7 +749,8 @@ strings! {
         "Adăugați acest destinatar",
         "Adicionar este destinatário",
         "Adicionar este destinatário",
-        "Hunc recipientem adde";
+        "Hunc recipientem adde",
+        "Aggiungi questo destinatario";
     Checking:
         "checking…",
         "vérification…",
@@ -676,7 +758,8 @@ strings! {
         "se verifică…",
         "verificando…",
         "a verificar…",
-        "inspicitur…";
+        "inspicitur…",
+        "verifica…";
     AttachFilesTitle:
         "Attach files",
         "Joindre des fichiers",
@@ -684,7 +767,8 @@ strings! {
         "Atașați fișiere",
         "Anexar arquivos",
         "Anexar ficheiros",
-        "Documenta adiunge";
+        "Documenta adiunge",
+        "Allega file";
     DropToAttach:
         "Drop the files to attach them",
         "Déposez les fichiers pour les joindre",
@@ -692,7 +776,8 @@ strings! {
         "Plasați fișierele aici pentru a le atașa",
         "Solte os arquivos para anexá-los",
         "Largue os ficheiros para os anexar",
-        "Documenta hic demitte ut adiungantur";
+        "Documenta hic demitte ut adiungantur",
+        "Rilascia i file per allegarli";
     NoMatches:
         "No matching conversations.",
         "Aucune discussion ne correspond.",
@@ -700,7 +785,8 @@ strings! {
         "Nicio conversație nu se potrivește.",
         "Nenhuma conversa corresponde.",
         "Nenhuma conversa corresponde.",
-        "Nullum colloquium congruit.";
+        "Nullum colloquium congruit.",
+        "Nessuna conversazione corrispondente.";
     NoConversations:
         "No conversations here.",
         "Aucune discussion ici.",
@@ -708,7 +794,8 @@ strings! {
         "Nu există conversații aici.",
         "Não há conversas aqui.",
         "Não há conversas aqui.",
-        "Nulla colloquia hic.";
+        "Nulla colloquia hic.",
+        "Nessuna conversazione qui.";
     PickMailbox:
         "Pick a mailbox.",
         "Choisissez un dossier.",
@@ -716,7 +803,8 @@ strings! {
         "Alegeți un dosar.",
         "Escolha uma pasta.",
         "Escolha uma pasta.",
-        "Capsam elige.";
+        "Capsam elige.",
+        "Scegli una cartella.";
     Focus:
         "Focus",
         "Focus",
@@ -724,7 +812,8 @@ strings! {
         "Concentrare",
         "Foco",
         "Foco",
-        "Intentio";
+        "Intentio",
+        "Concentrazione";
     Clear:
         "Clear",
         "Effacer",
@@ -732,7 +821,8 @@ strings! {
         "Ștergeți",
         "Limpar",
         "Limpar",
-        "Purga";
+        "Purga",
+        "Cancella";
     SelectAll:
         "Select all",
         "Tout sélectionner",
@@ -740,7 +830,8 @@ strings! {
         "Selectați tot",
         "Selecionar tudo",
         "Selecionar tudo",
-        "Omnia selige";
+        "Omnia selige",
+        "Seleziona tutto";
     Unread:
         "Unread",
         "Non lus",
@@ -748,7 +839,8 @@ strings! {
         "Necitite",
         "Não lidas",
         "Não lidas",
-        "Non lecta";
+        "Non lecta",
+        "Non letti";
     Starred:
         "Starred",
         "Suivis",
@@ -756,7 +848,8 @@ strings! {
         "Cu stea",
         "Com estrela",
         "Com estrela",
-        "Stellata";
+        "Stellata",
+        "Speciali";
     Attachments:
         "Attachments",
         "Pièces jointes",
@@ -764,7 +857,8 @@ strings! {
         "Atașamente",
         "Anexos",
         "Anexos",
-        "Adiuncta";
+        "Adiuncta",
+        "Allegati";
     Refreshing:
         "Refreshing",
         "Actualisation",
@@ -772,7 +866,8 @@ strings! {
         "Se actualizează",
         "Atualizando",
         "A atualizar",
-        "Renovatur";
+        "Renovatur",
+        "Aggiornamento";
     Refresh:
         "Refresh",
         "Actualiser",
@@ -780,7 +875,8 @@ strings! {
         "Actualizați",
         "Atualizar",
         "Atualizar",
-        "Renova";
+        "Renova",
+        "Aggiorna";
     Archive:
         "Archive",
         "Archiver",
@@ -788,7 +884,8 @@ strings! {
         "Arhivați",
         "Arquivar",
         "Arquivar",
-        "In archivum conde";
+        "In archivum conde",
+        "Archivia";
     Trash:
         "Trash",
         "Corbeille",
@@ -796,7 +893,8 @@ strings! {
         "Coș de gunoi",
         "Lixeira",
         "Lixo",
-        "Quisquiliae";
+        "Quisquiliae",
+        "Cestino";
     MarkRead:
         "Mark read",
         "Marquer comme lu",
@@ -804,7 +902,8 @@ strings! {
         "Marcați ca citit",
         "Marcar como lida",
         "Marcar como lida",
-        "Ut lectum nota";
+        "Ut lectum nota",
+        "Segna come letto";
     MarkUnread:
         "Mark unread",
         "Marquer comme non lu",
@@ -812,7 +911,8 @@ strings! {
         "Marcați ca necitit",
         "Marcar como não lida",
         "Marcar como não lida",
-        "Ut non lectum nota";
+        "Ut non lectum nota",
+        "Segna come non letto";
     Star:
         "Star",
         "Ajouter un suivi",
@@ -820,7 +920,8 @@ strings! {
         "Marcați cu stea",
         "Adicionar estrela",
         "Adicionar estrela",
-        "Stella nota";
+        "Stella nota",
+        "Aggiungi a Speciali";
     Unstar:
         "Unstar",
         "Retirer le suivi",
@@ -828,7 +929,8 @@ strings! {
         "Eliminați steaua",
         "Remover estrela",
         "Remover estrela",
-        "Stellam remove";
+        "Stellam remove",
+        "Rimuovi da Speciali";
     UncheckAll:
         "Uncheck all",
         "Tout décocher",
@@ -836,7 +938,8 @@ strings! {
         "Debifați tot",
         "Desmarcar tudo",
         "Desmarcar tudo",
-        "Omnia dissigna";
+        "Omnia dissigna",
+        "Deseleziona tutto";
     Unpin:
         "Unpin",
         "Détacher",
@@ -844,7 +947,8 @@ strings! {
         "Anulați fixarea",
         "Desafixar",
         "Desafixar",
-        "Refige";
+        "Refige",
+        "Non fissare più";
     Pin:
         "Pin",
         "Épingler",
@@ -852,7 +956,8 @@ strings! {
         "Fixați",
         "Fixar",
         "Fixar",
-        "Fige";
+        "Fige",
+        "Fissa";
     NoSender:
         "(no sender)",
         "(sans expéditeur)",
@@ -860,7 +965,8 @@ strings! {
         "(fără expeditor)",
         "(sem remetente)",
         "(sem remetente)",
-        "(sine missore)";
+        "(sine missore)",
+        "(nessun mittente)";
     NoSubject:
         "(no subject)",
         "(pas de sujet)",
@@ -868,7 +974,8 @@ strings! {
         "(fără subiect)",
         "(sem assunto)",
         "(sem assunto)",
-        "(sine re)";
+        "(sine re)",
+        "(nessun oggetto)";
     Pinned:
         "Pinned",
         "Épinglé",
@@ -876,7 +983,8 @@ strings! {
         "Fixat",
         "Fixada",
         "Fixada",
-        "Fixum";
+        "Fixum",
+        "Fissati";
     MoveTo:
         "Move to…",
         "Déplacer vers…",
@@ -884,7 +992,8 @@ strings! {
         "Mutați în…",
         "Mover para…",
         "Mover para…",
-        "Move in…";
+        "Move in…",
+        "Sposta in…";
     QuotedText:
         "quoted text",
         "le texte cité",
@@ -892,7 +1001,8 @@ strings! {
         "textul citat",
         "o texto citado",
         "o texto citado",
-        "textum citatum";
+        "textum citatum",
+        "testo citato";
     Signature:
         "signature",
         "la signature",
@@ -900,7 +1010,8 @@ strings! {
         "semnătura",
         "a assinatura",
         "a assinatura",
-        "subscriptionem";
+        "subscriptionem",
+        "firma";
     NoConversationOpen:
         "No conversation open",
         "Aucune discussion ouverte",
@@ -908,7 +1019,8 @@ strings! {
         "Nicio conversație deschisă",
         "Nenhuma conversa aberta",
         "Nenhuma conversa aberta",
-        "Nullum colloquium apertum";
+        "Nullum colloquium apertum",
+        "Nessuna conversazione aperta";
     Reply:
         "Reply",
         "Répondre",
@@ -916,7 +1028,8 @@ strings! {
         "Răspundeți",
         "Responder",
         "Responder",
-        "Responde";
+        "Responde",
+        "Rispondi";
     ReplyAll:
         "Reply all",
         "Répondre à tous",
@@ -924,7 +1037,8 @@ strings! {
         "Răspundeți tuturor",
         "Responder a todos",
         "Responder a todos",
-        "Omnibus responde";
+        "Omnibus responde",
+        "Rispondi a tutti";
     Forward:
         "Forward",
         "Transférer",
@@ -932,7 +1046,8 @@ strings! {
         "Redirecționați",
         "Encaminhar",
         "Reencaminhar",
-        "Transmitte";
+        "Transmitte",
+        "Inoltra";
     UnstarKey:
         "Unstar (S)",
         "Retirer le suivi (S)",
@@ -940,7 +1055,8 @@ strings! {
         "Eliminați steaua (S)",
         "Remover estrela (S)",
         "Remover estrela (S)",
-        "Stellam remove (S)";
+        "Stellam remove (S)",
+        "Rimuovi da Speciali (S)";
     StarKey:
         "Star (S)",
         "Ajouter un suivi (S)",
@@ -948,7 +1064,8 @@ strings! {
         "Marcați cu stea (S)",
         "Adicionar estrela (S)",
         "Adicionar estrela (S)",
-        "Stella nota (S)";
+        "Stella nota (S)",
+        "Aggiungi a Speciali (S)";
     MarkReadKey:
         "Mark read (U)",
         "Marquer comme lu (U)",
@@ -956,7 +1073,8 @@ strings! {
         "Marcați ca citit (U)",
         "Marcar como lida (U)",
         "Marcar como lida (U)",
-        "Ut lectum nota (U)";
+        "Ut lectum nota (U)",
+        "Segna come letto (U)";
     MarkUnreadKey:
         "Mark unread (U)",
         "Marquer comme non lu (U)",
@@ -964,7 +1082,8 @@ strings! {
         "Marcați ca necitit (U)",
         "Marcar como não lida (U)",
         "Marcar como não lida (U)",
-        "Ut non lectum nota (U)";
+        "Ut non lectum nota (U)",
+        "Segna come non letto (U)";
     ArchiveKey:
         "Archive (E)",
         "Archiver (E)",
@@ -972,7 +1091,8 @@ strings! {
         "Arhivați (E)",
         "Arquivar (E)",
         "Arquivar (E)",
-        "In archivum conde (E)";
+        "In archivum conde (E)",
+        "Archivia (E)";
     TrashKey:
         "Trash (#)",
         "Corbeille (#)",
@@ -980,7 +1100,8 @@ strings! {
         "Coș de gunoi (#)",
         "Lixeira (#)",
         "Lixo (#)",
-        "Quisquiliae (#)";
+        "Quisquiliae (#)",
+        "Cestino (#)";
     JunkKey:
         "Junk (!)",
         "Indésirable (!)",
@@ -988,7 +1109,8 @@ strings! {
         "Spam (!)",
         "Spam (!)",
         "Spam (!)",
-        "Purgamentum (!)";
+        "Purgamentum (!)",
+        "Spam (!)";
     NotJunkKey:
         "Not junk (!)",
         "Pas indésirable (!)",
@@ -996,7 +1118,8 @@ strings! {
         "Nu este spam (!)",
         "Não é spam (!)",
         "Não é spam (!)",
-        "Non purgamentum (!)";
+        "Non purgamentum (!)",
+        "Non è spam (!)";
     MarkJunk:
         "Junk",
         "Indésirable",
@@ -1004,7 +1127,8 @@ strings! {
         "Spam",
         "Spam",
         "Spam",
-        "Purgamentum";
+        "Purgamentum",
+        "Spam";
     NotJunk:
         "Not junk",
         "Pas indésirable",
@@ -1012,7 +1136,8 @@ strings! {
         "Nu este spam",
         "Não é spam",
         "Não é spam",
-        "Non purgamentum";
+        "Non purgamentum",
+        "Non è spam";
     MoveKey:
         "Move… (V)",
         "Déplacer… (V)",
@@ -1020,7 +1145,8 @@ strings! {
         "Mutați… (V)",
         "Mover… (V)",
         "Mover… (V)",
-        "Move… (V)";
+        "Move… (V)",
+        "Sposta… (V)";
     NextConversation:
         "Next conversation (j)",
         "Discussion suivante (j)",
@@ -1028,7 +1154,8 @@ strings! {
         "Conversația următoare (j)",
         "Próxima conversa (j)",
         "Conversa seguinte (j)",
-        "Colloquium sequens (j)";
+        "Colloquium sequens (j)",
+        "Conversazione successiva (j)";
     PreviousConversation:
         "Previous conversation (k)",
         "Discussion précédente (k)",
@@ -1036,7 +1163,8 @@ strings! {
         "Conversația anterioară (k)",
         "Conversa anterior (k)",
         "Conversa anterior (k)",
-        "Colloquium prius (k)";
+        "Colloquium prius (k)",
+        "Conversazione precedente (k)";
     OneMessage:
         "1 MESSAGE",
         "1 MESSAGE",
@@ -1044,7 +1172,8 @@ strings! {
         "1 MESAJ",
         "1 MENSAGEM",
         "1 MENSAGEM",
-        "1 EPISTULA";
+        "1 EPISTULA",
+        "1 MESSAGGIO";
     ShowPlainText:
         "Show plain text",
         "Afficher le texte brut",
@@ -1052,7 +1181,8 @@ strings! {
         "Afișați textul simplu",
         "Mostrar o texto simples",
         "Mostrar o texto simples",
-        "Textum simplicem monstra";
+        "Textum simplicem monstra",
+        "Mostra il testo normale";
     ShowHtml:
         "Show HTML version",
         "Afficher la version HTML",
@@ -1060,7 +1190,8 @@ strings! {
         "Afișați versiunea HTML",
         "Mostrar a versão HTML",
         "Mostrar a versão HTML",
-        "Versionem HTML monstra";
+        "Versionem HTML monstra",
+        "Mostra la versione HTML";
     OpenOriginal:
         "Open original",
         "Ouvrir l’original",
@@ -1068,7 +1199,8 @@ strings! {
         "Deschideți originalul",
         "Abrir o original",
         "Abrir o original",
-        "Archetypum aperi";
+        "Archetypum aperi",
+        "Apri l’originale";
     OpenOriginalArrow:
         "Open original ↗",
         "Ouvrir l’original ↗",
@@ -1076,7 +1208,8 @@ strings! {
         "Deschideți originalul ↗",
         "Abrir o original ↗",
         "Abrir o original ↗",
-        "Archetypum aperi ↗";
+        "Archetypum aperi ↗",
+        "Apri l’originale ↗";
     OpenOriginalHint:
         "A sanitized copy (no scripts, no images, nothing remote) in your browser",
         "Une copie assainie (ni scripts, ni images, rien de distant) dans votre navigateur",
@@ -1084,7 +1217,8 @@ strings! {
         "O copie igienizată (fără scripturi, fără imagini, nimic de la distanță) în browser",
         "Uma cópia higienizada (sem scripts, sem imagens, nada remoto) no seu navegador",
         "Uma cópia limpa (sem scripts, sem imagens, nada remoto) no seu navegador",
-        "Exemplar purgatum (sine scriptis, sine imaginibus, nihil remotum) in navigatro tuo";
+        "Exemplar purgatum (sine scriptis, sine imaginibus, nihil remotum) in navigatro tuo",
+        "Una copia ripulita (senza script, senza immagini, nulla di remoto) nel browser";
     Loading:
         "Loading…",
         "Chargement…",
@@ -1092,7 +1226,8 @@ strings! {
         "Se încarcă…",
         "Carregando…",
         "A carregar…",
-        "Oneratur…";
+        "Oneratur…",
+        "Caricamento…";
     PicturesShown:
         "Showing the pictures in this message.",
         "Les images de ce message sont affichées.",
@@ -1100,7 +1235,8 @@ strings! {
         "Imaginile din acest mesaj sunt afișate.",
         "As imagens desta mensagem estão sendo exibidas.",
         "As imagens desta mensagem estão a ser mostradas.",
-        "Imagines huius epistulae monstrantur.";
+        "Imagines huius epistulae monstrantur.",
+        "Le immagini di questo messaggio sono visibili.";
     HideImages:
         "Hide images",
         "Masquer les images",
@@ -1108,7 +1244,8 @@ strings! {
         "Ascundeți imaginile",
         "Ocultar imagens",
         "Ocultar imagens",
-        "Imagines cela";
+        "Imagines cela",
+        "Nascondi le immagini";
     PicturesHidden:
         "Pictures in this message are hidden.",
         "Les images de ce message sont masquées.",
@@ -1116,7 +1253,8 @@ strings! {
         "Imaginile din acest mesaj sunt ascunse.",
         "As imagens desta mensagem estão ocultas.",
         "As imagens desta mensagem estão ocultas.",
-        "Imagines huius epistulae celantur.";
+        "Imagines huius epistulae celantur.",
+        "Le immagini di questo messaggio sono nascoste.";
     ShowImages:
         "Show images",
         "Afficher les images",
@@ -1124,7 +1262,8 @@ strings! {
         "Afișați imaginile",
         "Mostrar imagens",
         "Mostrar imagens",
-        "Imagines monstra";
+        "Imagines monstra",
+        "Mostra le immagini";
     PicturesHint:
         "Only pictures carried in the message; nothing is downloaded",
         "Seulement les images contenues dans le message ; rien n’est téléchargé",
@@ -1132,7 +1271,8 @@ strings! {
         "Doar imaginile incluse în mesaj; nu se descarcă nimic",
         "Só as imagens contidas na mensagem; nada é baixado",
         "Só as imagens contidas na mensagem; nada é transferido",
-        "Solae imagines in epistula inclusae; nihil deprimitur";
+        "Solae imagines in epistula inclusae; nihil deprimitur",
+        "Solo le immagini incluse nel messaggio; non viene scaricato nulla";
     NoText:
         "(no text)",
         "(pas de texte)",
@@ -1140,7 +1280,8 @@ strings! {
         "(fără text)",
         "(sem texto)",
         "(sem texto)",
-        "(sine textu)";
+        "(sine textu)",
+        "(nessun testo)";
     Appearance:
         "Appearance",
         "Apparence",
@@ -1148,7 +1289,8 @@ strings! {
         "Aspect",
         "Aparência",
         "Aparência",
-        "Species";
+        "Species",
+        "Aspetto";
     Keyboard:
         "Keyboard",
         "Clavier",
@@ -1156,7 +1298,8 @@ strings! {
         "Tastatură",
         "Teclado",
         "Teclado",
-        "Claviatura";
+        "Claviatura",
+        "Tastiera";
     General:
         "General",
         "Général",
@@ -1164,7 +1307,8 @@ strings! {
         "General",
         "Geral",
         "Geral",
-        "Generalia";
+        "Generalia",
+        "Generali";
     Accounts:
         "Accounts",
         "Comptes",
@@ -1172,7 +1316,8 @@ strings! {
         "Conturi",
         "Contas",
         "Contas",
-        "Rationes";
+        "Rationes",
+        "Account";
     CloseSettings:
         "Close settings (Esc)",
         "Fermer les paramètres (Échap)",
@@ -1180,7 +1325,8 @@ strings! {
         "Închideți setările (Esc)",
         "Fechar as configurações (Esc)",
         "Fechar as definições (Esc)",
-        "Optiones claude (Esc)";
+        "Optiones claude (Esc)",
+        "Chiudi le impostazioni (Esc)";
     NotTestedYet:
         "not tested yet",
         "pas encore testé",
@@ -1188,7 +1334,8 @@ strings! {
         "netestat încă",
         "ainda não testada",
         "ainda não testada",
-        "nondum probata";
+        "nondum probata",
+        "non ancora verificato";
     Connected:
         "connected",
         "connecté",
@@ -1196,7 +1343,8 @@ strings! {
         "conectat",
         "conectada",
         "ligada",
-        "conexa";
+        "conexa",
+        "connesso";
     Test:
         "Test",
         "Tester",
@@ -1204,7 +1352,8 @@ strings! {
         "Testați",
         "Testar",
         "Testar",
-        "Proba";
+        "Proba",
+        "Verifica";
     ReEnterPassword:
         "Re-enter password",
         "Saisir à nouveau le mot de passe",
@@ -1212,7 +1361,8 @@ strings! {
         "Reintroduceți parola",
         "Digitar a senha novamente",
         "Introduzir a palavra-passe novamente",
-        "Tesseram iterum insere";
+        "Tesseram iterum insere",
+        "Reinserisci la password";
     KeepIt:
         "Keep it",
         "Le garder",
@@ -1220,7 +1370,8 @@ strings! {
         "Păstrați",
         "Mantê-la",
         "Mantê-la",
-        "Serva";
+        "Serva",
+        "Mantieni";
     RemoveDots:
         "Remove…",
         "Retirer…",
@@ -1228,7 +1379,8 @@ strings! {
         "Eliminați…",
         "Remover…",
         "Remover…",
-        "Remove…";
+        "Remove…",
+        "Rimuovi…";
     Theme:
         "Theme",
         "Thème",
@@ -1236,7 +1388,8 @@ strings! {
         "Temă",
         "Tema",
         "Tema",
-        "Thema";
+        "Thema",
+        "Tema";
     ThemeHint:
         "Follow the desktop, or always light or dark",
         "Suivre le bureau, ou toujours clair ou sombre",
@@ -1244,7 +1397,8 @@ strings! {
         "Urmați desktopul sau mereu luminos ori întunecat",
         "Seguir a área de trabalho, ou sempre claro ou escuro",
         "Seguir o ambiente de trabalho, ou sempre claro ou escuro",
-        "Mensam sequere, aut semper lucidum aut obscurum";
+        "Mensam sequere, aut semper lucidum aut obscurum",
+        "Segui il desktop, oppure sempre chiaro o scuro";
     System:
         "System",
         "Système",
@@ -1252,7 +1406,8 @@ strings! {
         "Sistem",
         "Sistema",
         "Sistema",
-        "Systema";
+        "Systema",
+        "Sistema";
     Light:
         "Light",
         "Clair",
@@ -1260,7 +1415,8 @@ strings! {
         "Luminos",
         "Claro",
         "Claro",
-        "Lucidum";
+        "Lucidum",
+        "Chiaro";
     Dark:
         "Dark",
         "Sombre",
@@ -1268,7 +1424,8 @@ strings! {
         "Întunecat",
         "Escuro",
         "Escuro",
-        "Obscurum";
+        "Obscurum",
+        "Scuro";
     LightTheme:
         "Light theme",
         "Thème clair",
@@ -1276,7 +1433,8 @@ strings! {
         "Temă luminoasă",
         "Tema claro",
         "Tema claro",
-        "Thema lucidum";
+        "Thema lucidum",
+        "Tema chiaro";
     DarkTheme:
         "Dark theme",
         "Thème sombre",
@@ -1284,7 +1442,8 @@ strings! {
         "Temă întunecată",
         "Tema escuro",
         "Tema escuro",
-        "Thema obscurum";
+        "Thema obscurum",
+        "Tema scuro";
     Density:
         "Density",
         "Densité",
@@ -1292,7 +1451,8 @@ strings! {
         "Densitate",
         "Densidade",
         "Densidade",
-        "Densitas";
+        "Densitas",
+        "Densità";
     DensityHint:
         "How tall the rows of the thread list are",
         "La hauteur des lignes de la liste",
@@ -1300,7 +1460,8 @@ strings! {
         "Înălțimea rândurilor din lista de conversații",
         "A altura das linhas da lista de conversas",
         "A altura das linhas da lista de conversas",
-        "Altitudo versuum in indice colloquiorum";
+        "Altitudo versuum in indice colloquiorum",
+        "L’altezza delle righe nell’elenco delle conversazioni";
     Cozy:
         "Cozy 48",
         "Détendue 48",
@@ -1308,7 +1469,8 @@ strings! {
         "Aerisită 48",
         "Confortável 48",
         "Confortável 48",
-        "Laxa 48";
+        "Laxa 48",
+        "Comoda 48";
     Compact:
         "Compact 40",
         "Compacte 40",
@@ -1316,7 +1478,8 @@ strings! {
         "Compactă 40",
         "Compacta 40",
         "Compacta 40",
-        "Densa 40";
+        "Densa 40",
+        "Compatta 40";
     PreviewDensity:
         "Preview 72",
         "Aperçu 72",
@@ -1324,7 +1487,8 @@ strings! {
         "Previzualizare 72",
         "Prévia 72",
         "Pré-visualização 72",
-        "Praevisio 72";
+        "Praevisio 72",
+        "Anteprima 72";
     AppearancePreview:
         "Preview",
         "Aperçu",
@@ -1332,7 +1496,8 @@ strings! {
         "Previzualizare",
         "Prévia",
         "Pré-visualização",
-        "Praevisio";
+        "Praevisio",
+        "Anteprima";
     SampleSubject1:
         "Photos from Saturday",
         "Les photos de samedi",
@@ -1340,7 +1505,8 @@ strings! {
         "Fotografii de sâmbătă",
         "Fotos de sábado",
         "Fotografias de sábado",
-        "Imagines Saturni diei";
+        "Imagines Saturni diei",
+        "Foto di sabato";
     SampleSnippet1:
         "Here are the best ones; the rest are in the shared album.",
         "Voici les meilleures ; les autres sont dans l’album partagé.",
@@ -1348,7 +1514,8 @@ strings! {
         "Iată cele mai bune; restul sunt în albumul comun.",
         "Aqui estão as melhores; o resto está no álbum compartilhado.",
         "Aqui estão as melhores; as restantes estão no álbum partilhado.",
-        "Hae optimae sunt; ceterae in albo communi.";
+        "Hae optimae sunt; ceterae in albo communi.",
+        "Ecco le migliori; le altre sono nell’album condiviso.";
     SampleSubject2:
         "Your trip to Lisbon is confirmed",
         "Votre voyage à Lisbonne est confirmé",
@@ -1356,7 +1523,8 @@ strings! {
         "Călătoria dvs. la Lisabona este confirmată",
         "Sua viagem a Lisboa está confirmada",
         "A sua viagem a Lisboa está confirmada",
-        "Iter tuum Olisiponem confirmatum est";
+        "Iter tuum Olisiponem confirmatum est",
+        "Il tuo viaggio a Lisbona è confermato";
     SampleSnippet2:
         "Booking reference and check-in times inside.",
         "Référence de réservation et horaires d’enregistrement à l’intérieur.",
@@ -1364,7 +1532,8 @@ strings! {
         "În interior: codul rezervării și orele de check-in.",
         "Código da reserva e horários de check-in no interior.",
         "Código da reserva e horários de check-in no interior.",
-        "Signum reservationis et horae adventus intus.";
+        "Signum reservationis et horae adventus intus.",
+        "All’interno il codice di prenotazione e gli orari del check-in.";
     SampleSubject3:
         "Notes from the planning meeting",
         "Notes de la réunion de planification",
@@ -1372,7 +1541,8 @@ strings! {
         "Notițe de la ședința de planificare",
         "Notas da reunião de planejamento",
         "Notas da reunião de planeamento",
-        "Notae conventus consiliorum";
+        "Notae conventus consiliorum",
+        "Appunti della riunione di pianificazione";
     SampleSnippet3:
         "Thanks, I added the dates we agreed on.",
         "Merci, j’ai ajouté les dates convenues.",
@@ -1380,7 +1550,8 @@ strings! {
         "Mulțumesc, am adăugat datele stabilite.",
         "Obrigado, adicionei as datas que combinamos.",
         "Obrigado, acrescentei as datas que combinámos.",
-        "Gratias, dies constitutos addidi.";
+        "Gratias, dies constitutos addidi.",
+        "Grazie, ho aggiunto le date che abbiamo concordato.";
     TextSize:
         "Text size",
         "Taille du texte",
@@ -1388,7 +1559,8 @@ strings! {
         "Dimensiunea textului",
         "Tamanho do texto",
         "Tamanho do texto",
-        "Magnitudo textus";
+        "Magnitudo textus",
+        "Dimensione del testo";
     TextSizeHint:
         "Ctrl + plus and minus change it for a while",
         "Ctrl + plus et moins la changent pour un moment",
@@ -1396,7 +1568,8 @@ strings! {
         "Ctrl + plus și minus o schimbă temporar",
         "Ctrl + mais e menos o mudam por um tempo",
         "Ctrl + mais e menos alteram-no durante algum tempo",
-        "Ctrl + plus et minus eam ad tempus mutant";
+        "Ctrl + plus et minus eam ad tempus mutant",
+        "Ctrl più e meno la cambiano temporaneamente";
     Preset:
         "Preset",
         "Préréglage",
@@ -1404,7 +1577,8 @@ strings! {
         "Presetare",
         "Predefinição",
         "Predefinição",
-        "Praeformatum";
+        "Praeformatum",
+        "Preimpostazione";
     PresetHint:
         "The keys everything starts from",
         "Les touches de départ",
@@ -1412,7 +1586,8 @@ strings! {
         "Tastele de pornire",
         "As teclas de partida",
         "As teclas de partida",
-        "Claves initiales";
+        "Claves initiales",
+        "I tasti da cui parte tutto";
     FilterCommands:
         "Filter the commands",
         "Filtrer les commandes",
@@ -1420,7 +1595,8 @@ strings! {
         "Filtrați comenzile",
         "Filtrar os comandos",
         "Filtrar os comandos",
-        "Mandata cola";
+        "Mandata cola",
+        "Filtra i comandi";
     Mail:
         "Mail",
         "Courrier",
@@ -1428,7 +1604,8 @@ strings! {
         "E-mail",
         "E-mail",
         "Correio",
-        "Cursus";
+        "Cursus",
+        "Posta";
     Navigation:
         "Navigation",
         "Navigation",
@@ -1436,7 +1613,8 @@ strings! {
         "Navigare",
         "Navegação",
         "Navegação",
-        "Navigatio";
+        "Navigatio",
+        "Navigazione";
     Account:
         "Account",
         "Compte",
@@ -1444,7 +1622,8 @@ strings! {
         "Cont",
         "Conta",
         "Conta",
-        "Ratio";
+        "Ratio",
+        "Account";
     App:
         "App",
         "Application",
@@ -1452,7 +1631,8 @@ strings! {
         "Aplicație",
         "Aplicativo",
         "Aplicação",
-        "Applicatio";
+        "Applicatio",
+        "App";
     Change:
         "Change…",
         "Changer…",
@@ -1460,7 +1640,8 @@ strings! {
         "Schimbați…",
         "Alterar…",
         "Alterar…",
-        "Muta…";
+        "Muta…",
+        "Cambia…";
     UndoSend:
         "Undo send",
         "Annulation de l’envoi",
@@ -1468,7 +1649,8 @@ strings! {
         "Anularea trimiterii",
         "Desfazer envio",
         "Anular envio",
-        "Missionem revoca";
+        "Missionem revoca",
+        "Annulla invio";
     UndoSendHint:
         "How long a sent message waits before it leaves",
         "Le temps qu’un message attend avant de partir",
@@ -1476,7 +1658,8 @@ strings! {
         "Cât așteaptă un mesaj trimis înainte de a pleca",
         "Quanto tempo uma mensagem enviada espera antes de sair",
         "Quanto tempo uma mensagem enviada espera antes de sair",
-        "Quamdiu epistula missa exspectat antequam abeat";
+        "Quamdiu epistula missa exspectat antequam abeat",
+        "Quanto attende un messaggio inviato prima di partire";
     Off:
         "Off",
         "Désactivé",
@@ -1484,7 +1667,8 @@ strings! {
         "Dezactivat",
         "Desativado",
         "Desativado",
-        "Exstinctum";
+        "Exstinctum",
+        "Disattivato";
     CheckMail:
         "Check for mail",
         "Relève du courrier",
@@ -1492,7 +1676,8 @@ strings! {
         "Verificarea e-mailului",
         "Verificar e-mail",
         "Verificar correio",
-        "Cursum inspice";
+        "Cursum inspice",
+        "Controlla la posta";
     CheckMailHint:
         "How often the inbox is polled without IDLE",
         "La fréquence de relève sans IDLE",
@@ -1500,7 +1685,8 @@ strings! {
         "Cât de des este verificată căsuța de intrare fără IDLE",
         "Com que frequência a caixa de entrada é consultada sem IDLE",
         "Com que frequência a caixa de entrada é consultada sem IDLE",
-        "Quam saepe capsa acceptorum sine IDLE inspicitur";
+        "Quam saepe capsa acceptorum sine IDLE inspicitur",
+        "Con quale frequenza viene controllata la posta in arrivo senza IDLE";
     MarkAsRead:
         "Mark as read",
         "Marquer comme lu",
@@ -1508,7 +1694,8 @@ strings! {
         "Marcare ca citit",
         "Marcar como lida",
         "Marcar como lida",
-        "Ut lectum nota";
+        "Ut lectum nota",
+        "Segna come letto";
     MarkAsReadHint:
         "When an open conversation is marked read (other values: set_setting in the palette)",
         "Quand une discussion ouverte est marquée comme lue (autres valeurs : set_setting dans la palette)",
@@ -1516,7 +1703,8 @@ strings! {
         "Când este marcată ca citită o conversație deschisă (alte valori: set_setting în paletă)",
         "Quando uma conversa aberta é marcada como lida (outros valores: set_setting na paleta)",
         "Quando uma conversa aberta é marcada como lida (outros valores: set_setting na paleta)",
-        "Quando colloquium apertum ut lectum notatur (alia: set_setting in tabula)";
+        "Quando colloquium apertum ut lectum notatur (alia: set_setting in tabula)",
+        "Quando una conversazione aperta viene segnata come letta (altri valori: set_setting nella palette)";
     Never:
         "Never",
         "Jamais",
@@ -1524,7 +1712,8 @@ strings! {
         "Niciodată",
         "Nunca",
         "Nunca",
-        "Numquam";
+        "Numquam",
+        "Mai";
     Immediately:
         "Immediately",
         "Immédiatement",
@@ -1532,7 +1721,8 @@ strings! {
         "Imediat",
         "Imediatamente",
         "Imediatamente",
-        "Statim";
+        "Statim",
+        "Subito";
     After2s:
         "After 2 s",
         "Après 2 s",
@@ -1540,7 +1730,8 @@ strings! {
         "După 2 s",
         "Após 2 s",
         "Após 2 s",
-        "Post 2 s";
+        "Post 2 s",
+        "Dopo 2 s";
     After5s:
         "After 5 s",
         "Après 5 s",
@@ -1548,7 +1739,8 @@ strings! {
         "După 5 s",
         "Após 5 s",
         "Após 5 s",
-        "Post 5 s";
+        "Post 5 s",
+        "Dopo 5 s";
     Notifications:
         "Notifications",
         "Notifications",
@@ -1556,7 +1748,8 @@ strings! {
         "Notificări",
         "Notificações",
         "Notificações",
-        "Nuntii";
+        "Nuntii",
+        "Notifiche";
     NotificationsHint:
         "New mail, failed sends and agent requests while dail is in the background",
         "Nouveau courrier, envois en échec et demandes d’agents quand dail est en arrière-plan",
@@ -1564,7 +1757,8 @@ strings! {
         "E-mailuri noi, trimiteri eșuate și cereri ale agenților cât timp dail rulează în fundal",
         "E-mails novos, envios com falha e solicitações de agentes enquanto o dail está em segundo plano",
         "Correio novo, envios falhados e pedidos de agentes enquanto o dail está em segundo plano",
-        "Epistulae novae, missiones irritae et petitiones agentium dum dail in recessu est";
+        "Epistulae novae, missiones irritae et petitiones agentium dum dail in recessu est",
+        "Nuova posta, invii non riusciti e richieste degli agenti mentre dail è in background";
     UndoHistory:
         "Undo history",
         "Historique d’annulation",
@@ -1572,7 +1766,8 @@ strings! {
         "Istoricul anulărilor",
         "Histórico de desfazer",
         "Histórico de anulação",
-        "Historia revocationum";
+        "Historia revocationum",
+        "Cronologia delle modifiche";
     UndoHistoryHint:
         "How many steps undo remembers",
         "Le nombre d’étapes gardées",
@@ -1580,7 +1775,8 @@ strings! {
         "Câți pași rețin anulările",
         "Quantos passos o desfazer lembra",
         "Quantos passos a anulação recorda",
-        "Quot gradus revocatio meminit";
+        "Quot gradus revocatio meminit",
+        "Quanti passaggi si possono annullare";
     Updates:
         "Updates",
         "Mises à jour",
@@ -1588,7 +1784,8 @@ strings! {
         "Actualizări",
         "Atualizações",
         "Atualizações",
-        "Renovationes";
+        "Renovationes",
+        "Aggiornamenti";
     CheckAutomatically:
         "Check automatically",
         "Vérifier automatiquement",
@@ -1596,7 +1793,8 @@ strings! {
         "Verificați automat",
         "Verificar automaticamente",
         "Verificar automaticamente",
-        "Sponte inspice";
+        "Sponte inspice",
+        "Controlla automaticamente";
     CheckAutomaticallyHint:
         "Asks GitHub for the signed release list; nothing about you is sent",
         "Demande à GitHub la liste signée des versions ; rien sur vous n’est envoyé",
@@ -1604,7 +1802,8 @@ strings! {
         "Cere de la GitHub lista semnată de versiuni; nu se trimite nimic despre dvs.",
         "Pede ao GitHub a lista assinada de versões; nada sobre você é enviado",
         "Pede ao GitHub a lista assinada de versões; nada sobre si é enviado",
-        "A GitHub indicem signatum versionum petit; nihil de te mittitur";
+        "A GitHub indicem signatum versionum petit; nihil de te mittitur",
+        "Chiede a GitHub l’elenco firmato delle versioni; non viene inviato nulla su di te";
     HowOften:
         "How often",
         "Fréquence",
@@ -1612,7 +1811,8 @@ strings! {
         "Frecvență",
         "Frequência",
         "Frequência",
-        "Quam saepe";
+        "Quam saepe",
+        "Frequenza";
     HowOftenHint:
         "Between automatic checks",
         "Entre deux vérifications automatiques",
@@ -1620,7 +1820,8 @@ strings! {
         "Între verificările automate",
         "Entre verificações automáticas",
         "Entre verificações automáticas",
-        "Inter inspectiones spontaneas";
+        "Inter inspectiones spontaneas",
+        "Tra un controllo automatico e l’altro";
     ChangePassword:
         "Change the password",
         "Changer le mot de passe",
@@ -1628,7 +1829,8 @@ strings! {
         "Schimbați parola",
         "Alterar a senha",
         "Alterar a palavra-passe",
-        "Tesseram muta";
+        "Tesseram muta",
+        "Cambia la password";
     AddAnAccount:
         "Add an account",
         "Ajouter un compte",
@@ -1636,7 +1838,8 @@ strings! {
         "Adăugați un cont",
         "Adicionar uma conta",
         "Adicionar uma conta",
-        "Rationem adde";
+        "Rationem adde",
+        "Aggiungi un account";
     Cancel:
         "Cancel",
         "Annuler",
@@ -1644,7 +1847,8 @@ strings! {
         "Anulați",
         "Cancelar",
         "Cancelar",
-        "Rescinde";
+        "Rescinde",
+        "Annulla";
     Next:
         "Next",
         "Suivant",
@@ -1652,7 +1856,8 @@ strings! {
         "Înainte",
         "Avançar",
         "Seguinte",
-        "Porro";
+        "Porro",
+        "Avanti";
     EnterEmail:
         "Enter an email address like you@example.com.",
         "Saisissez une adresse comme vous@example.com.",
@@ -1660,7 +1865,8 @@ strings! {
         "Introduceți o adresă precum dvs@example.com.",
         "Digite um endereço como voce@example.com.",
         "Introduza um endereço como voce@example.com.",
-        "Inscriptionem insere ut tu@example.com.";
+        "Inscriptionem insere ut tu@example.com.",
+        "Inserisci un indirizzo email come tu@example.com.";
     EmailAddress:
         "Email address",
         "Adresse e-mail",
@@ -1668,7 +1874,8 @@ strings! {
         "Adresă de e-mail",
         "Endereço de e-mail",
         "Endereço de e-mail",
-        "Inscriptio cursus electronici";
+        "Inscriptio cursus electronici",
+        "Indirizzo email";
     NameOptional:
         "Name (optional)",
         "Nom (facultatif)",
@@ -1676,7 +1883,8 @@ strings! {
         "Nume (opțional)",
         "Nome (opcional)",
         "Nome (opcional)",
-        "Nomen (ad libitum)";
+        "Nomen (ad libitum)",
+        "Nome (facoltativo)";
     ShownInSidebar:
         "shown in the sidebar",
         "affiché dans la barre latérale",
@@ -1684,7 +1892,8 @@ strings! {
         "afișat în bara laterală",
         "exibido na barra lateral",
         "mostrado na barra lateral",
-        "in tabula laterali monstratur";
+        "in tabula laterali monstratur",
+        "mostrato nella barra laterale";
     ImapServer:
         "IMAP server",
         "Serveur IMAP",
@@ -1692,7 +1901,8 @@ strings! {
         "Server IMAP",
         "Servidor IMAP",
         "Servidor IMAP",
-        "Servitor IMAP";
+        "Servitor IMAP",
+        "Server IMAP";
     SmtpServer:
         "SMTP server",
         "Serveur SMTP",
@@ -1700,7 +1910,8 @@ strings! {
         "Server SMTP",
         "Servidor SMTP",
         "Servidor SMTP",
-        "Servitor SMTP";
+        "Servitor SMTP",
+        "Server SMTP";
     HostPortHint:
         "host:port, optionally :tls or :starttls (143 and 587 use STARTTLS)",
         "hôte:port, avec :tls ou :starttls en option (143 et 587 utilisent STARTTLS)",
@@ -1708,7 +1919,8 @@ strings! {
         "gazdă:port, opțional :tls sau :starttls (143 și 587 folosesc STARTTLS)",
         "host:porta, opcionalmente :tls ou :starttls (143 e 587 usam STARTTLS)",
         "anfitrião:porta, opcionalmente :tls ou :starttls (143 e 587 usam STARTTLS)",
-        "hospes:porta, ad libitum :tls aut :starttls (143 et 587 STARTTLS adhibent)";
+        "hospes:porta, ad libitum :tls aut :starttls (143 et 587 STARTTLS adhibent)",
+        "host:porta, facoltativamente :tls o :starttls (143 e 587 usano STARTTLS)";
     FindServers:
         "Find servers",
         "Trouver les serveurs",
@@ -1716,7 +1928,8 @@ strings! {
         "Găsiți serverele",
         "Encontrar servidores",
         "Encontrar servidores",
-        "Servitores inveni";
+        "Servitores inveni",
+        "Trova i server";
     Looking:
         "Looking…",
         "Recherche…",
@@ -1724,7 +1937,8 @@ strings! {
         "Se caută…",
         "Procurando…",
         "A procurar…",
-        "Quaeritur…";
+        "Quaeritur…",
+        "Ricerca…";
     FindServersHint:
         "Asks the provider's web server, then Mozilla's list.",
         "Interroge le serveur web du fournisseur, puis la liste de Mozilla.",
@@ -1732,7 +1946,8 @@ strings! {
         "Întreabă serverul web al furnizorului, apoi lista Mozilla.",
         "Consulta o servidor web do provedor e depois a lista da Mozilla.",
         "Consulta o servidor web do fornecedor e depois a lista da Mozilla.",
-        "Servitorem interretialem provisoris, deinde indicem Mozillae interrogat.";
+        "Servitorem interretialem provisoris, deinde indicem Mozillae interrogat.",
+        "Chiede al server web del provider, poi all’elenco di Mozilla.";
     ServersNote:
         "host:port, optionally :tls or :starttls. Find servers asks the provider, then Mozilla's list.",
         "hôte:port, avec :tls ou :starttls en option. « Trouver les serveurs » interroge le fournisseur, puis la liste de Mozilla.",
@@ -1740,7 +1955,8 @@ strings! {
         "gazdă:port, opțional :tls sau :starttls. „Găsiți serverele” întreabă furnizorul, apoi lista Mozilla.",
         "host:porta, opcionalmente :tls ou :starttls. “Encontrar servidores” consulta o provedor e depois a lista da Mozilla.",
         "anfitrião:porta, opcionalmente :tls ou :starttls. “Encontrar servidores” consulta o fornecedor e depois a lista da Mozilla.",
-        "hospes:porta, ad libitum :tls aut :starttls. «Servitores inveni» provisorem, deinde indicem Mozillae interrogat.";
+        "hospes:porta, ad libitum :tls aut :starttls. «Servitores inveni» provisorem, deinde indicem Mozillae interrogat.",
+        "host:porta, facoltativamente :tls o :starttls. Trova i server chiede al provider, poi all’elenco di Mozilla.";
     Back:
         "Back",
         "Retour",
@@ -1748,7 +1964,8 @@ strings! {
         "Înapoi",
         "Voltar",
         "Retroceder",
-        "Retro";
+        "Retro",
+        "Indietro";
     OauthOnly:
         "{provider} addresses need a sign-in that dail does not support yet. Use another address for now.",
         "Les adresses {provider} demandent une connexion que dail ne prend pas encore en charge. Utilisez une autre adresse pour l’instant.",
@@ -1756,7 +1973,8 @@ strings! {
         "Adresele {provider} necesită o autentificare pe care dail nu o acceptă încă. Deocamdată folosiți altă adresă.",
         "Endereços {provider} precisam de um login que o dail ainda não suporta. Por enquanto, use outro endereço.",
         "Os endereços {provider} precisam de um início de sessão que o dail ainda não suporta. Por agora, use outro endereço.",
-        "Inscriptiones {provider} ingressum requirunt quem dail nondum sustinet. Interim alia inscriptione utere.";
+        "Inscriptiones {provider} ingressum requirunt quem dail nondum sustinet. Interim alia inscriptione utere.",
+        "Gli indirizzi {provider} richiedono un tipo di accesso che dail non supporta ancora. Per ora usa un altro indirizzo.";
     CreateAppPassword:
         "Create an App Password",
         "Créer un mot de passe d’application",
@@ -1764,7 +1982,8 @@ strings! {
         "Creați o parolă pentru aplicații",
         "Criar uma senha de app",
         "Criar uma palavra-passe de aplicação",
-        "Tesseram applicationis crea";
+        "Tesseram applicationis crea",
+        "Crea una password per le app";
     PrivacyPolicy:
         "Privacy policy",
         "Politique de confidentialité",
@@ -1772,7 +1991,8 @@ strings! {
         "Politica de confidențialitate",
         "Política de privacidade",
         "Política de privacidade",
-        "Ratio secreti";
+        "Ratio secreti",
+        "Informativa sulla privacy";
     AppPassword:
         "App Password",
         "Mot de passe d’application",
@@ -1780,7 +2000,8 @@ strings! {
         "Parolă pentru aplicații",
         "Senha de app",
         "Palavra-passe de aplicação",
-        "Tessera applicationis";
+        "Tessera applicationis",
+        "Password per le app";
     Password:
         "Password",
         "Mot de passe",
@@ -1788,7 +2009,8 @@ strings! {
         "Parolă",
         "Senha",
         "Palavra-passe",
-        "Tessera";
+        "Tessera",
+        "Password";
     KeyringOnly:
         "Stored in the system keyring only; dail never writes it anywhere else.",
         "Stocké uniquement dans le trousseau du système ; dail ne l’écrit nulle part ailleurs.",
@@ -1796,7 +2018,8 @@ strings! {
         "Este stocată doar în portofelul de chei al sistemului; dail nu o scrie niciodată în altă parte.",
         "Salva só no chaveiro do sistema; o dail nunca a grava em outro lugar.",
         "Guardada apenas no porta-chaves do sistema; o dail nunca a escreve noutro lugar.",
-        "Tantum in clavario systematis servatur; dail eam numquam alibi scribit.";
+        "Tantum in clavario systematis servatur; dail eam numquam alibi scribit.",
+        "Salvata solo nel portachiavi di sistema; dail non la scrive mai altrove.";
     KeystoreOnly:
         "Stored in Keystore-protected storage only; dail never writes it anywhere else.",
         "Stocké uniquement dans un espace protégé par le Keystore ; dail ne l’écrit nulle part ailleurs.",
@@ -1804,7 +2027,8 @@ strings! {
         "Este stocată doar într-un spațiu protejat de Keystore; dail nu o scrie niciodată în altă parte.",
         "Salva só em armazenamento protegido pelo Keystore; o dail nunca a grava em outro lugar.",
         "Guardada apenas em armazenamento protegido pelo Keystore; o dail nunca a escreve noutro lugar.",
-        "Tantum in repositorio a Keystore tuto servatur; dail eam numquam alibi scribit.";
+        "Tantum in repositorio a Keystore tuto servatur; dail eam numquam alibi scribit.",
+        "Salvata solo in uno spazio protetto da Keystore; dail non la scrive mai altrove.";
     SaveAndTest:
         "Save and test",
         "Enregistrer et tester",
@@ -1812,7 +2036,8 @@ strings! {
         "Salvați și testați",
         "Salvar e testar",
         "Guardar e testar",
-        "Serva et proba";
+        "Serva et proba",
+        "Salva e verifica";
     AddAndTest:
         "Add and test",
         "Ajouter et tester",
@@ -1820,7 +2045,8 @@ strings! {
         "Adăugați și testați",
         "Adicionar e testar",
         "Adicionar e testar",
-        "Adde et proba";
+        "Adde et proba",
+        "Aggiungi e verifica";
     ConnectedLogin:
         "Connected. IMAP and SMTP both accepted the login.",
         "Connecté. IMAP et SMTP ont accepté tous deux la connexion.",
@@ -1828,7 +2054,8 @@ strings! {
         "Conectat. Atât IMAP, cât și SMTP au acceptat autentificarea.",
         "Conectado. IMAP e SMTP aceitaram o login.",
         "Ligado. IMAP e SMTP aceitaram o início de sessão.",
-        "Conexum. IMAP et SMTP ingressum ambo acceperunt.";
+        "Conexum. IMAP et SMTP ingressum ambo acceperunt.",
+        "Connesso. IMAP e SMTP hanno entrambi accettato l’accesso.";
     Close:
         "Close",
         "Fermer",
@@ -1836,7 +2063,8 @@ strings! {
         "Închideți",
         "Fechar",
         "Fechar",
-        "Claude";
+        "Claude",
+        "Chiudi";
     KeepAnyway:
         "Keep it anyway",
         "Le garder quand même",
@@ -1844,7 +2072,8 @@ strings! {
         "Păstrați oricum",
         "Manter mesmo assim",
         "Manter mesmo assim",
-        "Nihilominus serva";
+        "Nihilominus serva",
+        "Mantieni comunque";
     TryAnotherPassword:
         "Try another password",
         "Essayer un autre mot de passe",
@@ -1852,7 +2081,8 @@ strings! {
         "Încercați altă parolă",
         "Tentar outra senha",
         "Tentar outra palavra-passe",
-        "Aliam tesseram conare";
+        "Aliam tesseram conare",
+        "Prova un’altra password";
     Provider1:
         "1 / 4  Provider",
         "1 / 4  Fournisseur",
@@ -1860,7 +2090,8 @@ strings! {
         "1 / 4  Furnizor",
         "1 / 4  Provedor",
         "1 / 4  Fornecedor",
-        "1 / 4  Provisor";
+        "1 / 4  Provisor",
+        "1 / 4  Provider";
     Address2:
         "2 / 4  Address",
         "2 / 4  Adresse",
@@ -1868,7 +2099,8 @@ strings! {
         "2 / 4  Adresă",
         "2 / 4  Endereço",
         "2 / 4  Endereço",
-        "2 / 4  Inscriptio";
+        "2 / 4  Inscriptio",
+        "2 / 4  Indirizzo";
     Password3:
         "3 / 4  Password",
         "3 / 4  Mot de passe",
@@ -1876,7 +2108,8 @@ strings! {
         "3 / 4  Parolă",
         "3 / 4  Senha",
         "3 / 4  Palavra-passe",
-        "3 / 4  Tessera";
+        "3 / 4  Tessera",
+        "3 / 4  Password";
     Connection4:
         "4 / 4  Connection",
         "4 / 4  Connexion",
@@ -1884,7 +2117,8 @@ strings! {
         "4 / 4  Conexiune",
         "4 / 4  Conexão",
         "4 / 4  Ligação",
-        "4 / 4  Conexio";
+        "4 / 4  Conexio",
+        "4 / 4  Connessione";
     AMessage:
         "a message",
         "un message",
@@ -1892,7 +2126,8 @@ strings! {
         "un mesaj",
         "uma mensagem",
         "uma mensagem",
-        "epistulam";
+        "epistulam",
+        "un messaggio";
     ApproveSend:
         "Approve send",
         "Approuver l’envoi",
@@ -1900,7 +2135,8 @@ strings! {
         "Aprobați trimiterea",
         "Aprovar envio",
         "Aprovar envio",
-        "Missionem proba";
+        "Missionem proba",
+        "Approva l’invio";
     Edit:
         "Edit",
         "Modifier",
@@ -1908,7 +2144,8 @@ strings! {
         "Editați",
         "Editar",
         "Editar",
-        "Recense";
+        "Recense",
+        "Modifica";
     Reject:
         "Reject",
         "Rejeter",
@@ -1916,7 +2153,8 @@ strings! {
         "Respingeți",
         "Rejeitar",
         "Rejeitar",
-        "Reice";
+        "Reice",
+        "Rifiuta";
     StillChecked:
         "attachments are still being checked",
         "les pièces jointes sont encore en cours de vérification",
@@ -1924,7 +2162,8 @@ strings! {
         "atașamentele sunt încă în verificare",
         "os anexos ainda estão sendo verificados",
         "os anexos ainda estão a ser verificados",
-        "adiuncta adhuc inspiciuntur";
+        "adiuncta adhuc inspiciuntur",
+        "gli allegati sono ancora in fase di verifica";
     SaveAttachmentsInto:
         "Save attachments into",
         "Enregistrer les pièces jointes dans",
@@ -1932,7 +2171,8 @@ strings! {
         "Salvați atașamentele în",
         "Salvar os anexos em",
         "Guardar os anexos em",
-        "Adiuncta serva in";
+        "Adiuncta serva in",
+        "Salva gli allegati in";
     OneFile:
         "1 file",
         "1 fichier",
@@ -1940,7 +2180,8 @@ strings! {
         "1 fișier",
         "1 arquivo",
         "1 ficheiro",
-        "1 documentum";
+        "1 documentum",
+        "1 file";
     SaveAll:
         "Save all",
         "Tout enregistrer",
@@ -1948,7 +2189,8 @@ strings! {
         "Salvați tot",
         "Salvar tudo",
         "Guardar tudo",
-        "Omnia serva";
+        "Omnia serva",
+        "Salva tutto";
     SaveAllDots:
         "Save all…",
         "Tout enregistrer…",
@@ -1956,7 +2198,8 @@ strings! {
         "Salvați tot…",
         "Salvar tudo…",
         "Guardar tudo…",
-        "Omnia serva…";
+        "Omnia serva…",
+        "Salva tutto…";
     OpenArrow:
         "Open ↗",
         "Ouvrir ↗",
@@ -1964,7 +2207,8 @@ strings! {
         "Deschideți ↗",
         "Abrir ↗",
         "Abrir ↗",
-        "Aperi ↗";
+        "Aperi ↗",
+        "Apri ↗";
     HidePreview:
         "Hide preview",
         "Masquer l’aperçu",
@@ -1972,7 +2216,8 @@ strings! {
         "Ascundeți previzualizarea",
         "Ocultar a prévia",
         "Ocultar a pré-visualização",
-        "Praevisionem cela";
+        "Praevisionem cela",
+        "Nascondi l’anteprima";
     Preview:
         "Preview",
         "Aperçu",
@@ -1980,7 +2225,8 @@ strings! {
         "Previzualizare",
         "Prévia",
         "Pré-visualização",
-        "Praevisio";
+        "Praevisio",
+        "Anteprima";
     SaveDots:
         "Save…",
         "Enregistrer…",
@@ -1988,7 +2234,8 @@ strings! {
         "Salvați…",
         "Salvar…",
         "Guardar…",
-        "Serva…";
+        "Serva…",
+        "Salva…";
     LoadingPreview:
         "Loading the preview…",
         "Chargement de l’aperçu…",
@@ -1996,7 +2243,8 @@ strings! {
         "Se încarcă previzualizarea…",
         "Carregando a prévia…",
         "A carregar a pré-visualização…",
-        "Praevisio oneratur…";
+        "Praevisio oneratur…",
+        "Caricamento dell’anteprima…";
     Dismiss:
         "Dismiss",
         "Ignorer",
@@ -2004,7 +2252,8 @@ strings! {
         "Închideți",
         "Dispensar",
         "Ignorar",
-        "Dimitte";
+        "Dimitte",
+        "Ignora";
     NothingMatches:
         "Nothing matches.",
         "Aucun résultat.",
@@ -2012,7 +2261,8 @@ strings! {
         "Nimic nu se potrivește.",
         "Nada corresponde.",
         "Nada corresponde.",
-        "Nihil congruit.";
+        "Nihil congruit.",
+        "Nessun risultato.";
     Error:
         "Error",
         "Erreur",
@@ -2020,7 +2270,8 @@ strings! {
         "Eroare",
         "Erro",
         "Erro",
-        "Error";
+        "Error",
+        "Errore";
     Sending:
         "Sending…",
         "Envoi…",
@@ -2028,7 +2279,8 @@ strings! {
         "Se trimite…",
         "Enviando…",
         "A enviar…",
-        "Mittitur…";
+        "Mittitur…",
+        "Invio in corso…";
     Then:
         "then",
         "puis",
@@ -2036,7 +2288,8 @@ strings! {
         "apoi",
         "depois",
         "depois",
-        "deinde";
+        "deinde",
+        "poi";
     NotSentNotice:
         "Not sent.",
         "Non envoyé.",
@@ -2044,7 +2297,8 @@ strings! {
         "Netrimis.",
         "Não enviada.",
         "Não enviada.",
-        "Non missa.";
+        "Non missa.",
+        "Non inviato.";
     AttachmentsChecked:
         "Its attachments are still being checked.",
         "Ses pièces jointes sont encore en cours de vérification.",
@@ -2052,7 +2306,8 @@ strings! {
         "Atașamentele sale sunt încă în verificare.",
         "Seus anexos ainda estão sendo verificados.",
         "Os seus anexos ainda estão a ser verificados.",
-        "Adiuncta eius adhuc inspiciuntur.";
+        "Adiuncta eius adhuc inspiciuntur.",
+        "I suoi allegati sono ancora in fase di verifica.";
     SendRequests:
         " Send requests ",
         " Demandes d’envoi ",
@@ -2060,7 +2315,8 @@ strings! {
         " Cereri de trimitere ",
         " Solicitações de envio ",
         " Pedidos de envio ",
-        " Petitiones missionis ";
+        " Petitiones missionis ",
+        " Richieste di invio ";
     NoSendRequests:
         "No send requests.",
         "Aucune demande d’envoi.",
@@ -2068,7 +2324,8 @@ strings! {
         "Nu există cereri de trimitere.",
         "Nenhuma solicitação de envio.",
         "Nenhum pedido de envio.",
-        "Nullae petitiones missionis.";
+        "Nullae petitiones missionis.",
+        "Nessuna richiesta di invio.";
     ApprovalsCheckingFooter:
         "attachments are being checked · e edit · r reject · q close",
         "vérification des pièces jointes · e modifier · r rejeter · q fermer",
@@ -2076,7 +2333,8 @@ strings! {
         "se verifică atașamentele · e editați · r respingeți · q închideți",
         "verificando anexos · e editar · r rejeitar · q fechar",
         "a verificar anexos · e editar · r rejeitar · q fechar",
-        "adiuncta inspiciuntur · e recense · r reice · q claude";
+        "adiuncta inspiciuntur · e recense · r reice · q claude",
+        "allegati in fase di verifica · e modifica · r rifiuta · q chiudi";
     ApprovalsFooter:
         "a approve · e edit · r reject · j/k next · q close",
         "a approuver · e modifier · r rejeter · j/k suivant · q fermer",
@@ -2084,7 +2342,8 @@ strings! {
         "a aprobați · e editați · r respingeți · j/k următoarea · q închideți",
         "a aprovar · e editar · r rejeitar · j/k próxima · q fechar",
         "a aprovar · e editar · r rejeitar · j/k seguinte · q fechar",
-        "a proba · e recense · r reice · j/k sequens · q claude";
+        "a proba · e recense · r reice · j/k sequens · q claude",
+        "a approva · e modifica · r rifiuta · j/k successiva · q chiudi";
     QClose:
         "q close",
         "q fermer",
@@ -2092,7 +2351,8 @@ strings! {
         "q închideți",
         "q fechar",
         "q fechar",
-        "q claude";
+        "q claude",
+        "q chiudi";
     OriginalBelowTui:
         "(the original is added below when sent)",
         "(l’original est ajouté dessous à l’envoi)",
@@ -2100,7 +2360,8 @@ strings! {
         "(originalul este adăugat dedesubt la trimitere)",
         "(o original é adicionado abaixo ao enviar)",
         "(o original é adicionado abaixo ao enviar)",
-        "(archetypum infra additur cum mittitur)";
+        "(archetypum infra additur cum mittitur)",
+        "(l’originale viene aggiunto sotto al momento dell’invio)";
     ReadOnlyWhileSent:
         "read-only while it is sent · z cancels",
         "lecture seule pendant l’envoi · z annule",
@@ -2108,7 +2369,8 @@ strings! {
         "doar citire cât se trimite · z anulează",
         "somente leitura enquanto é enviada · z cancela",
         "só de leitura enquanto é enviada · z cancela",
-        "tantum legendum dum mittitur · z rescindit";
+        "tantum legendum dum mittitur · z rescindit",
+        "sola lettura durante l’invio · z annulla";
     ComposerFooter:
         "Ctrl+S send · Ctrl+O $EDITOR · Ctrl+K “Attach file” · Esc close",
         "Ctrl+S envoyer · Ctrl+O $EDITOR · Ctrl+K « Attach file » · Échap fermer",
@@ -2116,7 +2378,8 @@ strings! {
         "Ctrl+S trimiteți · Ctrl+O $EDITOR · Ctrl+K „Attach file” · Esc închideți",
         "Ctrl+S enviar · Ctrl+O $EDITOR · Ctrl+K “Attach file” · Esc fechar",
         "Ctrl+S enviar · Ctrl+O $EDITOR · Ctrl+K “Attach file” · Esc fechar",
-        "Ctrl+S mitte · Ctrl+O $EDITOR · Ctrl+K «Attach file» · Esc claude";
+        "Ctrl+S mitte · Ctrl+O $EDITOR · Ctrl+K «Attach file» · Esc claude",
+        "Ctrl+S spedisci · Ctrl+O $EDITOR · Ctrl+K «Allega file» · Esc chiudi";
     FromColon:
         "From: ",
         "De : ",
@@ -2124,7 +2387,8 @@ strings! {
         "De la:  ",
         "De:  ",
         "De:  ",
-        "A:  ";
+        "A:  ",
+        "Da: ";
     PaletteTitle:
         " Palette ",
         " Palette ",
@@ -2132,7 +2396,8 @@ strings! {
         " Paletă ",
         " Paleta ",
         " Paleta ",
-        " Tabula ";
+        " Tabula ",
+        " Palette ";
     NothingMatchesTui:
         "  Nothing matches.",
         "  Aucun résultat.",
@@ -2140,7 +2405,8 @@ strings! {
         "  Nimic nu se potrivește.",
         "  Nada corresponde.",
         "  Nada corresponde.",
-        "  Nihil congruit.";
+        "  Nihil congruit.",
+        "  Nessun risultato.";
     EnterUseEscBack:
         "Enter to use · Esc to go back",
         "Entrée pour utiliser · Échap pour revenir",
@@ -2148,7 +2414,8 @@ strings! {
         "Enter pentru a folosi · Esc pentru a reveni",
         "Enter para usar · Esc para voltar",
         "Enter para usar · Esc para voltar",
-        "Enter ad utendum · Esc ad redeundum";
+        "Enter ad utendum · Esc ad redeundum",
+        "Invio per usare · Esc per tornare indietro";
     PaletteFooter:
         "↑↓ move · Enter choose · Esc back",
         "↑↓ déplacer · Entrée choisir · Échap retour",
@@ -2156,7 +2423,8 @@ strings! {
         "↑↓ deplasare · Enter alegeți · Esc înapoi",
         "↑↓ mover · Enter escolher · Esc voltar",
         "↑↓ mover · Enter escolher · Esc voltar",
-        "↑↓ move · Enter elige · Esc retro";
+        "↑↓ move · Enter elige · Esc retro",
+        "↑↓ sposta · Invio scegli · Esc indietro";
     ScrollClose:
         "↑↓ Space b scroll · q or Esc close",
         "↑↓ Espace b défiler · q ou Échap fermer",
@@ -2164,7 +2432,8 @@ strings! {
         "↑↓ Spațiu b derulare · q sau Esc închideți",
         "↑↓ Espaço b rolar · q ou Esc fechar",
         "↑↓ Espaço b deslocar · q ou Esc fechar",
-        "↑↓ Spatium b volve · q aut Esc claude";
+        "↑↓ Spatium b volve · q aut Esc claude",
+        "↑↓ Spazio b scorri · q o Esc chiudi";
     ScrollView:
         "↑↓ Space b scroll · r view · q or Esc close",
         "↑↓ Espace b défiler · r vue · q ou Échap fermer",
@@ -2172,7 +2441,8 @@ strings! {
         "↑↓ Spațiu b derulare · r vizualizare · q sau Esc închideți",
         "↑↓ Espaço b rolar · r visualização · q ou Esc fechar",
         "↑↓ Espaço b deslocar · r vista · q ou Esc fechar",
-        "↑↓ Spatium b volve · r conspectus · q aut Esc claude";
+        "↑↓ Spatium b volve · r conspectus · q aut Esc claude",
+        "↑↓ Spazio b scorri · r vista · q o Esc chiudi";
     ScrollOpen:
         "↑↓ scroll · Tab Enter open · r raw data · q or Esc close",
         "↑↓ défiler · Tab Entrée ouvrir · r données brutes · q ou Échap fermer",
@@ -2180,7 +2450,8 @@ strings! {
         "↑↓ derulare · Tab Enter deschideți · r date brute · q sau Esc închideți",
         "↑↓ rolar · Tab Enter abrir · r dados brutos · q ou Esc fechar",
         "↑↓ deslocar · Tab Enter abrir · r dados brutos · q ou Esc fechar",
-        "↑↓ volve · Tab Enter aperi · r data cruda · q aut Esc claude";
+        "↑↓ volve · Tab Enter aperi · r data cruda · q aut Esc claude",
+        "↑↓ scorri · Tab Invio apri · r dati grezzi · q o Esc chiudi";
     NoConversationTui:
         "No conversation open. Enter opens the selected one.",
         "Aucune discussion ouverte. Entrée ouvre celle qui est sélectionnée.",
@@ -2188,7 +2459,8 @@ strings! {
         "Nicio conversație deschisă. Enter o deschide pe cea selectată.",
         "Nenhuma conversa aberta. Enter abre a selecionada.",
         "Nenhuma conversa aberta. Enter abre a selecionada.",
-        "Nullum colloquium apertum. Enter selectum aperit.";
+        "Nullum colloquium apertum. Enter selectum aperit.",
+        "Nessuna conversazione aperta. Invio apre quella selezionata.";
     Keys:
         "Keys",
         "Touches",
@@ -2196,7 +2468,8 @@ strings! {
         "Taste",
         "Teclas",
         "Teclas",
-        "Claves";
+        "Claves",
+        "Tasti";
     NotTested:
         "not tested",
         "non testé",
@@ -2204,7 +2477,8 @@ strings! {
         "netestat",
         "não testada",
         "não testada",
-        "non probata";
+        "non probata",
+        "non verificato";
     SettingsTitle:
         " Settings ",
         " Paramètres ",
@@ -2212,7 +2486,8 @@ strings! {
         " Setări ",
         " Configurações ",
         " Definições ",
-        " Optiones ";
+        " Optiones ",
+        " Impostazioni ";
     SettingsFooter:
         "Tab section · j/k move · Enter change · Esc close",
         "Tab section · j/k déplacer · Entrée changer · Échap fermer",
@@ -2220,7 +2495,8 @@ strings! {
         "Tab secțiune · j/k deplasare · Enter schimbați · Esc închideți",
         "Tab seção · j/k mover · Enter alterar · Esc fechar",
         "Tab secção · j/k mover · Enter alterar · Esc fechar",
-        "Tab sectio · j/k move · Enter muta · Esc claude";
+        "Tab sectio · j/k move · Enter muta · Esc claude",
+        "Tab sezione · j/k sposta · Invio cambia · Esc chiudi";
     AddAccountTitle:
         " Add account ",
         " Ajouter un compte ",
@@ -2228,7 +2504,8 @@ strings! {
         " Adăugați un cont ",
         " Adicionar conta ",
         " Adicionar conta ",
-        " Rationem adde ";
+        " Rationem adde ",
+        " Aggiungi account ";
     Step1:
         "1/4 Provider",
         "1/4 Fournisseur",
@@ -2236,7 +2513,8 @@ strings! {
         "1/4 Furnizor",
         "1/4 Provedor",
         "1/4 Fornecedor",
-        "1/4 Provisor";
+        "1/4 Provisor",
+        "1/4 Provider";
     Step2:
         "2/4 Address",
         "2/4 Adresse",
@@ -2244,7 +2522,8 @@ strings! {
         "2/4 Adresă",
         "2/4 Endereço",
         "2/4 Endereço",
-        "2/4 Inscriptio";
+        "2/4 Inscriptio",
+        "2/4 Indirizzo";
     Step3:
         "3/4 Password",
         "3/4 Mot de passe",
@@ -2252,7 +2531,8 @@ strings! {
         "3/4 Parolă",
         "3/4 Senha",
         "3/4 Palavra-passe",
-        "3/4 Tessera";
+        "3/4 Tessera",
+        "3/4 Password";
     Step4:
         "4/4 Connection",
         "4/4 Connexion",
@@ -2260,7 +2540,8 @@ strings! {
         "4/4 Conexiune",
         "4/4 Conexão",
         "4/4 Ligação",
-        "4/4 Conexio";
+        "4/4 Conexio",
+        "4/4 Connessione";
     ChooseFooter:
         "↑↓ choose · Enter next · Esc cancel",
         "↑↓ choisir · Entrée suivant · Échap annuler",
@@ -2268,7 +2549,8 @@ strings! {
         "↑↓ alegeți · Enter înainte · Esc anulați",
         "↑↓ escolher · Enter avançar · Esc cancelar",
         "↑↓ escolher · Enter seguinte · Esc cancelar",
-        "↑↓ elige · Enter porro · Esc rescinde";
+        "↑↓ elige · Enter porro · Esc rescinde",
+        "↑↓ scegli · Invio avanti · Esc annulla";
     Email:
         "Email",
         "E-mail",
@@ -2276,7 +2558,8 @@ strings! {
         "E-mail",
         "E-mail",
         "E-mail",
-        "Cursus electronicus";
+        "Cursus electronicus",
+        "Email";
     ImapHostPort:
         "IMAP host:port",
         "IMAP hôte:port",
@@ -2284,7 +2567,8 @@ strings! {
         "IMAP gazdă:port",
         "IMAP host:porta",
         "IMAP anfitrião:porta",
-        "IMAP hospes:porta";
+        "IMAP hospes:porta",
+        "IMAP host:porta";
     SmtpHostPort:
         "SMTP host:port",
         "SMTP hôte:port",
@@ -2292,7 +2576,8 @@ strings! {
         "SMTP gazdă:port",
         "SMTP host:porta",
         "SMTP anfitrião:porta",
-        "SMTP hospes:porta";
+        "SMTP hospes:porta",
+        "SMTP host:porta";
     PortsHint:
         "Ports 143 and 587 use STARTTLS, others TLS; add :tls or :starttls to choose.",
         "Les ports 143 et 587 utilisent STARTTLS, les autres TLS ; ajoutez :tls ou :starttls pour choisir.",
@@ -2300,7 +2585,8 @@ strings! {
         "Porturile 143 și 587 folosesc STARTTLS, celelalte TLS; adăugați :tls sau :starttls pentru a alege.",
         "As portas 143 e 587 usam STARTTLS, as demais TLS; adicione :tls ou :starttls para escolher.",
         "As portas 143 e 587 usam STARTTLS, as restantes TLS; acrescente :tls ou :starttls para escolher.",
-        "Portae 143 et 587 STARTTLS adhibent, ceterae TLS; adde :tls aut :starttls ad eligendum.";
+        "Portae 143 et 587 STARTTLS adhibent, ceterae TLS; adde :tls aut :starttls ad eligendum.",
+        "Le porte 143 e 587 usano STARTTLS, le altre TLS; aggiungi :tls o :starttls per scegliere.";
     CtrlFHint:
         "Ctrl+F finds the servers (asks the provider's web server, then Mozilla's list).",
         "Ctrl+F trouve les serveurs (interroge le serveur web du fournisseur, puis la liste de Mozilla).",
@@ -2308,7 +2594,8 @@ strings! {
         "Ctrl+F găsește serverele (întreabă serverul web al furnizorului, apoi lista Mozilla).",
         "Ctrl+F encontra os servidores (consulta o servidor web do provedor e depois a lista da Mozilla).",
         "Ctrl+F encontra os servidores (consulta o servidor web do fornecedor e depois a lista da Mozilla).",
-        "Ctrl+F servitores invenit (servitorem interretialem provisoris, deinde indicem Mozillae interrogat).";
+        "Ctrl+F servitores invenit (servitorem interretialem provisoris, deinde indicem Mozillae interrogat).",
+        "Ctrl+F trova i server (chiede al server web del provider, poi all’elenco di Mozilla).";
     FieldFooter:
         "Tab field · Enter next · Esc back",
         "Tab champ · Entrée suivant · Échap retour",
@@ -2316,7 +2603,8 @@ strings! {
         "Tab câmp · Enter înainte · Esc înapoi",
         "Tab campo · Enter avançar · Esc voltar",
         "Tab campo · Enter seguinte · Esc retroceder",
-        "Tab campus · Enter porro · Esc retro";
+        "Tab campus · Enter porro · Esc retro",
+        "Tab campo · Invio avanti · Esc indietro";
     KeyringTui:
         "It goes to the system keyring, never into dail's files.",
         "Il va dans le trousseau du système, jamais dans les fichiers de dail.",
@@ -2324,7 +2612,8 @@ strings! {
         "Ajunge în portofelul de chei al sistemului, niciodată în fișierele dail.",
         "Vai para o chaveiro do sistema, nunca para os arquivos do dail.",
         "Vai para o porta-chaves do sistema, nunca para os ficheiros do dail.",
-        "In clavarium systematis it, numquam in documenta dail.";
+        "In clavarium systematis it, numquam in documenta dail.",
+        "Va nel portachiavi di sistema, mai nei file di dail.";
     SaveTestFooter:
         "Enter save and test · Esc cancel",
         "Entrée enregistrer et tester · Échap annuler",
@@ -2332,7 +2621,8 @@ strings! {
         "Enter salvați și testați · Esc anulați",
         "Enter salvar e testar · Esc cancelar",
         "Enter guardar e testar · Esc cancelar",
-        "Enter serva et proba · Esc rescinde";
+        "Enter serva et proba · Esc rescinde",
+        "Invio salva e verifica · Esc annulla";
     AddTestFooter:
         "Enter add and test · Esc back",
         "Entrée ajouter et tester · Échap retour",
@@ -2340,7 +2630,8 @@ strings! {
         "Enter adăugați și testați · Esc înapoi",
         "Enter adicionar e testar · Esc voltar",
         "Enter adicionar e testar · Esc retroceder",
-        "Enter adde et proba · Esc retro";
+        "Enter adde et proba · Esc retro",
+        "Invio aggiungi e verifica · Esc indietro";
     ConnectedCap:
         "Connected.",
         "Connecté.",
@@ -2348,7 +2639,8 @@ strings! {
         "Conectat.",
         "Conectado.",
         "Ligado.",
-        "Conexum.";
+        "Conexum.",
+        "Connesso.";
     SyncCloseFooter:
         "Enter syncs now · Esc closes",
         "Entrée synchronise · Échap ferme",
@@ -2356,7 +2648,8 @@ strings! {
         "Enter sincronizează acum · Esc închide",
         "Enter sincroniza agora · Esc fecha",
         "Enter sincroniza agora · Esc fecha",
-        "Enter nunc synchronizat · Esc claudit";
+        "Enter nunc synchronizat · Esc claudit",
+        "Invio sincronizza ora · Esc chiude";
     LoginFailedCap:
         "The login failed:",
         "La connexion a échoué :",
@@ -2364,7 +2657,8 @@ strings! {
         "Autentificarea a eșuat:",
         "O login falhou:",
         "O início de sessão falhou:",
-        "Ingressus defecit:";
+        "Ingressus defecit:",
+        "Accesso non riuscito:";
     PasswordClose:
         "p another password · k close",
         "p autre mot de passe · k fermer",
@@ -2372,7 +2666,8 @@ strings! {
         "p altă parolă · k închideți",
         "p outra senha · k fechar",
         "p outra palavra-passe · k fechar",
-        "p alia tessera · k claude";
+        "p alia tessera · k claude",
+        "p altra password · k chiudi";
     PasswordKeep:
         "p another password · k keep it anyway",
         "p autre mot de passe · k le garder quand même",
@@ -2380,7 +2675,8 @@ strings! {
         "p altă parolă · k păstrați oricum",
         "p outra senha · k manter mesmo assim",
         "p outra palavra-passe · k manter mesmo assim",
-        "p alia tessera · k nihilominus serva";
+        "p alia tessera · k nihilominus serva",
+        "p altra password · k mantieni comunque";
     TestingLogin:
         "Testing the login…",
         "Test de la connexion…",
@@ -2388,7 +2684,8 @@ strings! {
         "Se testează autentificarea…",
         "Testando o login…",
         "A testar o início de sessão…",
-        "Ingressus probatur…";
+        "Ingressus probatur…",
+        "Verifica dell’accesso…";
     QuitConfirm:
         "Quitting cancels the send still in its undo window. q quits, any other key stays",
         "Quitter annule l’envoi encore dans son délai d’annulation. q quitte, toute autre touche reste",
@@ -2396,7 +2693,8 @@ strings! {
         "Ieșirea anulează trimiterea aflată încă în intervalul de anulare. q iese, orice altă tastă rămâne",
         "Sair cancela o envio que ainda está no prazo para desfazer. q sai, qualquer outra tecla fica",
         "Sair cancela o envio que ainda está no prazo de anulação. q sai, qualquer outra tecla fica",
-        "Exitus missionem rescindit quae adhuc in spatio revocandi est. q exit, quaevis alia clavis manet";
+        "Exitus missionem rescindit quae adhuc in spatio revocandi est. q exit, quaevis alia clavis manet",
+        "Uscendo si annulla l’invio che è ancora annullabile. q esce, qualsiasi altro tasto resta";
     PickMailboxTui:
         "Pick a mailbox: g i for the inbox.",
         "Choisissez un dossier : g i pour le courrier entrant.",
@@ -2404,7 +2702,8 @@ strings! {
         "Alegeți un dosar: g i pentru căsuța de intrare.",
         "Escolha uma pasta: g i para a caixa de entrada.",
         "Escolha uma pasta: g i para a caixa de entrada.",
-        "Capsam elige: g i pro capsa acceptorum.";
+        "Capsam elige: g i pro capsa acceptorum.",
+        "Scegli una cartella: g i per la posta in arrivo.";
     PressEnterToAdd:
         "Press Enter to add one here, or run in another shell:",
         "Appuyez sur Entrée pour en ajouter un ici, ou lancez dans un autre terminal :",
@@ -2412,7 +2711,8 @@ strings! {
         "Apăsați Enter pentru a adăuga unul aici sau rulați în alt terminal:",
         "Pressione Enter para adicionar uma aqui, ou execute em outro terminal:",
         "Prima Enter para adicionar uma aqui, ou execute noutro terminal:",
-        "Preme Enter ut hic unam addas, aut in alio terminali exsequere:";
+        "Preme Enter ut hic unam addas, aut in alio terminali exsequere:",
+        "Premi Invio per aggiungerne uno qui, oppure esegui in un’altra shell:";
     AccountShowsUp:
         "The account shows up here once it is added.",
         "Le compte apparaît ici une fois ajouté.",
@@ -2420,7 +2720,8 @@ strings! {
         "Contul apare aici după ce este adăugat.",
         "A conta aparece aqui quando for adicionada.",
         "A conta aparece aqui depois de adicionada.",
-        "Ratio hic apparet postquam addita est.";
+        "Ratio hic apparet postquam addita est.",
+        "L’account appare qui una volta aggiunto.";
     SetEditor:
         "Set $VISUAL or $EDITOR to write the body in your editor",
         "Définissez $VISUAL ou $EDITOR pour écrire le message dans votre éditeur",
@@ -2428,7 +2729,8 @@ strings! {
         "Setați $VISUAL sau $EDITOR pentru a scrie mesajul în editorul dvs.",
         "Defina $VISUAL ou $EDITOR para escrever a mensagem no seu editor",
         "Defina $VISUAL ou $EDITOR para escrever a mensagem no seu editor",
-        "$VISUAL aut $EDITOR constitue ut epistulam in editore tuo scribas";
+        "$VISUAL aut $EDITOR constitue ut epistulam in editore tuo scribas",
+        "Imposta $VISUAL o $EDITOR per scrivere il testo nel tuo editor";
     StillHere:
         "Still here; the send goes out when its window closes.",
         "Toujours là ; l’envoi part à la fin de son délai.",
@@ -2436,7 +2738,8 @@ strings! {
         "Încă aici; mesajul pleacă la încheierea intervalului.",
         "Ainda aqui; o envio sai quando o prazo terminar.",
         "Ainda aqui; o envio sai quando o prazo terminar.",
-        "Adhuc hic; missio abit cum spatium finitur.";
+        "Adhuc hic; missio abit cum spatium finitur.",
+        "dail è ancora aperto; il messaggio parte allo scadere del tempo per annullare.";
     MouseOn:
         "Mouse on: tap to select, swipe to scroll",
         "Souris active : touchez pour sélectionner, glissez pour défiler",
@@ -2444,7 +2747,8 @@ strings! {
         "Mouse activ: atingeți pentru a selecta, glisați pentru a derula",
         "Mouse ativado: toque para selecionar, deslize para rolar",
         "Rato ativado: toque para selecionar, deslize para deslocar",
-        "Mus activus: tange ut seligas, verre ut volvas";
+        "Mus activus: tange ut seligas, verre ut volvas",
+        "Mouse attivo: tocca per selezionare, scorri per muoverti";
     MouseOff:
         "Mouse off: select text with the terminal; m turns it back on",
         "Souris inactive : sélectionnez le texte avec le terminal ; m la réactive",
@@ -2452,7 +2756,8 @@ strings! {
         "Mouse inactiv: selectați textul cu terminalul; m îl reactivează",
         "Mouse desativado: selecione o texto com o terminal; m o reativa",
         "Rato desativado: selecione o texto com o terminal; m reativa-o",
-        "Mus inactivus: textum terminali selige; m eum restituit";
+        "Mus inactivus: textum terminali selige; m eum restituit",
+        "Mouse disattivato: seleziona il testo con il terminale; m lo riattiva";
     HelpNote:
         "Problems, the keys of the registry, the TUI's own. q, Esc or ? closes.",
         "Problèmes, touches du registre, touches du terminal. q, Échap ou ? ferme.",
@@ -2460,7 +2765,8 @@ strings! {
         "Probleme, tastele registrului și cele ale terminalului. q, Esc sau ? închide.",
         "Problemas, as teclas do registro e as do próprio terminal. q, Esc ou ? fecha.",
         "Problemas, as teclas do registo e as do próprio terminal. q, Esc ou ? fecha.",
-        "Difficultates, claves indicis et propriae terminalis. q, Esc aut ? claudit.";
+        "Difficultates, claves indicis et propriae terminalis. q, Esc aut ? claudit.",
+        "Problemi, i tasti del registro e quelli propri del terminale. q, Esc o ? chiude.";
     TerminalTooSmall:
         "Terminal too small",
         "Terminal trop petit",
@@ -2468,7 +2774,8 @@ strings! {
         "Terminal prea mic",
         "Terminal pequeno demais",
         "Terminal demasiado pequeno",
-        "Terminale nimis parvum";
+        "Terminale nimis parvum",
+        "Terminale troppo piccolo";
     Mailboxes:
         "Mailboxes",
         "Dossiers",
@@ -2476,7 +2783,8 @@ strings! {
         "Dosare",
         "Pastas",
         "Pastas",
-        "Capsae";
+        "Capsae",
+        "Cartelle";
     Message:
         "Message",
         "Message",
@@ -2484,7 +2792,8 @@ strings! {
         "Mesaj",
         "Mensagem",
         "Mensagem",
-        "Epistula";
+        "Epistula",
+        "Messaggio";
     Draft:
         "Draft",
         "Brouillon",
@@ -2492,7 +2801,8 @@ strings! {
         "Ciornă",
         "Rascunho",
         "Rascunho",
-        "Adumbratio";
+        "Adumbratio",
+        "Bozza";
     Conversations:
         "Conversations",
         "Discussions",
@@ -2500,7 +2810,8 @@ strings! {
         "Conversații",
         "Conversas",
         "Conversas",
-        "Colloquia";
+        "Colloquia",
+        "Conversazioni";
     FocusFooter:
         "Focus · palette: Exit focus",
         "Focus · palette : Exit focus",
@@ -2508,7 +2819,8 @@ strings! {
         "Concentrare · paletă: Exit focus",
         "Foco · paleta: Exit focus",
         "Foco · paleta: Exit focus",
-        "Intentio · tabula: Exit focus";
+        "Intentio · tabula: Exit focus",
+        "Concentrazione · palette: Esci dalla concentrazione";
     OfflineSuffix:
         " offline",
         " hors ligne",
@@ -2516,7 +2828,8 @@ strings! {
         " offline",
         " offline",
         " offline",
-        " sine conexione";
+        " sine conexione",
+        " offline";
     FixPalettePassword:
         " (palette: Change account password)",
         " (palette : Change account password)",
@@ -2524,7 +2837,8 @@ strings! {
         " (paletă: Change account password)",
         " (paleta: Change account password)",
         " (paleta: Change account password)",
-        " (tabula: Change account password)";
+        " (tabula: Change account password)",
+        " (palette: Cambia la password dell’account)";
     FixPaletteSync:
         " (palette: Sync now)",
         " (palette : Sync now)",
@@ -2532,7 +2846,8 @@ strings! {
         " (paletă: Sync now)",
         " (paleta: Sync now)",
         " (paleta: Sync now)",
-        " (tabula: Sync now)";
+        " (tabula: Sync now)",
+        " (palette: Sincronizza ora)";
     FixPaletteTest:
         " (palette: Test account connection)",
         " (palette : Test account connection)",
@@ -2540,7 +2855,8 @@ strings! {
         " (paletă: Test account connection)",
         " (paleta: Test account connection)",
         " (paleta: Test account connection)",
-        " (tabula: Test account connection)";
+        " (tabula: Test account connection)",
+        " (palette: Verifica la connessione dell’account)";
     UpdatesQuestion:
         "Check for updates? (settings: update_checks)",
         "Rechercher des mises à jour ? (paramètres : update_checks)",
@@ -2548,7 +2864,8 @@ strings! {
         "Căutați actualizări? (setări: update_checks)",
         "Procurar atualizações? (configurações: update_checks)",
         "Procurar atualizações? (definições: update_checks)",
-        "Renovationes quaerere? (optiones: update_checks)";
+        "Renovationes quaerere? (optiones: update_checks)",
+        "Cercare aggiornamenti? (impostazioni: update_checks)";
     HelpHint:
         "? help",
         "? aide",
@@ -2556,7 +2873,8 @@ strings! {
         "? ajutor",
         "? ajuda",
         "? ajuda",
-        "? auxilium";
+        "? auxilium",
+        "? aiuto";
     Problems:
         "Problems\n",
         "Problèmes\n",
@@ -2564,7 +2882,8 @@ strings! {
         "Probleme\n",
         "Problemas\n",
         "Problemas\n",
-        "Difficultates\n";
+        "Difficultates\n",
+        "Problemi\n";
     FolderList:
         "{name} folders",
         "Dossiers de {name}",
@@ -2572,7 +2891,8 @@ strings! {
         "Dosarele {name}",
         "Pastas de {name}",
         "Pastas de {name}",
-        "Capsae {name}";
+        "Capsae {name}",
+        "Cartelle di {name}";
     SubfolderList:
         "{name} subfolders",
         "Sous-dossiers de {name}",
@@ -2580,7 +2900,8 @@ strings! {
         "Subdosarele {name}",
         "Subpastas de {name}",
         "Subpastas de {name}",
-        "Subcapsae {name}";
+        "Subcapsae {name}",
+        "Sottocartelle di {name}";
     ShowHidden:
         "Show hidden ({n})",
         "Afficher les masqués ({n})",
@@ -2588,7 +2909,8 @@ strings! {
         "Afișați ascunsele ({n})",
         "Mostrar ocultas ({n})",
         "Mostrar ocultas ({n})",
-        "Occultas monstra ({n})";
+        "Occultas monstra ({n})",
+        "Mostra nascoste ({n})";
     ChangesWait:
         "{n} change(s) wait for the server",
         "{n} modification(s) en attente du serveur",
@@ -2596,7 +2918,8 @@ strings! {
         "{n} modificare(i) așteaptă serverul",
         "{n} alteração(ões) aguardam o servidor",
         "{n} alteração(ões) aguardam o servidor",
-        "{n} mutatio(nes) servitorem exspectant";
+        "{n} mutatio(nes) servitorem exspectant",
+        "{n} modifica/modifiche in attesa del server";
     CollapseWhat:
         "Collapse {what}",
         "Réduire {what}",
@@ -2604,7 +2927,8 @@ strings! {
         "Restrângeți {what}",
         "Recolher {what}",
         "Recolher {what}",
-        "Contrahe {what}";
+        "Contrahe {what}",
+        "Comprimi {what}";
     ExpandWhat:
         "Expand {what}",
         "Développer {what}",
@@ -2612,7 +2936,8 @@ strings! {
         "Extindeți {what}",
         "Expandir {what}",
         "Expandir {what}",
-        "Expande {what}";
+        "Expande {what}",
+        "Espandi {what}";
     FetchingOlder:
         "Fetching older mail: {cached} of {wanted} cached",
         "Récupération du courrier ancien : {cached} sur {wanted} en cache",
@@ -2620,7 +2945,8 @@ strings! {
         "Se descarcă e-mailurile mai vechi: {cached} din {wanted} în cache",
         "Baixando e-mails antigos: {cached} de {wanted} em cache",
         "A transferir correio antigo: {cached} de {wanted} em cache",
-        "Epistulae veteres deprimuntur: {cached} ex {wanted} in memoria";
+        "Epistulae veteres deprimuntur: {cached} ex {wanted} in memoria",
+        "Recupero della posta meno recente: {cached} di {wanted} in cache";
     SyncNowKeys:
         "Sync now ({keys})",
         "Synchroniser ({keys})",
@@ -2628,7 +2954,8 @@ strings! {
         "Sincronizați acum ({keys})",
         "Sincronizar agora ({keys})",
         "Sincronizar agora ({keys})",
-        "Nunc synchroniza ({keys})";
+        "Nunc synchroniza ({keys})",
+        "Sincronizza ora ({keys})";
     DraftSaveFailed:
         "Draft save failed: {error}",
         "Échec de l’enregistrement du brouillon : {error}",
@@ -2636,7 +2963,8 @@ strings! {
         "Salvarea ciornei a eșuat: {error}",
         "Falha ao salvar o rascunho: {error}",
         "Falha ao guardar o rascunho: {error}",
-        "Adumbratio servari non potuit: {error}";
+        "Adumbratio servari non potuit: {error}",
+        "Salvataggio della bozza non riuscito: {error}";
     NotSent:
         "Not sent: {error}",
         "Non envoyé : {error}",
@@ -2644,7 +2972,8 @@ strings! {
         "Netrimis: {error}",
         "Não enviada: {error}",
         "Não enviada: {error}",
-        "Non missa: {error}";
+        "Non missa: {error}",
+        "Non inviato: {error}";
     RemoveName:
         "Remove {name}",
         "Retirer {name}",
@@ -2652,7 +2981,8 @@ strings! {
         "Eliminați {name}",
         "Remover {name}",
         "Remover {name}",
-        "Remove {name}";
+        "Remove {name}",
+        "Rimuovi {name}";
     SearchTitle:
         "Search: {query}",
         "Recherche : {query}",
@@ -2660,7 +2990,8 @@ strings! {
         "Căutare: {query}",
         "Pesquisa: {query}",
         "Pesquisa: {query}",
-        "Quaestio: {query}";
+        "Quaestio: {query}",
+        "Ricerca: {query}";
     UnreadCount:
         "{n} unread",
         "{n} non lus",
@@ -2668,7 +2999,8 @@ strings! {
         "{n} necitite",
         "{n} não lidas",
         "{n} não lidas",
-        "{n} non lecta";
+        "{n} non lecta",
+        "{n} non letti";
     CheckedCount:
         "{n} checked",
         "{n} cochés",
@@ -2676,7 +3008,8 @@ strings! {
         "{n} bifate",
         "{n} marcadas",
         "{n} marcadas",
-        "{n} signata";
+        "{n} signata",
+        "{n} selezionate";
     LabelConversation:
         "{label} conversation",
         "{label} la discussion",
@@ -2684,7 +3017,8 @@ strings! {
         "{label} conversația",
         "{label} a conversa",
         "{label} a conversa",
-        "{label} colloquium";
+        "{label} colloquium",
+        "{label} la conversazione";
     HideWhat:
         "Hide {what}",
         "Masquer {what}",
@@ -2692,7 +3026,8 @@ strings! {
         "Ascundeți {what}",
         "Ocultar {what}",
         "Ocultar {what}",
-        "Cela {what}";
+        "Cela {what}",
+        "Nascondi {what}";
     ShowWhat:
         "Show {what}",
         "Afficher {what}",
@@ -2700,7 +3035,8 @@ strings! {
         "Afișați {what}",
         "Mostrar {what}",
         "Mostrar {what}",
-        "Monstra {what}";
+        "Monstra {what}",
+        "Mostra {what}";
     NOfM:
         "{n} of {m}",
         "{n} sur {m}",
@@ -2708,7 +3044,8 @@ strings! {
         "{n} din {m}",
         "{n} de {m}",
         "{n} de {m}",
-        "{n} ex {m}";
+        "{n} ex {m}",
+        "{n} di {m}";
     MessagesCount:
         "{n} MESSAGES",
         "{n} MESSAGES",
@@ -2716,7 +3053,8 @@ strings! {
         "{n} MESAJE",
         "{n} MENSAGENS",
         "{n} MENSAGENS",
-        "{n} EPISTULAE";
+        "{n} EPISTULAE",
+        "{n} MESSAGGI";
     ExpandMessage:
         "Expand message from {from}",
         "Développer le message de {from}",
@@ -2724,7 +3062,8 @@ strings! {
         "Extindeți mesajul de la {from}",
         "Expandir a mensagem de {from}",
         "Expandir a mensagem de {from}",
-        "Epistulam a {from} expande";
+        "Epistulam a {from} expande",
+        "Espandi il messaggio di {from}";
     CollapseMessage:
         "Collapse message from {from}",
         "Réduire le message de {from}",
@@ -2732,7 +3071,8 @@ strings! {
         "Restrângeți mesajul de la {from}",
         "Recolher a mensagem de {from}",
         "Recolher a mensagem de {from}",
-        "Epistulam a {from} contrahe";
+        "Epistulam a {from} contrahe",
+        "Comprimi il messaggio di {from}";
     ToList:
         "to {to}",
         "pour {to}",
@@ -2740,7 +3080,8 @@ strings! {
         "către {to}",
         "para {to}",
         "para {to}",
-        "ad {to}";
+        "ad {to}",
+        "a {to}";
     BodyFailed:
         "The body could not be downloaded: {error}",
         "Le message n’a pas pu être téléchargé : {error}",
@@ -2748,7 +3089,8 @@ strings! {
         "Mesajul nu a putut fi descărcat: {error}",
         "Não foi possível baixar a mensagem: {error}",
         "Não foi possível transferir a mensagem: {error}",
-        "Epistula deprimi non potuit: {error}";
+        "Epistula deprimi non potuit: {error}",
+        "Impossibile scaricare il testo: {error}";
     BodyFailedPull:
         "The body could not be downloaded: {error}. Pull down to try again.",
         "Le message n’a pas pu être téléchargé : {error}. Tirez vers le bas pour réessayer.",
@@ -2756,7 +3098,8 @@ strings! {
         "Mesajul nu a putut fi descărcat: {error}. Trageți în jos pentru a încerca din nou.",
         "Não foi possível baixar a mensagem: {error}. Puxe para baixo para tentar de novo.",
         "Não foi possível transferir a mensagem: {error}. Puxe para baixo para tentar novamente.",
-        "Epistula deprimi non potuit: {error}. Deorsum trahe ut iterum temptes.";
+        "Epistula deprimi non potuit: {error}. Deorsum trahe ut iterum temptes.",
+        "Impossibile scaricare il testo: {error}. Trascina verso il basso per riprovare.";
     WaitingForConnection:
         "Waiting for the connection",
         "En attente de la connexion",
@@ -2764,7 +3107,8 @@ strings! {
         "Se așteaptă conexiunea",
         "Aguardando a conexão",
         "À espera da ligação",
-        "Conexio exspectatur";
+        "Conexio exspectatur",
+        "In attesa della connessione";
     ActionFrom:
         "{action} from {sender}",
         "{action} de {sender}",
@@ -2772,7 +3116,8 @@ strings! {
         "{action} de la {sender}",
         "{action} de {sender}",
         "{action} de {sender}",
-        "{action} a {sender}";
+        "{action} a {sender}",
+        "{action} da {sender}";
     LinksCount:
         "Links ({n})",
         "Liens ({n})",
@@ -2780,7 +3125,8 @@ strings! {
         "Linkuri ({n})",
         "Links ({n})",
         "Ligações ({n})",
-        "Nexus ({n})";
+        "Nexus ({n})",
+        "Link ({n})";
     OpenInBrowser:
         "Open in your browser:\n{url}",
         "Ouvrir dans votre navigateur :\n{url}",
@@ -2788,7 +3134,8 @@ strings! {
         "Deschideți în browser:\n{url}",
         "Abrir no navegador:\n{url}",
         "Abrir no navegador:\n{url}",
-        "In navigatro aperi:\n{url}";
+        "In navigatro aperi:\n{url}",
+        "Apri nel browser:\n{url}";
     FailedError:
         "failed: {error}",
         "échec : {error}",
@@ -2796,7 +3143,8 @@ strings! {
         "eșuat: {error}",
         "falhou: {error}",
         "falhou: {error}",
-        "defecit: {error}";
+        "defecit: {error}",
+        "non riuscito: {error}";
     RemoveAccountCache:
         "Remove {email} and its mail cache",
         "Supprimer {email} et son cache de courrier",
@@ -2804,7 +3152,8 @@ strings! {
         "Eliminați {email} și memoria cache de e-mail",
         "Remover {email} e seu cache de e-mail",
         "Remover {email} e a sua cache de correio",
-        "Remove {email} et memoriam eius epistularum";
+        "Remove {email} et memoriam eius epistularum",
+        "Rimuovi {email} e la sua cache di posta";
     ChangeKeysOf:
         "Change the keys of {name}",
         "Changer les touches de {name}",
@@ -2812,7 +3161,8 @@ strings! {
         "Schimbați tastele pentru {name}",
         "Alterar as teclas de {name}",
         "Alterar as teclas de {name}",
-        "Claves {name} muta";
+        "Claves {name} muta",
+        "Cambia i tasti di {name}";
     TestConnection:
         "{email}  Connection",
         "{email}  Connexion",
@@ -2820,7 +3170,8 @@ strings! {
         "{email}  Conexiune",
         "{email}  Conexão",
         "{email}  Ligação",
-        "{email}  Conexio";
+        "{email}  Conexio",
+        "{email}  Connessione";
     FoundAt:
         "Found at {source}",
         "Trouvé sur {source}",
@@ -2828,7 +3179,8 @@ strings! {
         "Găsit la {source}",
         "Encontrado em {source}",
         "Encontrado em {source}",
-        "Inventum apud {source}";
+        "Inventum apud {source}",
+        "Trovato in {source}";
     NotFound:
         "Not found ({error}); enter them yourself.",
         "Introuvable ({error}) ; saisissez-les vous-même.",
@@ -2836,7 +3188,8 @@ strings! {
         "Negăsit ({error}); introduceți-le manual.",
         "Não encontrado ({error}); digite-os você mesmo.",
         "Não encontrado ({error}); introduza-os manualmente.",
-        "Non inventum ({error}); ipse ea insere.";
+        "Non inventum ({error}); ipse ea insere.",
+        "Non trovato ({error}); inseriscili a mano.";
     SigningIn:
         "Signing in to {email}…",
         "Connexion à {email}…",
@@ -2844,7 +3197,8 @@ strings! {
         "Se face autentificarea pentru {email}…",
         "Entrando em {email}…",
         "A iniciar sessão em {email}…",
-        "Ingressus in {email}…";
+        "Ingressus in {email}…",
+        "Accesso a {email}…";
     LoginFailedError:
         "The login failed: {error}",
         "La connexion a échoué : {error}",
@@ -2852,7 +3206,8 @@ strings! {
         "Autentificarea a eșuat: {error}",
         "O login falhou: {error}",
         "O início de sessão falhou: {error}",
-        "Ingressus defecit: {error}";
+        "Ingressus defecit: {error}",
+        "Accesso non riuscito: {error}";
     NMessages:
         "{n} messages",
         "{n} messages",
@@ -2860,7 +3215,8 @@ strings! {
         "{n} mesaje",
         "{n} mensagens",
         "{n} mensagens",
-        "{n} epistulae";
+        "{n} epistulae",
+        "{n} messaggi";
     FromName:
         "from {from}",
         "de {from}",
@@ -2868,7 +3224,8 @@ strings! {
         "de la {from}",
         "de {from}",
         "de {from}",
-        "a {from}";
+        "a {from}",
+        "da {from}";
     NFiles:
         "{n} files",
         "{n} fichiers",
@@ -2876,7 +3233,8 @@ strings! {
         "{n} fișiere",
         "{n} arquivos",
         "{n} ficheiros",
-        "{n} documenta";
+        "{n} documenta",
+        "{n} file";
     AttachmentsSummary:
         "Attachments ({files} · {size})",
         "Pièces jointes ({files} · {size})",
@@ -2884,7 +3242,8 @@ strings! {
         "Atașamente ({files} · {size})",
         "Anexos ({files} · {size})",
         "Anexos ({files} · {size})",
-        "Adiuncta ({files} · {size})";
+        "Adiuncta ({files} · {size})",
+        "Allegati ({files} · {size})";
     SavingInto:
         "Saving into {dir}…",
         "Enregistrement dans {dir}…",
@@ -2892,7 +3251,8 @@ strings! {
         "Se salvează în {dir}…",
         "Salvando em {dir}…",
         "A guardar em {dir}…",
-        "In {dir} servatur…";
+        "In {dir} servatur…",
+        "Salvataggio in {dir}…";
     SaveFailed:
         "Could not save the attachments: {error}",
         "Impossible d’enregistrer les pièces jointes : {error}",
@@ -2900,7 +3260,8 @@ strings! {
         "Atașamentele nu au putut fi salvate: {error}",
         "Não foi possível salvar os anexos: {error}",
         "Não foi possível guardar os anexos: {error}",
-        "Adiuncta servari non potuerunt: {error}";
+        "Adiuncta servari non potuerunt: {error}",
+        "Impossibile salvare gli allegati: {error}";
     NoPreview:
         "No preview: {error}",
         "Pas d’aperçu : {error}",
@@ -2908,7 +3269,8 @@ strings! {
         "Fără previzualizare: {error}",
         "Sem prévia: {error}",
         "Sem pré-visualização: {error}",
-        "Nulla praevisio: {error}";
+        "Nulla praevisio: {error}",
+        "Nessuna anteprima: {error}";
     SavedAs:
         "Saved as {name}",
         "Enregistré sous {name}",
@@ -2916,7 +3278,8 @@ strings! {
         "Salvat ca {name}",
         "Salvo como {name}",
         "Guardado como {name}",
-        "Servatum ut {name}";
+        "Servatum ut {name}",
+        "Salvato come {name}";
     SavedFiles:
         "Saved {n} files: {names}",
         "{n} fichiers enregistrés : {names}",
@@ -2924,7 +3287,8 @@ strings! {
         "{n} fișiere salvate: {names}",
         "{n} arquivos salvos: {names}",
         "{n} ficheiros guardados: {names}",
-        "{n} documenta servata: {names}";
+        "{n} documenta servata: {names}",
+        "{n} file salvati: {names}";
     AgentRequest:
         "Agent request: send {what} — check it before approving",
         "Demande d’agent : envoyer {what} — vérifiez avant d’approuver",
@@ -2932,7 +3296,8 @@ strings! {
         "Cerere de la un agent: trimiterea {what}; verificați înainte de a aproba",
         "Solicitação de agente: enviar {what}; confira antes de aprovar",
         "Pedido de agente: enviar {what}; verifique antes de aprovar",
-        "Petitio agentis: mittere {what}; inspice antequam probes";
+        "Petitio agentis: mittere {what}; inspice antequam probes",
+        "Richiesta di un agente: inviare {what}. Controlla prima di approvare";
     AgentWantsSend:
         "! An agent wants to send {what}",
         "! Un agent veut envoyer {what}",
@@ -2940,7 +3305,8 @@ strings! {
         "! Un agent vrea să trimită {what}",
         "! Um agente quer enviar {what}",
         "! Um agente quer enviar {what}",
-        "! Agens mittere vult {what}";
+        "! Agens mittere vult {what}",
+        "! Un agente vuole inviare {what}";
     ApprovalsHintTui:
         " — Ctrl+K, “Show send requests”",
         " — Ctrl+K, « Show send requests »",
@@ -2948,7 +3314,8 @@ strings! {
         " — Ctrl+K, „Show send requests”",
         " — Ctrl+K, “Show send requests”",
         " — Ctrl+K, “Show send requests”",
-        " — Ctrl+K, «Show send requests»";
+        " — Ctrl+K, «Show send requests»",
+        " — Ctrl+K, «Mostra le richieste di invio»";
     SendNowQuestion:
         "Send “{subject}” now? y sends (with the undo window), any other key doesn't",
         "Envoyer « {subject} » maintenant ? y envoie (avec le délai d’annulation), toute autre touche non",
@@ -2956,7 +3323,8 @@ strings! {
         "Trimiteți „{subject}” acum? y trimite (cu intervalul de anulare), orice altă tastă nu",
         "Enviar “{subject}” agora? y envia (com o prazo para desfazer), qualquer outra tecla não",
         "Enviar “{subject}” agora? y envia (com o prazo de anulação), qualquer outra tecla não",
-        "Nunc mittere «{subject}»? y mittit (cum spatio revocandi), quaevis alia clavis non";
+        "Nunc mittere «{subject}»? y mittit (cum spatio revocandi), quaevis alia clavis non",
+        "Inviare «{subject}» ora? y invia (con il tempo per annullare), qualsiasi altro tasto no";
     FromLine:
         "  From: {from}",
         "  De : {from}",
@@ -2964,7 +3332,8 @@ strings! {
         "  De la: {from}",
         "  De: {from}",
         "  De: {from}",
-        "  A: {from}";
+        "  A: {from}",
+        "  Da: {from}";
     SubjectLine:
         "Subject: {subject}",
         "Objet : {subject}",
@@ -2972,7 +3341,8 @@ strings! {
         "Subiect: {subject}",
         "Assunto: {subject}",
         "Assunto: {subject}",
-        "Res: {subject}";
+        "Res: {subject}",
+        "Oggetto: {subject}";
     FromHeader:
         "From: {from}",
         "De : {from}",
@@ -2980,7 +3350,8 @@ strings! {
         "De la: {from}",
         "De: {from}",
         "De: {from}",
-        "A: {from}";
+        "A: {from}",
+        "Da: {from}";
     DateLine:
         "In: {mailbox}",
         "Dans : {mailbox}",
@@ -2988,6 +3359,7 @@ strings! {
         "În: {mailbox}",
         "Em: {mailbox}",
         "Em: {mailbox}",
+        "In: {mailbox}",
         "In: {mailbox}";
     AttachmentsCount:
         "Attachments ({n})",
@@ -2996,7 +3368,8 @@ strings! {
         "Atașamente ({n})",
         "Anexos ({n})",
         "Anexos ({n})",
-        "Adiuncta ({n})";
+        "Adiuncta ({n})",
+        "Allegati ({n})";
     ChangePasswordOf:
         "Change the password · {email}",
         "Changer le mot de passe · {email}",
@@ -3004,7 +3377,8 @@ strings! {
         "Schimbați parola · {email}",
         "Alterar a senha · {email}",
         "Alterar a palavra-passe · {email}",
-        "Tesseram muta · {email}";
+        "Tesseram muta · {email}",
+        "Cambia la password · {email}";
     AddAccountStep:
         "Add account · {step}",
         "Ajouter un compte · {step}",
@@ -3012,7 +3386,8 @@ strings! {
         "Adăugați un cont · {step}",
         "Adicionar conta · {step}",
         "Adicionar conta · {step}",
-        "Rationem adde · {step}";
+        "Rationem adde · {step}",
+        "Aggiungi account · {step}";
     FoundFill:
         "Found at {source}: {imap} and {smtp}. Ctrl+F fills them in.",
         "Trouvé sur {source} : {imap} et {smtp}. Ctrl+F les remplit.",
@@ -3020,7 +3395,8 @@ strings! {
         "Găsit la {source}: {imap} și {smtp}. Ctrl+F le completează.",
         "Encontrado em {source}: {imap} e {smtp}. Ctrl+F os preenche.",
         "Encontrado em {source}: {imap} e {smtp}. Ctrl+F preenche-os.",
-        "Inventum apud {source}: {imap} et {smtp}. Ctrl+F ea implet.";
+        "Inventum apud {source}: {imap} et {smtp}. Ctrl+F ea implet.",
+        "Trovati in {source}: {imap} e {smtp}. Ctrl+F li inserisce.";
     EditorFailed:
         "The editor failed: {reason}",
         "L’éditeur a échoué : {reason}",
@@ -3028,7 +3404,8 @@ strings! {
         "Editorul a eșuat: {reason}",
         "O editor falhou: {reason}",
         "O editor falhou: {reason}",
-        "Editor defecit: {reason}";
+        "Editor defecit: {reason}",
+        "Errore dell’editor: {reason}";
     TitleFocus:
         "{title} · Focus",
         "{title} · Focus",
@@ -3036,7 +3413,8 @@ strings! {
         "{title} · Concentrare",
         "{title} · Foco",
         "{title} · Foco",
-        "{title} · Intentio";
+        "{title} · Intentio",
+        "{title} · Concentrazione";
     TitleOnly:
         "{title} · only {only}",
         "{title} · seulement {only}",
@@ -3044,7 +3422,8 @@ strings! {
         "{title} · doar {only}",
         "{title} · só {only}",
         "{title} · só {only}",
-        "{title} · tantum {only}";
+        "{title} · tantum {only}",
+        "{title} · solo {only}";
     SendingCancel:
         "{sending} · z cancels",
         "{sending} · z annule",
@@ -3052,7 +3431,8 @@ strings! {
         "{sending} · z anulează",
         "{sending} · z cancela",
         "{sending} · z cancela",
-        "{sending} · z rescindit";
+        "{sending} · z rescindit",
+        "{sending} · z annulla";
     MoreDetails:
         " (+{n} more, ? for details)",
         " (+{n} autres, ? pour les détails)",
@@ -3060,7 +3440,8 @@ strings! {
         " (+{n} în plus, ? pentru detalii)",
         " (+{n} outros, ? para detalhes)",
         " (+{n} outros, ? para detalhes)",
-        " (+{n} alia, ? ad singula)";
+        " (+{n} alia, ? ad singula)",
+        " (altri {n}, ? per i dettagli)";
     RetryPalette:
         "{text} (retry: palette)",
         "{text} (réessayer : palette)",
@@ -3068,7 +3449,8 @@ strings! {
         "{text} (reîncercați: paletă)",
         "{text} (tentar de novo: paleta)",
         "{text} (tentar de novo: paleta)",
-        "{text} (iterum conare: tabula)";
+        "{text} (iterum conare: tabula)",
+        "{text} (riprova: palette)";
     UndoLabel:
         "“{label}” z undo",
         "« {label} » z annuler",
@@ -3076,7 +3458,8 @@ strings! {
         "„{label}” z anulați",
         "“{label}” z desfazer",
         "“{label}” z anular",
-        "«{label}» z revoca";
+        "«{label}» z revoca",
+        "«{label}» z annulla";
     BadgeSettings:
         "{badge} (settings)",
         "{badge} (paramètres)",
@@ -3084,7 +3467,8 @@ strings! {
         "{badge} (setări)",
         "{badge} (configurações)",
         "{badge} (definições)",
-        "{badge} (optiones)";
+        "{badge} (optiones)",
+        "{badge} (impostazioni)";
     PresetGmailHint:
         "Needs an App Password (2-Step Verification on).",
         "Nécessite un mot de passe d’application (validation en deux étapes activée).",
@@ -3092,7 +3476,8 @@ strings! {
         "Necesită o parolă pentru aplicații (cu verificarea în doi pași activată).",
         "Precisa de uma senha de app (verificação em duas etapas ativada).",
         "Precisa de uma palavra-passe de aplicação (validação em dois passos ativada).",
-        "Tesseram applicationis requirit (verificatione duplici activa).";
+        "Tesseram applicationis requirit (verificatione duplici activa).",
+        "Richiede una password per le app (con la verifica in due passaggi attiva).";
     PresetHostingerHint:
         "Your mailbox password.",
         "Le mot de passe de votre compte.",
@@ -3100,7 +3485,8 @@ strings! {
         "Parola căsuței dvs. poștale.",
         "A senha da sua caixa de correio.",
         "A palavra-passe da sua caixa de correio.",
-        "Tessera capsae tuae epistularum.";
+        "Tessera capsae tuae epistularum.",
+        "La password della tua casella.";
     PresetCustomHint:
         "Enter the servers yourself.",
         "Saisissez les serveurs vous-même.",
@@ -3108,8 +3494,10 @@ strings! {
         "Introduceți serverele manual.",
         "Digite os servidores você mesmo.",
         "Introduza os servidores manualmente.",
-        "Servitores ipse insere.";
+        "Servitores ipse insere.",
+        "Inserisci i server a mano.";
     PresetGmail:
+        "Gmail",
         "Gmail",
         "Gmail",
         "Gmail",
@@ -3124,6 +3512,7 @@ strings! {
         "Hostinger Mail",
         "Hostinger Mail",
         "Hostinger Mail",
+        "Hostinger Mail",
         "Hostinger Mail";
     PresetOther:
         "Other IMAP / SMTP",
@@ -3132,7 +3521,8 @@ strings! {
         "Alt IMAP / SMTP",
         "Outro IMAP / SMTP",
         "Outro IMAP / SMTP",
-        "Alius IMAP / SMTP";
+        "Alius IMAP / SMTP",
+        "Altro IMAP / SMTP";
     HintChoose:
         "choose",
         "choisir",
@@ -3140,7 +3530,8 @@ strings! {
         "alegeți",
         "escolher",
         "escolher",
-        "elige";
+        "elige",
+        "scegli";
     HintBack:
         "back",
         "retour",
@@ -3148,7 +3539,8 @@ strings! {
         "înapoi",
         "voltar",
         "retroceder",
-        "retro";
+        "retro",
+        "indietro";
     HintOpen:
         "open",
         "ouvrir",
@@ -3156,7 +3548,8 @@ strings! {
         "deschideți",
         "abrir",
         "abrir",
-        "aperi";
+        "aperi",
+        "apri";
     HintEverything:
         "everything",
         "tout",
@@ -3164,7 +3557,8 @@ strings! {
         "tot",
         "tudo",
         "tudo",
-        "omnia";
+        "omnia",
+        "tutto";
     HintNext:
         "next",
         "suivant",
@@ -3172,7 +3566,8 @@ strings! {
         "următorul",
         "próximo",
         "seguinte",
-        "sequens";
+        "sequens",
+        "successivo";
     HintPrevious:
         "previous",
         "précédent",
@@ -3180,7 +3575,8 @@ strings! {
         "anteriorul",
         "anterior",
         "anterior",
-        "prius";
+        "prius",
+        "precedente";
     HintSelect:
         "select",
         "sélectionner",
@@ -3188,7 +3584,8 @@ strings! {
         "selectați",
         "selecionar",
         "selecionar",
-        "selige";
+        "selige",
+        "seleziona";
     ToLabel:
         "To",
         "Pour",
@@ -3196,7 +3593,8 @@ strings! {
         "Către",
         "Para",
         "Para",
-        "Ad";
+        "Ad",
+        "A";
     ReleaseNotes:
         "  release notes",
         "  notes de version",
@@ -3204,7 +3602,8 @@ strings! {
         "  note de lansare",
         "  notas da versão",
         "  notas da versão",
-        "  notae versionis";
+        "  notae versionis",
+        "  note di versione";
     DateLabel:
         "Date: {date} ({age})",
         "Date : {date} ({age})",
@@ -3212,7 +3611,8 @@ strings! {
         "Data: {date} ({age})",
         "Data: {date} ({age})",
         "Data: {date} ({age})",
-        "Dies: {date} ({age})";
+        "Dies: {date} ({age})",
+        "Data: {date} ({age})";
     UnknownSender:
         "(unknown sender)",
         "(expéditeur inconnu)",
@@ -3220,7 +3620,8 @@ strings! {
         "(expeditor necunoscut)",
         "(remetente desconhecido)",
         "(remetente desconhecido)",
-        "(missor ignotus)";
+        "(missor ignotus)",
+        "(mittente sconosciuto)";
     SendingFailed:
         "Sending failed",
         "Échec de l’envoi",
@@ -3228,7 +3629,8 @@ strings! {
         "Trimiterea a eșuat",
         "Falha no envio",
         "Falha no envio",
-        "Missio defecit";
+        "Missio defecit",
+        "Invio non riuscito";
     AnAgentWantsToSendAMessage:
         "An agent wants to send a message",
         "Un agent veut envoyer un message",
@@ -3236,7 +3638,8 @@ strings! {
         "Un agent vrea să trimită un mesaj",
         "Um agente quer enviar uma mensagem",
         "Um agente quer enviar uma mensagem",
-        "Agens epistulam mittere vult";
+        "Agens epistulam mittere vult",
+        "Un agente vuole inviare un messaggio";
     To:
         "To:",
         "Pour :",
@@ -3244,11 +3647,13 @@ strings! {
         "Către:",
         "Para:",
         "Para:",
-        "Ad:";
+        "Ad:",
+        "A:";
     Cc:
         "Cc:",
         "Copie à :",
         "CC:",
+        "Cc:",
         "Cc:",
         "Cc:",
         "Cc:",
@@ -3260,7 +3665,8 @@ strings! {
         "Bcc:",
         "Cco:",
         "Bcc:",
-        "Bcc:";
+        "Bcc:",
+        "Ccn:";
     BccX:
         "Bcc",
         "Copie cachée à",
@@ -3268,7 +3674,8 @@ strings! {
         "Bcc",
         "Cco",
         "Bcc",
-        "Bcc";
+        "Bcc",
+        "Ccn";
     SendingX:
         "sending…",
         "envoi…",
@@ -3276,7 +3683,8 @@ strings! {
         "se trimite…",
         "enviando…",
         "a enviar…",
-        "mittitur…";
+        "mittitur…",
+        "invio in corso…";
     NotSavedToTheServer:
         "not saved to the server",
         "non enregistré sur le serveur",
@@ -3284,7 +3692,8 @@ strings! {
         "nesalvat pe server",
         "não salvo no servidor",
         "não guardado no servidor",
-        "in servitore non servatum";
+        "in servitore non servatum",
+        "non salvato sul server";
     Saving:
         "saving…",
         "enregistrement…",
@@ -3292,7 +3701,8 @@ strings! {
         "se salvează…",
         "salvando…",
         "a guardar…",
-        "servatur…";
+        "servatur…",
+        "salvataggio…";
     Saved:
         "saved",
         "enregistré",
@@ -3300,7 +3710,8 @@ strings! {
         "salvat",
         "salvo",
         "guardado",
-        "servatum";
+        "servatum",
+        "salvato";
     DraftX:
         "draft",
         "brouillon",
@@ -3308,7 +3719,8 @@ strings! {
         "ciornă",
         "rascunho",
         "rascunho",
-        "adumbratio";
+        "adumbratio",
+        "bozza";
     NewMessage:
         "New message",
         "Nouveau message",
@@ -3316,7 +3728,8 @@ strings! {
         "Mesaj nou",
         "Nova mensagem",
         "Nova mensagem",
-        "Nova epistula";
+        "Nova epistula",
+        "Nuovo messaggio";
     January:
         "January",
         "janvier",
@@ -3324,7 +3737,8 @@ strings! {
         "ianuarie",
         "janeiro",
         "janeiro",
-        "Ianuarius";
+        "Ianuarius",
+        "gennaio";
     February:
         "February",
         "février",
@@ -3332,7 +3746,8 @@ strings! {
         "februarie",
         "fevereiro",
         "fevereiro",
-        "Februarius";
+        "Februarius",
+        "febbraio";
     March:
         "March",
         "mars",
@@ -3340,7 +3755,8 @@ strings! {
         "martie",
         "março",
         "março",
-        "Martius";
+        "Martius",
+        "marzo";
     April:
         "April",
         "avril",
@@ -3348,7 +3764,8 @@ strings! {
         "aprilie",
         "abril",
         "abril",
-        "Aprilis";
+        "Aprilis",
+        "aprile";
     May:
         "May",
         "mai",
@@ -3356,7 +3773,8 @@ strings! {
         "mai",
         "maio",
         "maio",
-        "Maius";
+        "Maius",
+        "maggio";
     June:
         "June",
         "juin",
@@ -3364,7 +3782,8 @@ strings! {
         "iunie",
         "junho",
         "junho",
-        "Iunius";
+        "Iunius",
+        "giugno";
     July:
         "July",
         "juillet",
@@ -3372,7 +3791,8 @@ strings! {
         "iulie",
         "julho",
         "julho",
-        "Iulius";
+        "Iulius",
+        "luglio";
     August:
         "August",
         "août",
@@ -3380,7 +3800,8 @@ strings! {
         "august",
         "agosto",
         "agosto",
-        "Augustus";
+        "Augustus",
+        "agosto";
     September:
         "September",
         "septembre",
@@ -3388,7 +3809,8 @@ strings! {
         "septembrie",
         "setembro",
         "setembro",
-        "September";
+        "September",
+        "settembre";
     October:
         "October",
         "octobre",
@@ -3396,7 +3818,8 @@ strings! {
         "octombrie",
         "outubro",
         "outubro",
-        "October";
+        "October",
+        "ottobre";
     November:
         "November",
         "novembre",
@@ -3404,7 +3827,8 @@ strings! {
         "noiembrie",
         "novembro",
         "novembro",
-        "November";
+        "November",
+        "novembre";
     December:
         "December",
         "décembre",
@@ -3412,7 +3836,8 @@ strings! {
         "decembrie",
         "dezembro",
         "dezembro",
-        "December";
+        "December",
+        "dicembre";
     Jan:
         "Jan",
         "janv.",
@@ -3420,7 +3845,8 @@ strings! {
         "ian.",
         "jan.",
         "jan.",
-        "Ian.";
+        "Ian.",
+        "gen";
     Feb:
         "Feb",
         "févr.",
@@ -3428,7 +3854,8 @@ strings! {
         "feb.",
         "fev.",
         "fev.",
-        "Feb.";
+        "Feb.",
+        "feb";
     Mar:
         "Mar",
         "mars",
@@ -3436,7 +3863,8 @@ strings! {
         "mar.",
         "mar.",
         "mar.",
-        "Mart.";
+        "Mart.",
+        "mar";
     Apr:
         "Apr",
         "avr.",
@@ -3444,7 +3872,8 @@ strings! {
         "apr.",
         "abr.",
         "abr.",
-        "Apr.";
+        "Apr.",
+        "apr";
     Jun:
         "Jun",
         "juin",
@@ -3452,7 +3881,8 @@ strings! {
         "iun.",
         "jun.",
         "jun.",
-        "Iun.";
+        "Iun.",
+        "giu";
     Jul:
         "Jul",
         "juil.",
@@ -3460,7 +3890,8 @@ strings! {
         "iul.",
         "jul.",
         "jul.",
-        "Iul.";
+        "Iul.",
+        "lug";
     Aug:
         "Aug",
         "août",
@@ -3468,7 +3899,8 @@ strings! {
         "aug.",
         "ago.",
         "ago.",
-        "Aug.";
+        "Aug.",
+        "ago";
     Sep:
         "Sep",
         "sept.",
@@ -3476,7 +3908,8 @@ strings! {
         "sept.",
         "set.",
         "set.",
-        "Sept.";
+        "Sept.",
+        "set";
     Oct:
         "Oct",
         "oct.",
@@ -3484,7 +3917,8 @@ strings! {
         "oct.",
         "out.",
         "out.",
-        "Oct.";
+        "Oct.",
+        "ott";
     Nov:
         "Nov",
         "nov.",
@@ -3492,7 +3926,8 @@ strings! {
         "nov.",
         "nov.",
         "nov.",
-        "Nov.";
+        "Nov.",
+        "nov";
     Dec:
         "Dec",
         "déc.",
@@ -3500,7 +3935,8 @@ strings! {
         "dec.",
         "dez.",
         "dez.",
-        "Dec.";
+        "Dec.",
+        "dic";
     Later:
         "Later",
         "Plus tard",
@@ -3508,7 +3944,8 @@ strings! {
         "Mai târziu",
         "Mais tarde",
         "Mais tarde",
-        "Postea";
+        "Postea",
+        "Più tardi";
     Today:
         "Today",
         "Aujourd’hui",
@@ -3516,7 +3953,8 @@ strings! {
         "Azi",
         "Hoje",
         "Hoje",
-        "Hodie";
+        "Hodie",
+        "Oggi";
     Yesterday:
         "Yesterday",
         "Hier",
@@ -3524,7 +3962,8 @@ strings! {
         "Ieri",
         "Ontem",
         "Ontem",
-        "Heri";
+        "Heri",
+        "Ieri";
     ThisWeek:
         "This week",
         "Cette semaine",
@@ -3532,7 +3971,8 @@ strings! {
         "Săptămâna aceasta",
         "Esta semana",
         "Esta semana",
-        "Hac hebdomade";
+        "Hac hebdomade",
+        "Questa settimana";
     EarlierThisMonth:
         "Earlier this month",
         "Plus tôt ce mois-ci",
@@ -3540,7 +3980,8 @@ strings! {
         "Mai devreme luna aceasta",
         "Antes neste mês",
         "No início deste mês",
-        "Prius hoc mense";
+        "Prius hoc mense",
+        "All’inizio del mese";
     Now:
         "now",
         "maintenant",
@@ -3548,7 +3989,8 @@ strings! {
         "acum",
         "agora",
         "agora",
-        "nunc";
+        "nunc",
+        "ora";
     JustNow:
         "just now",
         "à l’instant",
@@ -3556,7 +3998,8 @@ strings! {
         "chiar acum",
         "agora mesmo",
         "há pouco",
-        "modo";
+        "modo",
+        "proprio ora";
     Inbox:
         "Inbox",
         "Courrier entrant",
@@ -3564,7 +4007,8 @@ strings! {
         "Căsuță de intrare",
         "Caixa de entrada",
         "Caixa de entrada",
-        "Accepta";
+        "Accepta",
+        "Posta in arrivo";
     Sent:
         "Sent",
         "Envoyés",
@@ -3572,7 +4016,8 @@ strings! {
         "Trimise",
         "Enviados",
         "Enviados",
-        "Missa";
+        "Missa",
+        "Inviati";
     Drafts:
         "Drafts",
         "Brouillons",
@@ -3580,7 +4025,8 @@ strings! {
         "Ciorne",
         "Rascunhos",
         "Rascunhos",
-        "Adumbrationes";
+        "Adumbrationes",
+        "Bozze";
     Junk:
         "Junk",
         "Indésirables",
@@ -3588,7 +4034,8 @@ strings! {
         "Spam",
         "Spam",
         "Spam",
-        "Purgamentum";
+        "Purgamentum",
+        "Spam";
     AllMail:
         "All Mail",
         "Tous les messages",
@@ -3596,7 +4043,8 @@ strings! {
         "Toate e-mailurile",
         "Todos os e-mails",
         "Todo o correio",
-        "Omnis cursus";
+        "Omnis cursus",
+        "Tutti i messaggi";
     WhichConversation:
         "Which conversation?",
         "Quelle discussion ?",
@@ -3604,7 +4052,8 @@ strings! {
         "Ce conversație?",
         "Qual conversa?",
         "Qual conversa?",
-        "Quod colloquium?";
+        "Quod colloquium?",
+        "Quale conversazione?";
     WhichDraft:
         "Which draft?",
         "Quel brouillon ?",
@@ -3612,7 +4061,8 @@ strings! {
         "Ce ciornă?",
         "Qual rascunho?",
         "Qual rascunho?",
-        "Quae adumbratio?";
+        "Quae adumbratio?",
+        "Quale bozza?";
     WhichAccount:
         "Which account?",
         "Quel compte ?",
@@ -3620,7 +4070,8 @@ strings! {
         "Ce cont?",
         "Qual conta?",
         "Qual conta?",
-        "Quae ratio?";
+        "Quae ratio?",
+        "Quale account?";
     RemoveThisAccountThisCannotBeUndone:
         "Remove this account? This cannot be undone.",
         "Supprimer ce compte ? C’est irréversible.",
@@ -3628,7 +4079,8 @@ strings! {
         "Eliminați acest cont? Acțiunea nu poate fi anulată.",
         "Remover esta conta? Isso não pode ser desfeito.",
         "Remover esta conta? Esta ação não pode ser anulada.",
-        "Hanc rationem removere? Hoc revocari non potest.";
+        "Hanc rationem removere? Hoc revocari non potest.",
+        "Rimuovere questo account? L’operazione non può essere annullata.";
     InstallTheUpdateDailAsksToRestart:
         "Install the update? dail asks to restart afterwards.",
         "Installer la mise à jour ? dail demandera de redémarrer ensuite.",
@@ -3636,7 +4088,8 @@ strings! {
         "Instalați actualizarea? dail va cere apoi repornirea.",
         "Instalar a atualização? O dail pedirá para reiniciar depois.",
         "Instalar a atualização? O dail pedirá para reiniciar depois.",
-        "Renovationem instituere? dail postea iterum incipere rogabit.";
+        "Renovationem instituere? dail postea iterum incipere rogabit.",
+        "Installare l’aggiornamento? Al termine dail chiede di riavviare.";
     ItsName:
         "its name",
         "son nom",
@@ -3644,7 +4097,8 @@ strings! {
         "numele său",
         "o nome",
         "o nome",
-        "nomen eius";
+        "nomen eius",
+        "il suo nome";
     NewNameFullPath:
         "New name (full path)?",
         "Nouveau nom (chemin complet) ?",
@@ -3652,7 +4106,8 @@ strings! {
         "Nume nou (cale completă)?",
         "Novo nome (caminho completo)?",
         "Novo nome (caminho completo)?",
-        "Novum nomen (via tota)?";
+        "Novum nomen (via tota)?",
+        "Nuovo nome (percorso completo)?";
     DeleteThisFolderAndAllMailIn:
         "Delete this folder and all mail in it? This cannot be undone.",
         "Supprimer ce dossier et tout son courrier ? C’est irréversible.",
@@ -3660,7 +4115,8 @@ strings! {
         "Ștergeți acest dosar și toate mesajele din el? Acțiunea nu poate fi anulată.",
         "Excluir esta pasta e todos os e-mails nela? Isso não pode ser desfeito.",
         "Eliminar esta pasta e todo o correio nela? Esta ação não pode ser anulada.",
-        "Hanc capsam et omnes eius epistulas delere? Hoc revocari non potest.";
+        "Hanc capsam et omnes eius epistulas delere? Hoc revocari non potest.",
+        "Eliminare questa cartella e tutta la posta che contiene? L’operazione non può essere annullata.";
     FindTheMailServersOfWhichAddress:
         "Find the mail servers of which address?",
         "Trouver les serveurs de quelle adresse ?",
@@ -3668,7 +4124,8 @@ strings! {
         "Găsiți serverele cărei adrese?",
         "Encontrar os servidores de qual endereço?",
         "Encontrar os servidores de qual endereço?",
-        "Servitores cuius inscriptionis invenire?";
+        "Servitores cuius inscriptionis invenire?",
+        "Trovare i server di posta di quale indirizzo?";
     YouExampleOrgAsksTheProviderThen:
         "you@example.org (asks the provider, then Mozilla)",
         "vous@example.org (interroge le fournisseur, puis Mozilla)",
@@ -3676,7 +4133,8 @@ strings! {
         "dvs@example.org (întreabă furnizorul, apoi Mozilla)",
         "voce@example.org (consulta o provedor e depois a Mozilla)",
         "voce@example.org (consulta o fornecedor e depois a Mozilla)",
-        "tu@example.org (provisorem, deinde Mozillam interrogat)";
+        "tu@example.org (provisorem, deinde Mozillam interrogat)",
+        "tu@example.org (chiede al provider, poi a Mozilla)";
     WhichTheme:
         "Which theme?",
         "Quel thème ?",
@@ -3684,7 +4142,8 @@ strings! {
         "Ce temă?",
         "Qual tema?",
         "Qual tema?",
-        "Quod thema?";
+        "Quod thema?",
+        "Quale tema?";
     WhichCommand:
         "Which command?",
         "Quelle commande ?",
@@ -3692,7 +4151,8 @@ strings! {
         "Ce comandă?",
         "Qual comando?",
         "Qual comando?",
-        "Quod mandatum?";
+        "Quod mandatum?",
+        "Quale comando?";
     WhichKeysCommaSeparatedEmptyThePreset:
         "Which keys? (comma-separated; empty: the preset's)",
         "Quelles touches ? (séparées par des virgules ; vide : celles du préréglage)",
@@ -3700,7 +4160,8 @@ strings! {
         "Ce taste? (separate prin virgulă; gol: cele ale presetării)",
         "Quais teclas? (separadas por vírgula; vazio: as da predefinição)",
         "Quais teclas? (separadas por vírgula; vazio: as da predefinição)",
-        "Quae claves? (commatibus distinctae; vacuum: praeformati)";
+        "Quae claves? (commatibus distinctae; vacuum: praeformati)",
+        "Quali tasti? (separati da virgole; vuoto: quelli della preimpostazione)";
     WhichSetting:
         "Which setting?",
         "Quel paramètre ?",
@@ -3708,7 +4169,8 @@ strings! {
         "Ce setare?",
         "Qual configuração?",
         "Qual definição?",
-        "Quae optio?";
+        "Quae optio?",
+        "Quale impostazione?";
     NewDisplayName:
         "New display name",
         "Nouveau nom affiché",
@@ -3716,7 +4178,8 @@ strings! {
         "Nume afișat nou",
         "Novo nome de exibição",
         "Novo nome a mostrar",
-        "Novum nomen monstrandum";
+        "Novum nomen monstrandum",
+        "Nuovo nome visualizzato";
     WhichMailbox:
         "Which mailbox?",
         "Quel dossier ?",
@@ -3724,7 +4187,8 @@ strings! {
         "Ce dosar?",
         "Qual pasta?",
         "Qual pasta?",
-        "Quae capsa?";
+        "Quae capsa?",
+        "Quale cartella?";
     KeepHowManyOfTheNewestMessages:
         "Keep how many of the newest messages offline?",
         "Garder combien de messages récents hors ligne ?",
@@ -3732,7 +4196,8 @@ strings! {
         "Câte dintre cele mai noi mesaje păstrați offline?",
         "Manter offline quantas das mensagens mais recentes?",
         "Manter offline quantas das mensagens mais recentes?",
-        "Quot recentissimas epistulas sine conexione servare?";
+        "Quot recentissimas epistulas sine conexione servare?",
+        "Quanti dei messaggi più recenti tenere offline?";
     GoToMailbox:
         "Go to mailbox",
         "Aller au dossier",
@@ -3740,7 +4205,8 @@ strings! {
         "Mergeți la dosar",
         "Ir para a pasta",
         "Ir para a pasta",
-        "Ad capsam i";
+        "Ad capsam i",
+        "Vai alla cartella";
     WhichAddress:
         "Which address?",
         "Quelle adresse ?",
@@ -3748,7 +4214,8 @@ strings! {
         "Ce adresă?",
         "Qual endereço?",
         "Qual endereço?",
-        "Quae inscriptio?";
+        "Quae inscriptio?",
+        "Quale indirizzo?";
     ItsSignatureEmptyNone:
         "Its signature? (empty: none)",
         "Sa signature ? (vide : aucune)",
@@ -3756,7 +4223,8 @@ strings! {
         "Semnătura ei? (gol: niciuna)",
         "A assinatura? (vazio: nenhuma)",
         "A assinatura? (vazio: nenhuma)",
-        "Subscriptio eius? (vacuum: nulla)";
+        "Subscriptio eius? (vacuum: nulla)",
+        "La sua firma? (vuoto: nessuna)";
     NameCompany:
         "Name · Company",
         "Nom · Société",
@@ -3764,7 +4232,8 @@ strings! {
         "Nume · Companie",
         "Nome · Empresa",
         "Nome · Empresa",
-        "Nomen · Societas";
+        "Nomen · Societas",
+        "Nome · Azienda";
     RemoveWhichAddress:
         "Remove which address?",
         "Retirer quelle adresse ?",
@@ -3772,7 +4241,8 @@ strings! {
         "Eliminați ce adresă?",
         "Remover qual endereço?",
         "Remover qual endereço?",
-        "Quam inscriptionem removere?";
+        "Quam inscriptionem removere?",
+        "Rimuovere quale indirizzo?";
     TrustCertificateDots:
         "Trust certificate…",
         "Faire confiance au certificat…",
@@ -3780,7 +4250,8 @@ strings! {
         "Acceptați certificatul…",
         "Confiar no certificado…",
         "Confiar no certificado…",
-        "Testimonio confide…";
+        "Testimonio confide…",
+        "Considera attendibile il certificato…";
     ForgetCertificateDots:
         "Forget certificate…",
         "Oublier le certificat…",
@@ -3788,7 +4259,8 @@ strings! {
         "Uitați certificatul…",
         "Esquecer o certificado…",
         "Esquecer o certificado…",
-        "Testimonium obliviscere…";
+        "Testimonium obliviscere…",
+        "Dimentica il certificato…";
     FixTrust:
         "trust…",
         "faire confiance…",
@@ -3796,7 +4268,8 @@ strings! {
         "acceptați…",
         "confiar…",
         "confiar…",
-        "confide…";
+        "confide…",
+        "considera attendibile…";
     FixPaletteTrust:
         " (palette: Trust a server's certificate)",
         " (palette : Trust a server's certificate)",
@@ -3804,7 +4277,8 @@ strings! {
         " (paletă: Trust a server's certificate)",
         " (paleta: Trust a server's certificate)",
         " (paleta: Trust a server's certificate)",
-        " (tabula: Trust a server's certificate)";
+        " (tabula: Trust a server's certificate)",
+        " (palette: Considera attendibile il certificato di un server)";
     TrustWhichCertificate:
         "Trust which certificate?",
         "Faire confiance à quel certificat ?",
@@ -3812,7 +4286,8 @@ strings! {
         "Ce certificat acceptați?",
         "Confiar em qual certificado?",
         "Confiar em qual certificado?",
-        "Cui testimonio confidere?";
+        "Cui testimonio confidere?",
+        "Quale certificato considerare attendibile?";
     ForgetWhichCertificate:
         "Forget which certificate?",
         "Oublier quel certificat ?",
@@ -3820,7 +4295,8 @@ strings! {
         "Ce certificat uitați?",
         "Esquecer qual certificado?",
         "Esquecer qual certificado?",
-        "Quod testimonium oblivisci?";
+        "Quod testimonium oblivisci?",
+        "Dimenticare quale certificato?";
     CertForAccount:
         "{subject} — for {email}",
         "{subject} — pour {email}",
@@ -3828,7 +4304,8 @@ strings! {
         "{subject} — pentru {email}",
         "{subject} — para {email}",
         "{subject} — para {email}",
-        "{subject} — pro {email}";
+        "{subject} — pro {email}",
+        "{subject} — per {email}";
     CertSelfSigned:
         "Self-signed",
         "Auto-signé",
@@ -3836,7 +4313,8 @@ strings! {
         "Autosemnat",
         "Autoassinado",
         "Autoassinado",
-        "A se ipso signatum";
+        "A se ipso signatum",
+        "Autofirmato";
     CertIssuer:
         "Issued by {issuer}",
         "Émis par {issuer}",
@@ -3844,7 +4322,8 @@ strings! {
         "Emis de {issuer}",
         "Emitido por {issuer}",
         "Emitido por {issuer}",
-        "Datum a {issuer}";
+        "Datum a {issuer}",
+        "Emesso da {issuer}";
     CertValidity:
         "Valid from {from} to {until}",
         "Valide du {from} au {until}",
@@ -3852,8 +4331,10 @@ strings! {
         "Valabil de la {from} până la {until}",
         "Válido de {from} a {until}",
         "Válido de {from} a {until}",
-        "Validum a {from} usque ad {until}";
+        "Validum a {from} usque ad {until}",
+        "Valido dal {from} al {until}";
     CertFingerprint:
+        "SHA-256 {sha256}",
         "SHA-256 {sha256}",
         "SHA-256 {sha256}",
         "SHA-256 {sha256}",
@@ -3868,7 +4349,8 @@ strings! {
         "Trimiteți de la ce adresă?",
         "Enviar de qual endereço?",
         "Enviar de qual endereço?",
-        "A qua inscriptione mittere?";
+        "A qua inscriptione mittere?",
+        "Inviare da quale indirizzo?";
     ListContactsMatching:
         "List contacts matching…",
         "Lister les contacts correspondant à…",
@@ -3876,7 +4358,8 @@ strings! {
         "Listați contactele care se potrivesc cu…",
         "Listar os contatos que correspondem a…",
         "Listar os contactos que correspondem a…",
-        "Necessarios enumera qui congruunt cum…";
+        "Necessarios enumera qui congruunt cum…",
+        "Elenca i contatti che corrispondono a…";
     ANameOrAnAddress:
         "a name or an address",
         "un nom ou une adresse",
@@ -3884,7 +4367,8 @@ strings! {
         "un nume sau o adresă",
         "um nome ou um endereço",
         "um nome ou um endereço",
-        "nomen aut inscriptio";
+        "nomen aut inscriptio",
+        "un nome o un indirizzo";
     SelectWhichConversation:
         "Select which conversation?",
         "Sélectionner quelle discussion ?",
@@ -3892,7 +4376,8 @@ strings! {
         "Selectați ce conversație?",
         "Selecionar qual conversa?",
         "Selecionar qual conversa?",
-        "Quod colloquium seligere?";
+        "Quod colloquium seligere?",
+        "Selezionare quale conversazione?";
     OpenWhichConversation:
         "Open which conversation?",
         "Ouvrir quelle discussion ?",
@@ -3900,7 +4385,8 @@ strings! {
         "Deschideți ce conversație?",
         "Abrir qual conversa?",
         "Abrir qual conversa?",
-        "Quod colloquium aperire?";
+        "Quod colloquium aperire?",
+        "Aprire quale conversazione?";
     ShowImagesFromWhichSender:
         "Show images from which sender?",
         "Afficher les images de quel expéditeur ?",
@@ -3908,7 +4394,8 @@ strings! {
         "Afișați imaginile de la ce expeditor?",
         "Mostrar as imagens de qual remetente?",
         "Mostrar as imagens de qual remetente?",
-        "Imagines cuius missoris monstrare?";
+        "Imagines cuius missoris monstrare?",
+        "Mostrare le immagini di quale mittente?";
     HideImagesFromWhichSender:
         "Hide images from which sender?",
         "Masquer les images de quel expéditeur ?",
@@ -3916,7 +4403,8 @@ strings! {
         "Ascundeți imaginile de la ce expeditor?",
         "Ocultar as imagens de qual remetente?",
         "Ocultar as imagens de qual remetente?",
-        "Imagines cuius missoris celare?";
+        "Imagines cuius missoris celare?",
+        "Nascondere le immagini di quale mittente?";
     SaveTheAttachmentsIntoWhichFolder:
         "Save the attachments into which folder?",
         "Enregistrer les pièces jointes dans quel dossier ?",
@@ -3924,7 +4412,8 @@ strings! {
         "Salvați atașamentele în ce dosar?",
         "Salvar os anexos em qual pasta?",
         "Guardar os anexos em que pasta?",
-        "Adiuncta in quam capsam servare?";
+        "Adiuncta in quam capsam servare?",
+        "Salvare gli allegati in quale cartella?";
     AnAbsolutePathEGHomeMe:
         "an absolute path, e.g. /home/me/Downloads",
         "un chemin absolu, p. ex. /home/moi/Téléchargements",
@@ -3932,7 +4421,8 @@ strings! {
         "o cale absolută, de ex. /home/eu/Descărcări",
         "um caminho absoluto, p. ex. /home/eu/Downloads",
         "um caminho absoluto, p. ex. /home/eu/Transferências",
-        "via absoluta, e.g. /home/ego/Depressa";
+        "via absoluta, e.g. /home/ego/Depressa",
+        "un percorso assoluto, ad es. /home/me/Downloads";
     MoveWhichConversation:
         "Move which conversation?",
         "Déplacer quelle discussion ?",
@@ -3940,7 +4430,8 @@ strings! {
         "Mutați ce conversație?",
         "Mover qual conversa?",
         "Mover qual conversa?",
-        "Quod colloquium movere?";
+        "Quod colloquium movere?",
+        "Spostare quale conversazione?";
     DiscardWhichChange:
         "Discard which change?",
         "Abandonner quelle modification ?",
@@ -3948,7 +4439,8 @@ strings! {
         "Renunțați la ce modificare?",
         "Descartar qual alteração?",
         "Rejeitar que alteração?",
-        "Quam mutationem abicere?";
+        "Quam mutationem abicere?",
+        "Scartare quale modifica?";
     AttachWhichFile:
         "Attach which file?",
         "Joindre quel fichier ?",
@@ -3956,7 +4448,8 @@ strings! {
         "Atașați ce fișier?",
         "Anexar qual arquivo?",
         "Anexar que ficheiro?",
-        "Quod documentum adiungere?";
+        "Quod documentum adiungere?",
+        "Allegare quale file?";
     AbsolutePathEGHomeMeReport:
         "absolute path, e.g. /home/me/report.pdf",
         "chemin absolu, p. ex. /home/moi/rapport.pdf",
@@ -3964,7 +4457,8 @@ strings! {
         "cale absolută, de ex. /home/eu/raport.pdf",
         "caminho absoluto, p. ex. /home/eu/relatorio.pdf",
         "caminho absoluto, p. ex. /home/eu/relatorio.pdf",
-        "via absoluta, e.g. /home/ego/relatio.pdf";
+        "via absoluta, e.g. /home/ego/relatio.pdf",
+        "percorso assoluto, ad es. /home/me/report.pdf";
     AttachToWhichDraft:
         "Attach to which draft?",
         "Joindre à quel brouillon ?",
@@ -3972,7 +4466,8 @@ strings! {
         "Atașați la ce ciornă?",
         "Anexar a qual rascunho?",
         "Anexar a qual rascunho?",
-        "Cui adumbrationi adiungere?";
+        "Cui adumbrationi adiungere?",
+        "Allegare a quale bozza?";
     RemoveWhichAttachment:
         "Remove which attachment?",
         "Supprimer quelle pièce jointe ?",
@@ -3980,7 +4475,8 @@ strings! {
         "Eliminați ce atașament?",
         "Remover qual anexo?",
         "Remover qual anexo?",
-        "Quod adiunctum removere?";
+        "Quod adiunctum removere?",
+        "Rimuovere quale allegato?";
     FromWhichDraft:
         "From which draft?",
         "De quel brouillon ?",
@@ -3988,7 +4484,8 @@ strings! {
         "Din ce ciornă?",
         "De qual rascunho?",
         "De qual rascunho?",
-        "Ex qua adumbratione?";
+        "Ex qua adumbratione?",
+        "Da quale bozza?";
     SearchMailResultsAsData:
         "Search mail (results as data)",
         "Rechercher dans le courrier (résultats en données)",
@@ -3996,7 +4493,8 @@ strings! {
         "Căutați în e-mailuri (rezultate ca date)",
         "Pesquisar no e-mail (resultados como dados)",
         "Pesquisar no correio (resultados como dados)",
-        "In cursu quaere (effectus ut data)";
+        "In cursu quaere (effectus ut data)",
+        "Cerca nella posta (risultati come dati)";
     Search:
         "Search",
         "Rechercher",
@@ -4004,7 +4502,8 @@ strings! {
         "Căutați",
         "Pesquisar",
         "Pesquisar",
-        "Quaere";
+        "Quaere",
+        "Cerca";
     FocusWhichPane:
         "Focus which pane?",
         "Activer quel panneau ?",
@@ -4012,7 +4511,8 @@ strings! {
         "Activați ce panou?",
         "Focar qual painel?",
         "Focar qual painel?",
-        "Quod tabulatum intendere?";
+        "Quod tabulatum intendere?",
+        "Attivare quale riquadro?";
     FocusOnWhichMailbox:
         "Focus on which mailbox?",
         "Focus sur quel dossier ?",
@@ -4020,7 +4520,8 @@ strings! {
         "Concentrare pe ce dosar?",
         "Focar em qual pasta?",
         "Focar em qual pasta?",
-        "In qua capsa intendere?";
+        "In qua capsa intendere?",
+        "Concentrarsi su quale cartella?";
     NameOfTheNewFolder:
         "Name of the new folder?",
         "Nom du nouveau dossier ?",
@@ -4028,7 +4529,8 @@ strings! {
         "Numele dosarului nou?",
         "Nome da nova pasta?",
         "Nome da nova pasta?",
-        "Nomen novae capsae?";
+        "Nomen novae capsae?",
+        "Nome della nuova cartella?";
     APathLikeWorkClients:
         "a path like Work/Clients",
         "un chemin comme Travail/Clients",
@@ -4036,7 +4538,8 @@ strings! {
         "o cale precum Serviciu/Clienți",
         "um caminho como Trabalho/Clientes",
         "um caminho como Trabalho/Clientes",
-        "via ut Opus/Clientes";
+        "via ut Opus/Clientes",
+        "un percorso come Lavoro/Clienti";
     RenameWhichFolder:
         "Rename which folder?",
         "Renommer quel dossier ?",
@@ -4044,7 +4547,8 @@ strings! {
         "Redenumiți ce dosar?",
         "Renomear qual pasta?",
         "Mudar o nome de que pasta?",
-        "Quam capsam renominare?";
+        "Quam capsam renominare?",
+        "Rinominare quale cartella?";
     DeleteWhichFolder:
         "Delete which folder?",
         "Supprimer quel dossier ?",
@@ -4052,7 +4556,8 @@ strings! {
         "Ștergeți ce dosar?",
         "Excluir qual pasta?",
         "Eliminar que pasta?",
-        "Quam capsam delere?";
+        "Quam capsam delere?",
+        "Eliminare quale cartella?";
     PinWhichMailbox:
         "Pin which mailbox?",
         "Épingler quel dossier ?",
@@ -4060,7 +4565,8 @@ strings! {
         "Fixați ce dosar?",
         "Fixar qual pasta?",
         "Fixar qual pasta?",
-        "Quam capsam figere?";
+        "Quam capsam figere?",
+        "Aggiungere ai Preferiti quale cartella?";
     UnpinWhichMailbox:
         "Unpin which mailbox?",
         "Détacher quel dossier ?",
@@ -4068,7 +4574,8 @@ strings! {
         "Anulați fixarea cărui dosar?",
         "Desafixar qual pasta?",
         "Desafixar qual pasta?",
-        "Quam capsam refigere?";
+        "Quam capsam refigere?",
+        "Rimuovere dai Preferiti quale cartella?";
     HideWhichMailbox:
         "Hide which mailbox?",
         "Masquer quel dossier ?",
@@ -4076,7 +4583,8 @@ strings! {
         "Ascundeți ce dosar?",
         "Ocultar qual pasta?",
         "Ocultar qual pasta?",
-        "Quam capsam celare?";
+        "Quam capsam celare?",
+        "Nascondere quale cartella?";
     ShowWhichHiddenMailbox:
         "Show which hidden mailbox?",
         "Afficher quel dossier masqué ?",
@@ -4084,7 +4592,8 @@ strings! {
         "Afișați ce dosar ascuns?",
         "Mostrar qual pasta oculta?",
         "Mostrar qual pasta oculta?",
-        "Quam capsam occultam monstrare?";
+        "Quam capsam occultam monstrare?",
+        "Mostrare quale cartella nascosta?";
     MarkWhichMailboxRead:
         "Mark which mailbox read?",
         "Marquer quel dossier comme lu ?",
@@ -4092,7 +4601,8 @@ strings! {
         "Marcați ce dosar ca citit?",
         "Marcar qual pasta como lida?",
         "Marcar qual pasta como lida?",
-        "Quam capsam ut lectam notare?";
+        "Quam capsam ut lectam notare?",
+        "Segnare come letta quale cartella?";
     ShowOnlyWhichThreads:
         "Show only which threads?",
         "Afficher seulement quelles discussions ?",
@@ -4100,7 +4610,8 @@ strings! {
         "Afișați doar ce conversații?",
         "Mostrar só quais conversas?",
         "Mostrar só quais conversas?",
-        "Quae colloquia sola monstrare?";
+        "Quae colloquia sola monstrare?",
+        "Mostrare solo quali conversazioni?";
     CheckForUpdates:
         "Check for updates?",
         "Rechercher des mises à jour ?",
@@ -4108,7 +4619,8 @@ strings! {
         "Căutați actualizări?",
         "Procurar atualizações?",
         "Procurar atualizações?",
-        "Renovationes quaerere?";
+        "Renovationes quaerere?",
+        "Cercare aggiornamenti?";
     ApproveWhichSendRequest:
         "Approve which send request?",
         "Approuver quelle demande d’envoi ?",
@@ -4116,7 +4628,8 @@ strings! {
         "Aprobați ce cerere de trimitere?",
         "Aprovar qual solicitação de envio?",
         "Aprovar que pedido de envio?",
-        "Quam petitionem missionis probare?";
+        "Quam petitionem missionis probare?",
+        "Approvare quale richiesta di invio?";
     RejectWhichSendRequest:
         "Reject which send request?",
         "Rejeter quelle demande d’envoi ?",
@@ -4124,7 +4637,8 @@ strings! {
         "Respingeți ce cerere de trimitere?",
         "Rejeitar qual solicitação de envio?",
         "Rejeitar que pedido de envio?",
-        "Quam petitionem missionis reicere?";
+        "Quam petitionem missionis reicere?",
+        "Rifiutare quale richiesta di invio?";
     TypeThenEnter:
         "Type, then Enter",
         "Saisissez, puis Entrée",
@@ -4132,7 +4646,8 @@ strings! {
         "Tastați, apoi Enter",
         "Digite e pressione Enter",
         "Escreva e prima Enter",
-        "Scribe, deinde Enter";
+        "Scribe, deinde Enter",
+        "Digita, poi premi Invio";
     CannotBeUndone:
         "cannot be undone",
         "irréversible",
@@ -4140,7 +4655,8 @@ strings! {
         "ireversibil",
         "não pode ser desfeito",
         "não pode ser anulado",
-        "revocari non potest";
+        "revocari non potest",
+        "non può essere annullato";
     Filter:
         "Filter…",
         "Filtrer…",
@@ -4148,7 +4664,8 @@ strings! {
         "Filtrați…",
         "Filtrar…",
         "Filtrar…",
-        "Cola…";
+        "Cola…",
+        "Filtra…";
     TypeACommandOrSearch:
         "Type a command or search…",
         "Saisissez une commande ou une recherche…",
@@ -4156,7 +4673,8 @@ strings! {
         "Tastați o comandă sau o căutare…",
         "Digite um comando ou uma pesquisa…",
         "Escreva um comando ou uma pesquisa…",
-        "Mandatum aut quaestionem scribe…";
+        "Mandatum aut quaestionem scribe…",
+        "Digita un comando o cerca…";
     Recent:
         "Recent",
         "Récents",
@@ -4164,7 +4682,8 @@ strings! {
         "Recente",
         "Recentes",
         "Recentes",
-        "Recentia";
+        "Recentia",
+        "Recenti";
     Threads:
         "Threads",
         "Discussions",
@@ -4172,7 +4691,8 @@ strings! {
         "Conversații",
         "Conversas",
         "Conversas",
-        "Colloquia";
+        "Colloquia",
+        "Conversazioni";
     Date:
         "Date",
         "Date",
@@ -4180,7 +4700,8 @@ strings! {
         "Data",
         "Data",
         "Data",
-        "Dies";
+        "Dies",
+        "Data";
     Mailbox:
         "Mailbox",
         "Dossier",
@@ -4188,7 +4709,8 @@ strings! {
         "Dosar",
         "Pasta",
         "Pasta",
-        "Capsa";
+        "Capsa",
+        "Cartella";
     Size:
         "Size",
         "Taille",
@@ -4196,7 +4718,8 @@ strings! {
         "Dimensiune",
         "Tamanho",
         "Tamanho",
-        "Magnitudo";
+        "Magnitudo",
+        "Dimensione";
     Flags:
         "Flags",
         "Indicateurs",
@@ -4204,7 +4727,8 @@ strings! {
         "Indicatori",
         "Marcadores",
         "Sinalizadores",
-        "Signa";
+        "Signa",
+        "Contrassegni";
     Yes:
         "yes",
         "oui",
@@ -4212,7 +4736,8 @@ strings! {
         "da",
         "sim",
         "sim",
-        "ita";
+        "ita",
+        "sì";
     No:
         "no",
         "non",
@@ -4220,7 +4745,8 @@ strings! {
         "nu",
         "não",
         "não",
-        "non";
+        "non",
+        "no";
     None:
         "none",
         "aucune",
@@ -4228,7 +4754,8 @@ strings! {
         "niciunul",
         "nenhuma",
         "nenhuma",
-        "nulla";
+        "nulla",
+        "nessuno";
     OpenConversation:
         "Open conversation",
         "Ouvrir la discussion",
@@ -4236,7 +4763,8 @@ strings! {
         "Deschideți conversația",
         "Abrir a conversa",
         "Abrir a conversa",
-        "Colloquium aperi";
+        "Colloquium aperi",
+        "Apri la conversazione";
     LastMessage:
         "Last message",
         "Dernier message",
@@ -4244,7 +4772,8 @@ strings! {
         "Ultimul mesaj",
         "Última mensagem",
         "Última mensagem",
-        "Ultima epistula";
+        "Ultima epistula",
+        "Ultimo messaggio";
     Query:
         "Query",
         "Requête",
@@ -4252,7 +4781,8 @@ strings! {
         "Interogare",
         "Consulta",
         "Consulta",
-        "Quaestio";
+        "Quaestio",
+        "Ricerca";
     NoMailboxes:
         "No mailboxes",
         "Aucun dossier",
@@ -4260,7 +4790,8 @@ strings! {
         "Niciun dosar",
         "Nenhuma pasta",
         "Nenhuma pasta",
-        "Nullae capsae";
+        "Nullae capsae",
+        "Nessuna cartella";
     NoContacts:
         "No contacts",
         "Aucun contact",
@@ -4268,7 +4799,8 @@ strings! {
         "Niciun contact",
         "Nenhum contato",
         "Nenhum contacto",
-        "Nulli necessarii";
+        "Nulli necessarii",
+        "Nessun contatto";
     NoPendingChanges:
         "No pending changes",
         "Aucune modification en attente",
@@ -4276,7 +4808,8 @@ strings! {
         "Nicio modificare în așteptare",
         "Nenhuma alteração pendente",
         "Nenhuma alteração pendente",
-        "Nullae mutationes exspectantes";
+        "Nullae mutationes exspectantes",
+        "Nessuna modifica in attesa";
     NoSendRequestsX:
         "No send requests",
         "Aucune demande d’envoi",
@@ -4284,7 +4817,8 @@ strings! {
         "Nicio cerere de trimitere",
         "Nenhuma solicitação de envio",
         "Nenhum pedido de envio",
-        "Nullae petitiones missionis";
+        "Nullae petitiones missionis",
+        "Nessuna richiesta di invio";
     Testing:
         "Testing…",
         "Test…",
@@ -4292,7 +4826,8 @@ strings! {
         "Se testează…",
         "Testando…",
         "A testar…",
-        "Probatur…";
+        "Probatur…",
+        "Verifica…";
     Address:
         "Address",
         "Adresse",
@@ -4300,7 +4835,8 @@ strings! {
         "Adresă",
         "Endereço",
         "Endereço",
-        "Inscriptio";
+        "Inscriptio",
+        "Indirizzo";
     Domain:
         "Domain",
         "Domaine",
@@ -4308,7 +4844,8 @@ strings! {
         "Domeniu",
         "Domínio",
         "Domínio",
-        "Dominium";
+        "Dominium",
+        "Dominio";
     FoundIn:
         "Found in",
         "Trouvé dans",
@@ -4316,7 +4853,8 @@ strings! {
         "Găsit în",
         "Encontrado em",
         "Encontrado em",
-        "Inventum in";
+        "Inventum in",
+        "Trovato in";
     State:
         "State",
         "État",
@@ -4324,7 +4862,8 @@ strings! {
         "Stare",
         "Estado",
         "Estado",
-        "Status";
+        "Status",
+        "Stato";
     Value:
         "Value",
         "Valeur",
@@ -4332,7 +4871,8 @@ strings! {
         "Valoare",
         "Valor",
         "Valor",
-        "Valor";
+        "Valor",
+        "Valore";
     Daily:
         "Daily",
         "Quotidien",
@@ -4340,7 +4880,8 @@ strings! {
         "Zilnic",
         "Diária",
         "Diária",
-        "Cottidie";
+        "Cottidie",
+        "Ogni giorno";
     Weekly:
         "Weekly",
         "Hebdomadaire",
@@ -4348,7 +4889,8 @@ strings! {
         "Săptămânal",
         "Semanal",
         "Semanal",
-        "Singulis hebdomadibus";
+        "Singulis hebdomadibus",
+        "Ogni settimana";
     Monthly:
         "Monthly",
         "Mensuel",
@@ -4356,7 +4898,8 @@ strings! {
         "Lunar",
         "Mensal",
         "Mensal",
-        "Singulis mensibus";
+        "Singulis mensibus",
+        "Ogni mese";
     CheckNow:
         "Check now",
         "Vérifier maintenant",
@@ -4364,7 +4907,8 @@ strings! {
         "Verificați acum",
         "Verificar agora",
         "Verificar agora",
-        "Nunc inspice";
+        "Nunc inspice",
+        "Controlla ora";
     Download:
         "Download",
         "Télécharger",
@@ -4372,7 +4916,8 @@ strings! {
         "Descărcați",
         "Baixar",
         "Transferir",
-        "Deprime";
+        "Deprime",
+        "Scarica";
     Install:
         "Install…",
         "Installer…",
@@ -4380,7 +4925,8 @@ strings! {
         "Instalați…",
         "Instalar…",
         "Instalar…",
-        "Institue…";
+        "Institue…",
+        "Installa…";
     SkipThisVersion:
         "Skip this version",
         "Ignorer cette version",
@@ -4388,7 +4934,8 @@ strings! {
         "Omiteți această versiune",
         "Pular esta versão",
         "Ignorar esta versão",
-        "Hanc versionem praetermitte";
+        "Hanc versionem praetermitte",
+        "Salta questa versione";
     ReleaseNotesX:
         "Release notes",
         "Notes de version",
@@ -4396,7 +4943,8 @@ strings! {
         "Note de lansare",
         "Notas da versão",
         "Notas da versão",
-        "Notae versionis";
+        "Notae versionis",
+        "Note di versione";
     ThisBuildDoesNotCheckForUpdates:
         "This build does not check for updates",
         "Cette version ne vérifie pas les mises à jour",
@@ -4404,7 +4952,8 @@ strings! {
         "Această versiune nu caută actualizări",
         "Esta versão não procura atualizações",
         "Esta versão não procura atualizações",
-        "Haec versio renovationes non quaerit";
+        "Haec versio renovationes non quaerit",
+        "Questa build non cerca aggiornamenti";
     DailIsUpToDate:
         "dail is up to date",
         "dail est à jour",
@@ -4412,7 +4961,8 @@ strings! {
         "dail este la zi",
         "O dail está atualizado",
         "O dail está atualizado",
-        "dail recens est";
+        "dail recens est",
+        "dail è aggiornato";
     NotCheckedYet:
         "Not checked yet",
         "Pas encore vérifié",
@@ -4420,7 +4970,8 @@ strings! {
         "Încă neverificat",
         "Ainda não verificado",
         "Ainda não verificado",
-        "Nondum inspectum";
+        "Nondum inspectum",
+        "Non ancora controllato";
     CheckingForUpdates:
         "Checking for updates…",
         "Recherche de mises à jour…",
@@ -4428,7 +4979,8 @@ strings! {
         "Se caută actualizări…",
         "Procurando atualizações…",
         "A procurar atualizações…",
-        "Renovationes quaeruntur…";
+        "Renovationes quaeruntur…",
+        "Ricerca di aggiornamenti…";
     RestartToUpdate:
         "Restart to update",
         "Redémarrer pour mettre à jour",
@@ -4436,7 +4988,8 @@ strings! {
         "Reporniți pentru actualizare",
         "Reiniciar para atualizar",
         "Reiniciar para atualizar",
-        "Iterum incipe ut renoves";
+        "Iterum incipe ut renoves",
+        "Riavvia per aggiornare";
     Checked:
         "checked",
         "cochée",
@@ -4444,7 +4997,8 @@ strings! {
         "bifată",
         "marcada",
         "marcada",
-        "signatum";
+        "signatum",
+        "selezionata";
     UnreadX:
         "unread",
         "non lu",
@@ -4452,7 +5006,8 @@ strings! {
         "necitit",
         "não lida",
         "não lida",
-        "non lectum";
+        "non lectum",
+        "non letto";
     StarredX:
         "starred",
         "suivi",
@@ -4460,7 +5015,8 @@ strings! {
         "cu stea",
         "com estrela",
         "com estrela",
-        "stellatum";
+        "stellatum",
+        "speciale";
     PinnedX:
         "pinned",
         "épinglé",
@@ -4468,7 +5024,8 @@ strings! {
         "fixat",
         "fixada",
         "fixada",
-        "fixum";
+        "fixum",
+        "fissato";
     WithAttachments:
         "with attachments",
         "avec pièces jointes",
@@ -4476,7 +5033,8 @@ strings! {
         "cu atașamente",
         "com anexos",
         "com anexos",
-        "cum adiunctis";
+        "cum adiunctis",
+        "con allegati";
     Unnamed:
         "(unnamed)",
         "(sans nom)",
@@ -4484,7 +5042,8 @@ strings! {
         "(fără nume)",
         "(sem nome)",
         "(sem nome)",
-        "(sine nomine)";
+        "(sine nomine)",
+        "(senza nome)";
     AccountX:
         "account",
         "compte",
@@ -4492,7 +5051,8 @@ strings! {
         "cont",
         "conta",
         "conta",
-        "ratio";
+        "ratio",
+        "account";
     AndMore:
         " and {n} more",
         " et {n} autres",
@@ -4500,7 +5060,8 @@ strings! {
         " și încă {n}",
         " e mais {n}",
         " e mais {n}",
-        " et {n} alii";
+        " et {n} alii",
+        " e altri {n}";
     NewMessages:
         "{n} new messages",
         "{n} nouveaux messages",
@@ -4508,7 +5069,8 @@ strings! {
         "{n} mesaje noi",
         "{n} mensagens novas",
         "{n} mensagens novas",
-        "{n} epistulae novae";
+        "{n} epistulae novae",
+        "{n} nuovi messaggi";
     MessagesCouldNotBeSent:
         "{n} messages could not be sent",
         "{n} messages n’ont pas pu être envoyés",
@@ -4516,7 +5078,8 @@ strings! {
         "{n} mesaje nu au putut fi trimise",
         "{n} mensagens não puderam ser enviadas",
         "{n} mensagens não puderam ser enviadas",
-        "{n} epistulae mitti non potuerunt";
+        "{n} epistulae mitti non potuerunt",
+        "Impossibile inviare {n} messaggi";
     ToX:
         "To {to}: {subject}",
         "À {to} : {subject}",
@@ -4524,7 +5087,8 @@ strings! {
         "Către {to}: {subject}",
         "Para {to}: {subject}",
         "Para {to}: {subject}",
-        "Ad {to}: {subject}";
+        "Ad {to}: {subject}",
+        "A {to}: {subject}";
     AgentsWantToSendMessages:
         "Agents want to send {n} messages",
         "Des agents veulent envoyer {n} messages",
@@ -4532,7 +5096,8 @@ strings! {
         "Niște agenți vor să trimită {n} mesaje",
         "Agentes querem enviar {n} mensagens",
         "Agentes querem enviar {n} mensagens",
-        "Agentes {n} epistulas mittere volunt";
+        "Agentes {n} epistulas mittere volunt",
+        "Alcuni agenti vogliono inviare {n} messaggi";
     SendingInS:
         "sending in {n} s",
         "envoi dans {n} s",
@@ -4540,7 +5105,8 @@ strings! {
         "se trimite în {n} s",
         "enviando em {n} s",
         "a enviar dentro de {n} s",
-        "mittitur post {n} s";
+        "mittitur post {n} s",
+        "invio tra {n} s";
     InS:
         "in {n}s",
         "dans {n} s",
@@ -4548,7 +5114,8 @@ strings! {
         "în {n} s",
         "em {n} s",
         "dentro de {n} s",
-        "post {n} s";
+        "post {n} s",
+        "tra {n} s";
     InM:
         "in {n}m",
         "dans {n} min",
@@ -4556,7 +5123,8 @@ strings! {
         "în {n} min",
         "em {n} min",
         "dentro de {n} min",
-        "post {n} min";
+        "post {n} min",
+        "tra {n} min";
     InH:
         "in {n}h",
         "dans {n} h",
@@ -4564,7 +5132,8 @@ strings! {
         "în {n} h",
         "em {n} h",
         "dentro de {n} h",
-        "post {n} h";
+        "post {n} h",
+        "tra {n} h";
     MAgo:
         "{n}m ago",
         "il y a {n} min",
@@ -4572,7 +5141,8 @@ strings! {
         "acum {n} min",
         "há {n} min",
         "há {n} min",
-        "ante {n} min";
+        "ante {n} min",
+        "{n} min fa";
     HAgo:
         "{n}h ago",
         "il y a {n} h",
@@ -4580,7 +5150,8 @@ strings! {
         "acum {n} h",
         "há {n} h",
         "há {n} h",
-        "ante {n} h";
+        "ante {n} h",
+        "{n} h fa";
     DAgo:
         "{n}d ago",
         "il y a {n} j",
@@ -4588,7 +5159,8 @@ strings! {
         "acum {n} z",
         "há {n} d",
         "há {n} d",
-        "ante {n} d";
+        "ante {n} d",
+        "{n} g fa";
     SendingInSX:
         "Sending in {n} s",
         "Envoi dans {n} s",
@@ -4596,7 +5168,8 @@ strings! {
         "Se trimite în {n} s",
         "Enviando em {n} s",
         "A enviar dentro de {n} s",
-        "Mittitur post {n} s";
+        "Mittitur post {n} s",
+        "Invio tra {n} s";
     RemoveAndItsPassword:
         "Remove {email} and its password",
         "Supprimer {email} et son mot de passe",
@@ -4604,7 +5177,8 @@ strings! {
         "Eliminați {email} și parola sa",
         "Remover {email} e sua senha",
         "Remover {email} e a sua palavra-passe",
-        "Remove {email} et tesseram eius";
+        "Remove {email} et tesseram eius",
+        "Rimuovi {email} e la sua password";
     InstallDail:
         "Install dail {version}",
         "Installer dail {version}",
@@ -4612,7 +5186,8 @@ strings! {
         "Instalați dail {version}",
         "Instalar o dail {version}",
         "Instalar o dail {version}",
-        "Institue dail {version}";
+        "Institue dail {version}",
+        "Installa dail {version}";
     NewFolderIn:
         "New folder in {path}",
         "Nouveau dossier dans {path}",
@@ -4620,7 +5195,8 @@ strings! {
         "Dosar nou în {path}",
         "Nova pasta em {path}",
         "Nova pasta em {path}",
-        "Nova capsa in {path}";
+        "Nova capsa in {path}",
+        "Nuova cartella in {path}";
     NowX:
         "now {now}",
         "actuellement {now}",
@@ -4628,7 +5204,8 @@ strings! {
         "acum {now}",
         "agora {now}",
         "atualmente {now}",
-        "nunc {now}";
+        "nunc {now}",
+        "ora {now}";
     DeleteX:
         "Delete {path}",
         "Supprimer {path}",
@@ -4636,7 +5213,8 @@ strings! {
         "Ștergeți {path}",
         "Excluir {path}",
         "Eliminar {path}",
-        "Dele {path}";
+        "Dele {path}",
+        "Elimina {path}";
     MarkAllUnreadMessagesReadUndoRestores:
         "Mark all {n} unread messages read? Undo restores only the cached ones.",
         "Marquer les {n} messages non lus comme lus ? L’annulation ne restaure que ceux en cache.",
@@ -4644,7 +5222,8 @@ strings! {
         "Marcați toate cele {n} mesaje necitite ca citite? Anularea le restabilește doar pe cele din cache.",
         "Marcar as {n} mensagens não lidas como lidas? Desfazer só restaura as que estão em cache.",
         "Marcar as {n} mensagens não lidas como lidas? A anulação só restaura as que estão em cache.",
-        "Omnes {n} epistulas non lectas ut lectas notare? Revocatio solas in memoria restituit.";
+        "Omnes {n} epistulas non lectas ut lectas notare? Revocatio solas in memoria restituit.",
+        "Segnare come letti tutti i {n} messaggi non letti? Annulla ripristina solo quelli in cache.";
     EmptyTrashOfForever:
         "Delete the {n} messages in the Trash of {email} forever? This cannot be undone.",
         "Supprimer définitivement les {n} messages de la corbeille de {email} ? C’est irréversible.",
@@ -4652,7 +5231,8 @@ strings! {
         "Ștergeți definitiv cele {n} mesaje din coșul de gunoi al {email}? Acțiunea nu poate fi anulată.",
         "Excluir para sempre as {n} mensagens da lixeira de {email}? Isso não pode ser desfeito.",
         "Eliminar definitivamente as {n} mensagens do lixo de {email}? Esta ação não pode ser anulada.",
-        "{n} epistulas in quisquiliis {email} in perpetuum delere? Hoc revocari non potest.";
+        "{n} epistulas in quisquiliis {email} in perpetuum delere? Hoc revocari non potest.",
+        "Eliminare per sempre i {n} messaggi nel cestino di {email}? L’operazione non può essere annullata.";
     EmptyTrash:
         "Empty Trash",
         "Vider la corbeille",
@@ -4660,7 +5240,8 @@ strings! {
         "Goliți coșul de gunoi",
         "Esvaziar a lixeira",
         "Esvaziar o lixo",
-        "Quisquilias exhauri";
+        "Quisquilias exhauri",
+        "Svuota il cestino";
     EmptyTrashN:
         "Empty Trash ({n})",
         "Vider la corbeille ({n})",
@@ -4668,7 +5249,8 @@ strings! {
         "Goliți coșul de gunoi ({n})",
         "Esvaziar a lixeira ({n})",
         "Esvaziar o lixo ({n})",
-        "Quisquilias exhauri ({n})";
+        "Quisquilias exhauri ({n})",
+        "Svuota il cestino ({n})";
     EmptyTrashOfWhichAccount:
         "Empty the Trash of which account?",
         "Vider la corbeille de quel compte ?",
@@ -4676,7 +5258,8 @@ strings! {
         "Goliți coșul de gunoi al cărui cont?",
         "Esvaziar a lixeira de qual conta?",
         "Esvaziar o lixo de que conta?",
-        "Quisquilias cuius rationis exhaurire?";
+        "Quisquilias cuius rationis exhaurire?",
+        "Svuotare il cestino di quale account?";
     EmptyJunk:
         "Empty Junk",
         "Vider les indésirables",
@@ -4684,7 +5267,8 @@ strings! {
         "Goliți dosarul spam",
         "Esvaziar o spam",
         "Esvaziar o spam",
-        "Purgamentum exhauri";
+        "Purgamentum exhauri",
+        "Svuota lo spam";
     EmptyJunkN:
         "Empty Junk ({n})",
         "Vider les indésirables ({n})",
@@ -4692,7 +5276,8 @@ strings! {
         "Goliți dosarul spam ({n})",
         "Esvaziar o spam ({n})",
         "Esvaziar o spam ({n})",
-        "Purgamentum exhauri ({n})";
+        "Purgamentum exhauri ({n})",
+        "Svuota lo spam ({n})";
     EmptyJunkOfForever:
         "Delete the {n} messages in the Junk folder of {email} forever? This cannot be undone.",
         "Supprimer définitivement les {n} messages indésirables de {email} ? C’est irréversible.",
@@ -4700,7 +5285,8 @@ strings! {
         "Ștergeți definitiv cele {n} mesaje din dosarul spam al {email}? Acțiunea nu poate fi anulată.",
         "Excluir para sempre as {n} mensagens da pasta de spam de {email}? Isso não pode ser desfeito.",
         "Eliminar definitivamente as {n} mensagens da pasta de spam de {email}? Esta ação não pode ser anulada.",
-        "{n} epistulas in capsa purgamenti {email} in perpetuum delere? Hoc revocari non potest.";
+        "{n} epistulas in capsa purgamenti {email} in perpetuum delere? Hoc revocari non potest.",
+        "Eliminare per sempre i {n} messaggi nella cartella spam di {email}? L’operazione non può essere annullata.";
     EmptyJunkOfWhichAccount:
         "Empty the Junk folder of which account?",
         "Vider les indésirables de quel compte ?",
@@ -4708,7 +5294,8 @@ strings! {
         "Goliți dosarul spam al cărui cont?",
         "Esvaziar a pasta de spam de qual conta?",
         "Esvaziar a pasta de spam de que conta?",
-        "Capsam purgamenti cuius rationis exhaurire?";
+        "Capsam purgamenti cuius rationis exhaurire?",
+        "Svuotare la cartella spam di quale account?";
     EmptyMailboxOp:
         "empty {mailbox}",
         "vider {mailbox}",
@@ -4716,7 +5303,8 @@ strings! {
         "golire {mailbox}",
         "esvaziar {mailbox}",
         "esvaziar {mailbox}",
-        "exhauri {mailbox}";
+        "exhauri {mailbox}",
+        "svuota {mailbox}";
     MarkMessagesRead:
         "Mark {n} messages read",
         "Marquer {n} messages comme lus",
@@ -4724,7 +5312,8 @@ strings! {
         "Marcați {n} mesaje ca citite",
         "Marcar {n} mensagens como lidas",
         "Marcar {n} mensagens como lidas",
-        "{n} epistulas ut lectas nota";
+        "{n} epistulas ut lectas nota",
+        "Segna {n} messaggi come letti";
     NewValueFor:
         "New value for {key}",
         "Nouvelle valeur pour {key}",
@@ -4732,7 +5321,8 @@ strings! {
         "Valoare nouă pentru {key}",
         "Novo valor para {key}",
         "Novo valor para {key}",
-        "Novus valor pro {key}";
+        "Novus valor pro {key}",
+        "Nuovo valore per {key}";
     NowXX:
         "{allowed}, now {current}",
         "{allowed}, actuellement {current}",
@@ -4740,7 +5330,8 @@ strings! {
         "{allowed}, acum {current}",
         "{allowed}, agora {current}",
         "{allowed}, atualmente {current}",
-        "{allowed}, nunc {current}";
+        "{allowed}, nunc {current}",
+        "{allowed}, ora {current}";
     GoTo:
         "Go to {name}",
         "Aller à {name}",
@@ -4748,7 +5339,8 @@ strings! {
         "Mergeți la {name}",
         "Ir para {name}",
         "Ir para {name}",
-        "I ad {name}";
+        "I ad {name}",
+        "Vai a {name}";
     Use:
         "Use “{query}”",
         "Utiliser « {query} »",
@@ -4756,7 +5348,8 @@ strings! {
         "Folosiți „{query}”",
         "Usar “{query}”",
         "Usar “{query}”",
-        "Utere «{query}»";
+        "Utere «{query}»",
+        "Usa «{query}»";
     SearchMailFor:
         "Search mail for “{query}”",
         "Rechercher « {query} » dans le courrier",
@@ -4764,7 +5357,8 @@ strings! {
         "Căutați „{query}” în e-mailuri",
         "Pesquisar “{query}” no e-mail",
         "Pesquisar “{query}” no correio",
-        "Quaere «{query}» in cursu";
+        "Quaere «{query}» in cursu",
+        "Cerca «{query}» nella posta";
     UnreadXX:
         "{unread} unread · {total}",
         "{unread} non lus · {total}",
@@ -4772,7 +5366,8 @@ strings! {
         "{unread} necitite · {total}",
         "{unread} não lidas · {total}",
         "{unread} não lidas · {total}",
-        "{unread} non lecta · {total}";
+        "{unread} non lecta · {total}",
+        "{unread} non letti · {total}";
     Attempts:
         "{state} · {n} attempts",
         "{state} · {n} tentatives",
@@ -4780,7 +5375,8 @@ strings! {
         "{state} · {n} încercări",
         "{state} · {n} tentativas",
         "{state} · {n} tentativas",
-        "{state} · {n} conatus";
+        "{state} · {n} conatus",
+        "{state} · {n} tentativi";
     ToName:
         "To {to}",
         "Pour {to}",
@@ -4788,7 +5384,8 @@ strings! {
         "Către {to}",
         "Para {to}",
         "Para {to}",
-        "Ad {to}";
+        "Ad {to}",
+        "A {to}";
     SignedIn:
         "Signed in {age}",
         "Connecté {age}",
@@ -4796,7 +5393,8 @@ strings! {
         "Autentificat {age}",
         "Login feito {age}",
         "Sessão iniciada {age}",
-        "Ingressum {age}";
+        "Ingressum {age}",
+        "Accesso effettuato {age}";
     DailIsAvailable:
         "dail {version} is available",
         "dail {version} est disponible",
@@ -4804,7 +5402,8 @@ strings! {
         "dail {version} este disponibil",
         "O dail {version} está disponível",
         "O dail {version} está disponível",
-        "dail {version} praesto est";
+        "dail {version} praesto est",
+        "dail {version} è disponibile";
     DownloadingDail:
         "Downloading dail {version}…",
         "Téléchargement de dail {version}…",
@@ -4812,7 +5411,8 @@ strings! {
         "Se descarcă dail {version}…",
         "Baixando o dail {version}…",
         "A transferir o dail {version}…",
-        "dail {version} deprimitur…";
+        "dail {version} deprimitur…",
+        "Download di dail {version}…";
     DailIsDownloadedAndVerified:
         "dail {version} is downloaded and verified",
         "dail {version} est téléchargé et vérifié",
@@ -4820,7 +5420,8 @@ strings! {
         "dail {version} este descărcat și verificat",
         "O dail {version} foi baixado e verificado",
         "O dail {version} foi transferido e verificado",
-        "dail {version} depressum et inspectum est";
+        "dail {version} depressum et inspectum est",
+        "dail {version} è stato scaricato e verificato";
     InstallingDail:
         "Installing dail {version}…",
         "Installation de dail {version}…",
@@ -4828,7 +5429,8 @@ strings! {
         "Se instalează dail {version}…",
         "Instalando o dail {version}…",
         "A instalar o dail {version}…",
-        "dail {version} instituitur…";
+        "dail {version} instituitur…",
+        "Installazione di dail {version}…";
     DailIsInstalledRestartDailToUse:
         "dail {version} is installed: restart dail to use it",
         "dail {version} est installé : redémarrez dail pour l’utiliser",
@@ -4836,7 +5438,8 @@ strings! {
         "dail {version} este instalat: reporniți dail pentru a-l folosi",
         "O dail {version} está instalado: reinicie o dail para usá-lo",
         "O dail {version} está instalado: reinicie o dail para o usar",
-        "dail {version} institutum est: dail iterum incipe ut eo utaris";
+        "dail {version} institutum est: dail iterum incipe ut eo utaris",
+        "dail {version} è installato: riavvia dail per usarlo";
     UpdateFailed:
         "Update failed: {reason}",
         "Échec de la mise à jour : {reason}",
@@ -4844,7 +5447,8 @@ strings! {
         "Actualizarea a eșuat: {reason}",
         "Falha na atualização: {reason}",
         "Falha na atualização: {reason}",
-        "Renovatio defecit: {reason}";
+        "Renovatio defecit: {reason}",
+        "Aggiornamento non riuscito: {reason}";
     CheckedX:
         "checked {age}",
         "vérifié {age}",
@@ -4852,7 +5456,8 @@ strings! {
         "verificat {age}",
         "verificado {age}",
         "verificado {age}",
-        "inspectum {age}";
+        "inspectum {age}",
+        "controllato {age}";
     Update:
         "Update {version}",
         "Mettre à jour vers {version}",
@@ -4860,7 +5465,8 @@ strings! {
         "Actualizați la {version}",
         "Atualizar para {version}",
         "Atualizar para {version}",
-        "Renova ad {version}";
+        "Renova ad {version}",
+        "Aggiorna a {version}";
     EveryH:
         "every {n} h",
         "toutes les {n} h",
@@ -4868,7 +5474,8 @@ strings! {
         "la fiecare {n} h",
         "a cada {n} h",
         "a cada {n} h",
-        "singulis {n} h";
+        "singulis {n} h",
+        "ogni {n} h";
     UnreadXXX:
         "{label}, {n} unread",
         "{label}, {n} non lus",
@@ -4876,7 +5483,8 @@ strings! {
         "{label}, {n} necitite",
         "{label}, {n} não lidas",
         "{label}, {n} não lidas",
-        "{label}, {n} non lecta";
+        "{label}, {n} non lecta",
+        "{label}, {n} non letti";
     UpdateQuestion:
         "Check for new versions of dail?",
         "Rechercher les nouvelles versions de dail ?",
@@ -4884,7 +5492,8 @@ strings! {
         "Căutați versiuni noi de dail?",
         "Procurar novas versões do dail?",
         "Procurar novas versões do dail?",
-        "Novas versiones dail quaerere?";
+        "Novas versiones dail quaerere?",
+        "Cercare nuove versioni di dail?";
     UpdateQuestionDetail:
         "Once a day dail asks GitHub for the signed release list. Nothing about you or your mail is sent. You can change this in Settings.",
         "Une fois par jour, dail demande à GitHub la liste signée des versions. Rien sur vous ou votre courrier n’est envoyé. Vous pouvez changer cela dans les paramètres.",
@@ -4892,7 +5501,8 @@ strings! {
         "O dată pe zi, dail cere de la GitHub lista semnată de versiuni. Nu se trimite nimic despre dvs. sau despre e-mailurile dvs. Puteți schimba asta în Setări.",
         "Uma vez por dia, o dail pede ao GitHub a lista assinada de versões. Nada sobre você ou seus e-mails é enviado. Você pode mudar isso nas Configurações.",
         "Uma vez por dia, o dail pede ao GitHub a lista assinada de versões. Nada sobre si ou o seu correio é enviado. Pode alterar isto nas Definições.",
-        "Semel in die dail a GitHub indicem signatum versionum petit. Nihil de te aut de epistulis tuis mittitur. Hoc in Optionibus mutare potes.";
+        "Semel in die dail a GitHub indicem signatum versionum petit. Nihil de te aut de epistulis tuis mittitur. Hoc in Optionibus mutare potes.",
+        "Una volta al giorno dail chiede a GitHub l’elenco firmato delle versioni. Non viene inviato nulla su di te o sulla tua posta. Puoi cambiarlo nelle Impostazioni.";
     LanguageSetting:
         "Language",
         "Langue",
@@ -4900,6 +5510,7 @@ strings! {
         "Limbă",
         "Idioma",
         "Idioma",
+        "Lingua",
         "Lingua";
     LanguageHint:
         "The language of the app",
@@ -4908,7 +5519,8 @@ strings! {
         "Limba aplicației",
         "O idioma do aplicativo",
         "O idioma da aplicação",
-        "Lingua applicationis";
+        "Lingua applicationis",
+        "La lingua dell’app";
     AddAnAccountInDailBeforeSharing:
         "Add an account in dail before sharing to it.",
         "Ajoutez un compte dans dail avant d’y partager.",
@@ -4916,7 +5528,8 @@ strings! {
         "Adăugați un cont în dail înainte de a partaja către el.",
         "Adicione uma conta no dail antes de compartilhar com ela.",
         "Adicione uma conta no dail antes de partilhar com ela.",
-        "Rationem in dail adde antequam ad eam communices.";
+        "Rationem in dail adde antequam ad eam communices.",
+        "Aggiungi un account in dail prima di condividere.";
     RestorePanes:
         "Restore panes",
         "Restaurer les panneaux",
@@ -4924,7 +5537,8 @@ strings! {
         "Restabiliți panourile",
         "Restaurar os painéis",
         "Restaurar os painéis",
-        "Tabulata restitue";
+        "Tabulata restitue",
+        "Ripristina i riquadri";
     MaximizeMessage:
         "Maximize message",
         "Agrandir le message",
@@ -4932,7 +5546,8 @@ strings! {
         "Maximizați mesajul",
         "Maximizar a mensagem",
         "Maximizar a mensagem",
-        "Epistulam amplifica";
+        "Epistulam amplifica",
+        "Ingrandisci il messaggio";
     About:
         "About",
         "À propos",
@@ -4940,7 +5555,8 @@ strings! {
         "Despre",
         "Sobre",
         "Acerca de",
-        "De";
+        "De",
+        "Informazioni";
     ShowFolderNames:
         "Show folder names",
         "Afficher les noms des dossiers",
@@ -4948,7 +5564,8 @@ strings! {
         "Afișați numele dosarelor",
         "Mostrar os nomes das pastas",
         "Mostrar os nomes das pastas",
-        "Nomina capsarum monstra";
+        "Nomina capsarum monstra",
+        "Mostra i nomi delle cartelle";
     IconsOnly:
         "Icons only",
         "Icônes seules",
@@ -4956,7 +5573,8 @@ strings! {
         "Doar pictograme",
         "Só ícones",
         "Só ícones",
-        "Tantum icones";
+        "Tantum icones",
+        "Solo icone";
     NoAccountsYetAddOneToRead:
         "No accounts yet. Add one to read your mail here.",
         "Aucun compte pour l’instant. Ajoutez-en un pour lire votre courrier ici.",
@@ -4964,7 +5582,8 @@ strings! {
         "Încă nu există conturi. Adăugați unul pentru a vă citi e-mailurile aici.",
         "Ainda não há contas. Adicione uma para ler seus e-mails aqui.",
         "Ainda não há contas. Adicione uma para ler o seu correio aqui.",
-        "Nullae rationes adhuc. Unam adde ut epistulas tuas hic legas.";
+        "Nullae rationes adhuc. Unam adde ut epistulas tuas hic legas.",
+        "Ancora nessun account. Aggiungine uno per leggere qui la tua posta.";
     PickAMailboxFromTheMenu:
         "Pick a mailbox from the menu.",
         "Choisissez un dossier dans le menu.",
@@ -4972,7 +5591,8 @@ strings! {
         "Alegeți un dosar din meniu.",
         "Escolha uma pasta no menu.",
         "Escolha uma pasta no menu.",
-        "Capsam ex indice elige.";
+        "Capsam ex indice elige.",
+        "Scegli una cartella dal menu.";
     ForwardedMessage:
         "Forwarded message",
         "Message transféré",
@@ -4980,7 +5600,8 @@ strings! {
         "Mesaj redirecționat",
         "Mensagem encaminhada",
         "Mensagem reencaminhada",
-        "Epistula transmissa";
+        "Epistula transmissa",
+        "Messaggio inoltrato";
     QuotedMessage:
         "Quoted message",
         "Message cité",
@@ -4988,7 +5609,8 @@ strings! {
         "Mesaj citat",
         "Mensagem citada",
         "Mensagem citada",
-        "Epistula citata";
+        "Epistula citata",
+        "Messaggio citato";
     Check:
         "Check",
         "Vérifier",
@@ -4996,7 +5618,8 @@ strings! {
         "Verificați",
         "Verificar",
         "Verificar",
-        "Inspice";
+        "Inspice",
+        "Controlla";
     Open:
         "Open",
         "Ouvrir",
@@ -5004,7 +5627,8 @@ strings! {
         "Deschideți",
         "Abrir",
         "Abrir",
-        "Aperi";
+        "Aperi",
+        "Apri";
     Skip:
         "Skip",
         "Ignorer",
@@ -5012,7 +5636,8 @@ strings! {
         "Omiteți",
         "Pular",
         "Ignorar",
-        "Praetermitte";
+        "Praetermitte",
+        "Salta";
     NewMail:
         "New mail",
         "Nouveau courrier",
@@ -5020,7 +5645,8 @@ strings! {
         "E-mail nou",
         "Novos e-mails",
         "Correio novo",
-        "Epistulae novae";
+        "Epistulae novae",
+        "Nuova posta";
     AMessageWasNotSent:
         "A message was not sent",
         "Un message n’a pas été envoyé",
@@ -5028,7 +5654,8 @@ strings! {
         "Un mesaj nu a fost trimis",
         "Uma mensagem não foi enviada",
         "Uma mensagem não foi enviada",
-        "Epistula non missa est";
+        "Epistula non missa est",
+        "Un messaggio non è stato inviato";
     NewMailArrivesAsItComes:
         "New mail arrives as it comes",
         "Le courrier arrive au fil de l’eau",
@@ -5036,7 +5663,8 @@ strings! {
         "E-mailurile noi sosesc pe măsură ce vin",
         "Os novos e-mails chegam assim que são recebidos",
         "O correio novo chega assim que é recebido",
-        "Epistulae novae advenient ut accipiuntur";
+        "Epistulae novae advenient ut accipiuntur",
+        "La nuova posta arriva in tempo reale";
     Stop:
         "Stop",
         "Arrêter",
@@ -5044,7 +5672,8 @@ strings! {
         "Opriți",
         "Parar",
         "Parar",
-        "Siste";
+        "Siste",
+        "Interrompi";
     Battery:
         "Battery",
         "Batterie",
@@ -5052,7 +5681,8 @@ strings! {
         "Baterie",
         "Bateria",
         "Bateria",
-        "Pila";
+        "Pila",
+        "Batteria";
     ConnectingToYourInboxes:
         "Connecting to your inboxes",
         "Connexion à vos comptes",
@@ -5060,7 +5690,8 @@ strings! {
         "Conectare la căsuțele dvs. de intrare",
         "Conectando às suas caixas de entrada",
         "A ligar às suas caixas de entrada",
-        "Conexio ad capsas acceptorum tuas";
+        "Conexio ad capsas acceptorum tuas",
+        "Connessione alla tua posta in arrivo";
     Watching1Inbox:
         "Watching 1 inbox",
         "Surveillance d’un dossier",
@@ -5068,7 +5699,8 @@ strings! {
         "Se urmărește 1 căsuță de intrare",
         "Monitorando 1 caixa de entrada",
         "A monitorizar 1 caixa de entrada",
-        "1 capsa acceptorum observatur";
+        "1 capsa acceptorum observatur",
+        "1 posta in arrivo monitorata";
     QuotedTextX:
         "Quoted text",
         "Texte cité",
@@ -5076,7 +5708,8 @@ strings! {
         "Text citat",
         "Texto citado",
         "Texto citado",
-        "Textus citatus";
+        "Textus citatus",
+        "Testo citato";
     SignatureX:
         "Signature",
         "Signature",
@@ -5084,7 +5717,8 @@ strings! {
         "Semnătură",
         "Assinatura",
         "Assinatura",
-        "Subscriptio";
+        "Subscriptio",
+        "Firma";
     Move:
         "Move…",
         "Déplacer…",
@@ -5092,7 +5726,8 @@ strings! {
         "Mutați…",
         "Mover…",
         "Mover…",
-        "Move…";
+        "Move…",
+        "Sposta…";
     CloseMessage:
         "Close message",
         "Fermer le message",
@@ -5100,7 +5735,8 @@ strings! {
         "Închideți mesajul",
         "Fechar a mensagem",
         "Fechar a mensagem",
-        "Epistulam claude";
+        "Epistulam claude",
+        "Chiudi il messaggio";
     PreviousConversationX:
         "Previous conversation",
         "Discussion précédente",
@@ -5108,7 +5744,8 @@ strings! {
         "Conversația anterioară",
         "Conversa anterior",
         "Conversa anterior",
-        "Colloquium prius";
+        "Colloquium prius",
+        "Conversazione precedente";
     NextConversationX:
         "Next conversation",
         "Discussion suivante",
@@ -5116,7 +5753,8 @@ strings! {
         "Conversația următoare",
         "Próxima conversa",
         "Conversa seguinte",
-        "Colloquium sequens";
+        "Colloquium sequens",
+        "Conversazione successiva";
     Copy:
         "Copy",
         "Copier",
@@ -5124,7 +5762,8 @@ strings! {
         "Copiați",
         "Copiar",
         "Copiar",
-        "Exscribe";
+        "Exscribe",
+        "Copia";
     CopyAllText:
         "Copy all text",
         "Copier tout le texte",
@@ -5132,7 +5771,8 @@ strings! {
         "Copiați tot textul",
         "Copiar todo o texto",
         "Copiar todo o texto",
-        "Totum textum exscribe";
+        "Totum textum exscribe",
+        "Copia tutto il testo";
     LinkCopied:
         "Link copied.",
         "Lien copié.",
@@ -5140,7 +5780,8 @@ strings! {
         "Link copiat.",
         "Link copiado.",
         "Ligação copiada.",
-        "Nexus exscriptus.";
+        "Nexus exscriptus.",
+        "Link copiato.";
     Save:
         "Save",
         "Enregistrer",
@@ -5148,7 +5789,8 @@ strings! {
         "Salvați",
         "Salvar",
         "Guardar",
-        "Serva";
+        "Serva",
+        "Salva";
     DailDoesNotShowThisKindOf:
         "dail does not show this kind of file. Save it to open it in another app.",
         "dail n’affiche pas ce type de fichier. Enregistrez-le pour l’ouvrir dans une autre application.",
@@ -5156,7 +5798,8 @@ strings! {
         "dail nu afișează acest tip de fișier. Salvați-l pentru a-l deschide în altă aplicație.",
         "O dail não exibe este tipo de arquivo. Salve-o para abri-lo em outro app.",
         "O dail não mostra este tipo de ficheiro. Guarde-o para o abrir noutra aplicação.",
-        "dail hoc genus documenti non monstrat. Id serva ut in alia applicatione aperias.";
+        "dail hoc genus documenti non monstrat. Id serva ut in alia applicatione aperias.",
+        "dail non mostra questo tipo di file. Salvalo per aprirlo in un’altra app.";
     ThisPictureCouldNotBeShown:
         "This picture could not be shown.",
         "Cette image n’a pas pu être affichée.",
@@ -5164,7 +5807,8 @@ strings! {
         "Această imagine nu a putut fi afișată.",
         "Não foi possível exibir esta imagem.",
         "Não foi possível mostrar esta imagem.",
-        "Haec imago monstrari non potuit.";
+        "Haec imago monstrari non potuit.",
+        "Impossibile mostrare questa immagine.";
     ThisPageCouldNotBeShown:
         "This page could not be shown.",
         "Cette page n’a pas pu être affichée.",
@@ -5172,7 +5816,8 @@ strings! {
         "Această pagină nu a putut fi afișată.",
         "Não foi possível exibir esta página.",
         "Não foi possível mostrar esta página.",
-        "Haec pagina monstrari non potuit.";
+        "Haec pagina monstrari non potuit.",
+        "Impossibile mostrare questa pagina.";
     TheFileCouldNotBeRead:
         "The file could not be read.",
         "Le fichier n’a pas pu être lu.",
@@ -5180,7 +5825,8 @@ strings! {
         "Fișierul nu a putut fi citit.",
         "Não foi possível ler o arquivo.",
         "Não foi possível ler o ficheiro.",
-        "Documentum legi non potuit.";
+        "Documentum legi non potuit.",
+        "Impossibile leggere il file.";
     TheMessageIsNotDownloadedYet:
         "The message is not downloaded yet.",
         "Le message n’est pas encore téléchargé.",
@@ -5188,7 +5834,8 @@ strings! {
         "Mesajul nu este descărcat încă.",
         "A mensagem ainda não foi baixada.",
         "A mensagem ainda não foi transferida.",
-        "Epistula nondum depressa est.";
+        "Epistula nondum depressa est.",
+        "Il messaggio non è ancora stato scaricato.";
     On:
         "On",
         "Activé",
@@ -5196,7 +5843,8 @@ strings! {
         "Activat",
         "Ativado",
         "Ativado",
-        "Activum";
+        "Activum",
+        "Attivato";
     CozyX:
         "Cozy",
         "Détendue",
@@ -5204,7 +5852,8 @@ strings! {
         "Aerisită",
         "Confortável",
         "Confortável",
-        "Laxa";
+        "Laxa",
+        "Comoda";
     CompactX:
         "Compact",
         "Compacte",
@@ -5212,7 +5861,8 @@ strings! {
         "Compactă",
         "Compacta",
         "Compacta",
-        "Densa";
+        "Densa",
+        "Compatta";
     OnlyWhileOpen:
         "Only while open",
         "Seulement ouverte",
@@ -5220,7 +5870,8 @@ strings! {
         "Doar cât este deschisă",
         "Só enquanto aberto",
         "Só enquanto aberto",
-        "Tantum dum aperta est";
+        "Tantum dum aperta est",
+        "Solo con l’app aperta";
     Periodic:
         "Periodic",
         "Périodique",
@@ -5228,8 +5879,10 @@ strings! {
         "Periodic",
         "Periódica",
         "Periódica",
-        "Periodica";
+        "Periodica",
+        "Periodico";
     Push:
+        "Push",
         "Push",
         "Push",
         "Push",
@@ -5244,7 +5897,8 @@ strings! {
         "Verificați căsuța de intrare la fiecare",
         "Verificar a caixa de entrada a cada",
         "Verificar a caixa de entrada a cada",
-        "Capsam acceptorum inspice singulis";
+        "Capsam acceptorum inspice singulis",
+        "Controlla la posta in arrivo ogni";
     MessagesFetchedFirst:
         "Messages fetched first",
         "Messages récupérés d’abord",
@@ -5252,7 +5906,8 @@ strings! {
         "Mesaje descărcate inițial",
         "Mensagens baixadas primeiro",
         "Mensagens transferidas primeiro",
-        "Epistulae primum depressae";
+        "Epistulae primum depressae",
+        "Messaggi scaricati all’inizio";
     ListDensity:
         "List density",
         "Densité de la liste",
@@ -5260,7 +5915,8 @@ strings! {
         "Densitatea listei",
         "Densidade da lista",
         "Densidade da lista",
-        "Densitas indicis";
+        "Densitas indicis",
+        "Densità dell’elenco";
     MailChecksInTheBackground:
         "Mail checks in the background",
         "Relève en arrière-plan",
@@ -5268,7 +5924,8 @@ strings! {
         "Verificarea e-mailurilor în fundal",
         "Verificação de e-mails em segundo plano",
         "Verificação de correio em segundo plano",
-        "Inspectio cursus in recessu";
+        "Inspectio cursus in recessu",
+        "Controllo della posta in background";
     CheckEvery:
         "Check every",
         "Vérifier toutes les",
@@ -5276,7 +5933,8 @@ strings! {
         "Verificați la fiecare",
         "Verificar a cada",
         "Verificar a cada",
-        "Inspice singulis";
+        "Inspice singulis",
+        "Controlla ogni";
     TerminalColours:
         "Terminal colours",
         "Couleurs du terminal",
@@ -5284,7 +5942,8 @@ strings! {
         "Culorile terminalului",
         "Cores do terminal",
         "Cores do terminal",
-        "Colores terminalis";
+        "Colores terminalis",
+        "Colori del terminale";
     MarkAsReadAfter:
         "Mark as read after",
         "Marquer comme lu après",
@@ -5292,7 +5951,8 @@ strings! {
         "Marcați ca citit după",
         "Marcar como lida após",
         "Marcar como lida após",
-        "Ut lectum nota post";
+        "Ut lectum nota post",
+        "Segna come letto dopo";
     RefreshAMailboxOnOpenAfter:
         "Refresh a mailbox on open after",
         "Actualiser un dossier à l’ouverture après",
@@ -5300,7 +5960,8 @@ strings! {
         "Actualizați un dosar la deschidere după",
         "Atualizar uma pasta ao abrir após",
         "Atualizar uma pasta ao abrir após",
-        "Capsam aperiendo renova post";
+        "Capsam aperiendo renova post",
+        "Aggiorna una cartella all’apertura dopo";
     SyncEveryFolderEvery:
         "Sync every folder every",
         "Synchroniser tous les dossiers toutes les",
@@ -5308,7 +5969,8 @@ strings! {
         "Sincronizați toate dosarele la fiecare",
         "Sincronizar todas as pastas a cada",
         "Sincronizar todas as pastas a cada",
-        "Omnes capsas synchroniza singulis";
+        "Omnes capsas synchroniza singulis",
+        "Sincronizza tutte le cartelle ogni";
     AfterArchiving:
         "After archiving",
         "Après l’archivage",
@@ -5316,7 +5978,8 @@ strings! {
         "După arhivare",
         "Depois de arquivar",
         "Depois de arquivar",
-        "Post archivationem";
+        "Post archivationem",
+        "Dopo l’archiviazione";
     HowLongASendCanStillBe:
         "How long a send can still be cancelled.",
         "Le temps pendant lequel un envoi peut être annulé.",
@@ -5324,7 +5987,8 @@ strings! {
         "Cât timp mai poate fi anulată o trimitere.",
         "Por quanto tempo um envio ainda pode ser cancelado.",
         "Durante quanto tempo um envio ainda pode ser cancelado.",
-        "Quamdiu missio adhuc rescindi potest.";
+        "Quamdiu missio adhuc rescindi potest.",
+        "Per quanto tempo si può ancora annullare un invio.";
     WhileTheAppIsOpen:
         "While the app is open.",
         "Tant que l’application est ouverte.",
@@ -5332,7 +5996,8 @@ strings! {
         "Cât timp aplicația este deschisă.",
         "Enquanto o app está aberto.",
         "Enquanto a aplicação está aberta.",
-        "Dum applicatio aperta est.";
+        "Dum applicatio aperta est.",
+        "Mentre l’app è aperta.";
     NewMailAndFailedSendsWhileDail:
         "New mail and failed sends, while dail is off screen.",
         "Nouveau courrier et envois en échec, quand dail n’est pas à l’écran.",
@@ -5340,7 +6005,8 @@ strings! {
         "E-mailuri noi și trimiteri eșuate, cât timp dail nu este pe ecran.",
         "Novos e-mails e envios com falha, enquanto o dail não está na tela.",
         "Correio novo e envios falhados, enquanto o dail não está no ecrã.",
-        "Epistulae novae et missiones irritae, dum dail in velo non est.";
+        "Epistulae novae et missiones irritae, dum dail in velo non est.",
+        "Nuova posta e invii non riusciti, mentre dail non è sullo schermo.";
     PerMailboxOnItsFirstSync:
         "Per mailbox, on its first sync.",
         "Par dossier, à sa première synchronisation.",
@@ -5348,7 +6014,8 @@ strings! {
         "Pe dosar, la prima sincronizare.",
         "Por pasta, na primeira sincronização.",
         "Por pasta, na primeira sincronização.",
-        "Pro singulis capsis, prima synchronizatione.";
+        "Pro singulis capsis, prima synchronizatione.",
+        "Per ogni cartella, alla prima sincronizzazione.";
     Mode:
         "Mode",
         "Mode",
@@ -5356,7 +6023,8 @@ strings! {
         "Mod",
         "Modo",
         "Modo",
-        "Modus";
+        "Modus",
+        "Modalità";
     SystemFollowsAndroidSDarkTheme:
         "System follows Android's dark theme.",
         "Système suit le thème sombre d’Android.",
@@ -5364,7 +6032,8 @@ strings! {
         "Sistem urmează tema întunecată din Android.",
         "Sistema segue o tema escuro do Android.",
         "Sistema segue o tema escuro do Android.",
-        "Systema thema obscurum Androidis sequitur.";
+        "Systema thema obscurum Androidis sequitur.",
+        "Sistema segue il tema scuro di Android.";
     TextSizeFollowsAndroidSFontSize:
         "Text size follows Android's font size.",
         "La taille du texte suit celle d’Android.",
@@ -5372,7 +6041,8 @@ strings! {
         "Dimensiunea textului urmează dimensiunea fontului din Android.",
         "O tamanho do texto segue o tamanho da fonte do Android.",
         "O tamanho do texto segue o tamanho do tipo de letra do Android.",
-        "Magnitudo textus magnitudinem litterarum Androidis sequitur.";
+        "Magnitudo textus magnitudinem litterarum Androidis sequitur.",
+        "La dimensione del testo segue quella dei caratteri di Android.";
     ChangeAKey:
         "Change a key…",
         "Changer une touche…",
@@ -5380,7 +6050,8 @@ strings! {
         "Schimbați o tastă…",
         "Alterar uma tecla…",
         "Alterar uma tecla…",
-        "Clavem muta…";
+        "Clavem muta…",
+        "Cambia un tasto…";
     HardwareKeyboard:
         "Hardware keyboard",
         "Clavier physique",
@@ -5388,7 +6059,8 @@ strings! {
         "Tastatură fizică",
         "Teclado físico",
         "Teclado físico",
-        "Claviatura corporea";
+        "Claviatura corporea",
+        "Tastiera fisica";
     ForAKeyboardOnATabletOr:
         "For a keyboard on a tablet or a Chromebook: the desktop's keys.",
         "Pour un clavier sur tablette ou Chromebook : les touches du bureau.",
@@ -5396,7 +6068,8 @@ strings! {
         "Pentru o tastatură pe tabletă sau Chromebook: tastele de pe desktop.",
         "Para um teclado em um tablet ou Chromebook: as teclas da área de trabalho.",
         "Para um teclado num tablet ou Chromebook: as teclas do ambiente de trabalho.",
-        "Pro claviatura in tabella aut Chromebook: claves mensae.";
+        "Pro claviatura in tabella aut Chromebook: claves mensae.",
+        "Per una tastiera su un tablet o un Chromebook: i tasti del desktop.";
     Bindings:
         "Bindings",
         "Raccourcis",
@@ -5404,7 +6077,8 @@ strings! {
         "Comenzi rapide",
         "Atalhos",
         "Atalhos",
-        "Compendia";
+        "Compendia",
+        "Scorciatoie";
     BatteryOptimization:
         "Battery optimization",
         "Optimisation de la batterie",
@@ -5412,7 +6086,8 @@ strings! {
         "Optimizarea bateriei",
         "Otimização de bateria",
         "Otimização de bateria",
-        "Optimizatio pilae";
+        "Optimizatio pilae",
+        "Ottimizzazione della batteria";
     NotificationSettings:
         "Notification settings",
         "Paramètres de notification",
@@ -5420,7 +6095,8 @@ strings! {
         "Setări pentru notificări",
         "Configurações de notificação",
         "Definições de notificações",
-        "Optiones nuntiorum";
+        "Optiones nuntiorum",
+        "Impostazioni delle notifiche";
     SystemSettings:
         "System settings",
         "Paramètres système",
@@ -5428,7 +6104,8 @@ strings! {
         "Setări de sistem",
         "Configurações do sistema",
         "Definições do sistema",
-        "Optiones systematis";
+        "Optiones systematis",
+        "Impostazioni di sistema";
     BackgroundNotifications:
         "Background & notifications",
         "Arrière-plan et notifications",
@@ -5436,7 +6113,8 @@ strings! {
         "Fundal și notificări",
         "Segundo plano e notificações",
         "Segundo plano e notificações",
-        "Recessus et nuntii";
+        "Recessus et nuntii",
+        "Background e notifiche";
     NotTestedX:
         "Not tested",
         "Non testé",
@@ -5444,7 +6122,8 @@ strings! {
         "Netestat",
         "Não testada",
         "Não testada",
-        "Non probata";
+        "Non probata",
+        "Non verificato";
     ConnectedX:
         "Connected",
         "Connecté",
@@ -5452,7 +6131,8 @@ strings! {
         "Conectat",
         "Conectada",
         "Ligada",
-        "Conexa";
+        "Conexa",
+        "Connesso";
     Remove:
         "Remove",
         "Retirer",
@@ -5460,7 +6140,8 @@ strings! {
         "Eliminați",
         "Remover",
         "Remover",
-        "Remove";
+        "Remove",
+        "Rimuovi";
     AnotherAccount:
         "Another account",
         "Un autre compte",
@@ -5468,7 +6149,8 @@ strings! {
         "Alt cont",
         "Outra conta",
         "Outra conta",
-        "Alia ratio";
+        "Alia ratio",
+        "Un altro account";
     GmailHostingerMailOrAnyIMAPAnd:
         "Gmail, Hostinger Mail or any IMAP and SMTP server.",
         "Gmail, Hostinger Mail ou tout serveur IMAP et SMTP.",
@@ -5476,7 +6158,8 @@ strings! {
         "Gmail, Hostinger Mail sau orice server IMAP și SMTP.",
         "Gmail, Hostinger Mail ou qualquer servidor IMAP e SMTP.",
         "Gmail, Hostinger Mail ou qualquer servidor IMAP e SMTP.",
-        "Gmail, Hostinger Mail aut quilibet servitor IMAP et SMTP.";
+        "Gmail, Hostinger Mail aut quilibet servitor IMAP et SMTP.",
+        "Gmail, Hostinger Mail o qualsiasi server IMAP e SMTP.";
     EnterTheServersYourselfOrFindThem:
         "Enter the servers yourself, or find them.",
         "Saisissez les serveurs vous-même, ou trouvez-les.",
@@ -5484,7 +6167,8 @@ strings! {
         "Introduceți serverele manual sau găsiți-le.",
         "Digite os servidores você mesmo ou encontre-os.",
         "Introduza os servidores manualmente ou encontre-os.",
-        "Servitores ipse insere aut inveni.";
+        "Servitores ipse insere aut inveni.",
+        "Inserisci i server a mano, oppure trovali.";
     ShownInTheDrawer:
         "shown in the drawer",
         "affiché dans le tiroir",
@@ -5492,7 +6176,8 @@ strings! {
         "afișat în sertar",
         "exibido na gaveta",
         "mostrado na gaveta",
-        "in loculo monstratur";
+        "in loculo monstratur",
+        "mostrato nel menu laterale";
     View:
         "View",
         "Vue",
@@ -5500,7 +6185,8 @@ strings! {
         "Vizualizare",
         "Visualização",
         "Vista",
-        "Conspectus";
+        "Conspectus",
+        "Vista";
     SearchingTheServer:
         "Searching the server…",
         "Recherche sur le serveur…",
@@ -5508,7 +6194,8 @@ strings! {
         "Se caută pe server…",
         "Pesquisando no servidor…",
         "A pesquisar no servidor…",
-        "In servitore quaeritur…";
+        "In servitore quaeritur…",
+        "Ricerca sul server…";
     Selected:
         "{n} selected",
         "{n} sélectionnés",
@@ -5516,7 +6203,8 @@ strings! {
         "{n} selectate",
         "{n} selecionadas",
         "{n} selecionadas",
-        "{n} selecta";
+        "{n} selecta",
+        "{n} selezionate";
     NotSentX:
         "Not sent: “{subject}”: {error}",
         "Non envoyé : « {subject} » : {error}",
@@ -5524,7 +6212,8 @@ strings! {
         "Netrimis: „{subject}”: {error}",
         "Não enviada: “{subject}”: {error}",
         "Não enviada: “{subject}”: {error}",
-        "Non missa: «{subject}»: {error}";
+        "Non missa: «{subject}»: {error}",
+        "Non inviato: «{subject}»: {error}";
     NewMailInConversations:
         "New mail in {n} conversations",
         "Nouveau courrier dans {n} discussions",
@@ -5532,7 +6221,8 @@ strings! {
         "E-mailuri noi în {n} conversații",
         "Novos e-mails em {n} conversas",
         "Correio novo em {n} conversas",
-        "Epistulae novae in {n} colloquiis";
+        "Epistulae novae in {n} colloquiis",
+        "Nuova posta in {n} conversazioni";
     WatchingInboxes:
         "Watching {n} inboxes",
         "Surveillance de {n} dossiers",
@@ -5540,7 +6230,8 @@ strings! {
         "Se urmăresc {n} căsuțe de intrare",
         "Monitorando {n} caixas de entrada",
         "A monitorizar {n} caixas de entrada",
-        "{n} capsae acceptorum observantur";
+        "{n} capsae acceptorum observantur",
+        "{n} caselle di posta in arrivo monitorate";
     HideImagesFrom:
         "Hide images from {who}",
         "Masquer les images de {who}",
@@ -5548,7 +6239,8 @@ strings! {
         "Ascundeți imaginile de la {who}",
         "Ocultar as imagens de {who}",
         "Ocultar as imagens de {who}",
-        "Imagines a {who} cela";
+        "Imagines a {who} cela",
+        "Nascondi le immagini di {who}";
     ShowImagesFrom:
         "Show images from {who}",
         "Afficher les images de {who}",
@@ -5556,7 +6248,8 @@ strings! {
         "Afișați imaginile de la {who}",
         "Mostrar as imagens de {who}",
         "Mostrar as imagens de {who}",
-        "Imagines a {who} monstra";
+        "Imagines a {who} monstra",
+        "Mostra le immagini di {who}";
     SaveAllX:
         "Save all ({n})",
         "Tout enregistrer ({n})",
@@ -5564,7 +6257,8 @@ strings! {
         "Salvați tot ({n})",
         "Salvar tudo ({n})",
         "Guardar tudo ({n})",
-        "Omnia serva ({n})";
+        "Omnia serva ({n})",
+        "Salva tutto ({n})";
     Failed:
         "Failed: {error}",
         "Échec : {error}",
@@ -5572,7 +6266,8 @@ strings! {
         "Eșuat: {error}",
         "Falhou: {error}",
         "Falhou: {error}",
-        "Defecit: {error}";
+        "Defecit: {error}",
+        "Non riuscito: {error}";
     TheServerSearchFailed:
         "The server search failed: {error}",
         "La recherche sur le serveur a échoué : {error}",
@@ -5580,7 +6275,8 @@ strings! {
         "Căutarea pe server a eșuat: {error}",
         "A pesquisa no servidor falhou: {error}",
         "A pesquisa no servidor falhou: {error}",
-        "Quaestio in servitore defecit: {error}";
+        "Quaestio in servitore defecit: {error}",
+        "Ricerca sul server non riuscita: {error}";
     NativeSaved:
         "Saved.",
         "Enregistré.",
@@ -5588,7 +6284,8 @@ strings! {
         "Salvat.",
         "Salvo.",
         "Guardado.",
-        "Servatum.";
+        "Servatum.",
+        "Salvato.";
     NativeSavedN:
         "Saved {n} files.",
         "{n} fichiers enregistrés.",
@@ -5596,7 +6293,8 @@ strings! {
         "{n} fișiere salvate.",
         "{n} arquivos salvos.",
         "{n} ficheiros guardados.",
-        "{n} documenta servata.";
+        "{n} documenta servata.",
+        "{n} file salvati.";
     NativeSavedPart:
         "Saved {n} of {m} files.",
         "{n} fichiers sur {m} enregistrés.",
@@ -5604,7 +6302,8 @@ strings! {
         "{n} din {m} fișiere salvate.",
         "{n} de {m} arquivos salvos.",
         "{n} de {m} ficheiros guardados.",
-        "{n} ex {m} documentis servata.";
+        "{n} ex {m} documentis servata.",
+        "{n} file salvati su {m}.";
     NativeNoLinkApp:
         "No app can open this link.",
         "Aucune application ne peut ouvrir ce lien.",
@@ -5612,7 +6311,8 @@ strings! {
         "Nicio aplicație nu poate deschide acest link.",
         "Nenhum app consegue abrir este link.",
         "Nenhuma aplicação consegue abrir esta ligação.",
-        "Nulla applicatio hunc nexum aperire potest.";
+        "Nulla applicatio hunc nexum aperire potest.",
+        "Nessuna app può aprire questo link.";
     NativeNoSettings:
         "This phone has no such settings screen.",
         "Ce téléphone n’a pas cet écran de paramètres.",
@@ -5620,7 +6320,8 @@ strings! {
         "Acest telefon nu are un astfel de ecran de setări.",
         "Este telefone não tem essa tela de configurações.",
         "Este telemóvel não tem esse ecrã de definições.",
-        "Hoc telephonum talem paginam optionum non habet.";
+        "Hoc telephonum talem paginam optionum non habet.",
+        "Questo telefono non ha questa schermata delle impostazioni.";
     NativeRelease:
         "Release to open",
         "Relâchez pour ouvrir",
@@ -5628,7 +6329,8 @@ strings! {
         "Eliberați pentru a deschide",
         "Solte para abrir",
         "Largue para abrir",
-        "Dimitte ut aperias";
+        "Dimitte ut aperias",
+        "Rilascia per aprire";
     NativeSave:
         "Save {name}",
         "Enregistrer {name}",
@@ -5636,7 +6338,8 @@ strings! {
         "Salvați {name}",
         "Salvar {name}",
         "Guardar {name}",
-        "Serva {name}";
+        "Serva {name}",
+        "Salva {name}";
     NativeOpenLink:
         "Open this link?",
         "Ouvrir ce lien ?",
@@ -5644,7 +6347,8 @@ strings! {
         "Deschideți acest link?",
         "Abrir este link?",
         "Abrir esta ligação?",
-        "Hunc nexum aperire?";
+        "Hunc nexum aperire?",
+        "Aprire questo link?";
     NativePage:
         "Page {n} of {m}",
         "Page {n} sur {m}",
@@ -5652,7 +6356,8 @@ strings! {
         "Pagina {n} din {m}",
         "Página {n} de {m}",
         "Página {n} de {m}",
-        "Pagina {n} ex {m}";
+        "Pagina {n} ex {m}",
+        "Pagina {n} di {m}";
     NativeSelect:
         "Select",
         "Sélectionner",
@@ -5660,7 +6365,8 @@ strings! {
         "Selectați",
         "Selecionar",
         "Selecionar",
-        "Selige";
+        "Selige",
+        "Seleziona";
     NativeFailed:
         "Failed",
         "Échec",
@@ -5668,7 +6374,8 @@ strings! {
         "Eșuat",
         "Falhou",
         "Falhou",
-        "Defecit";
+        "Defecit",
+        "Non riuscito";
     NativePassed:
         "Passed",
         "Réussi",
@@ -5676,7 +6383,8 @@ strings! {
         "Reușit",
         "Aprovado",
         "Passou",
-        "Probatum";
+        "Probatum",
+        "Riuscito";
     NativePending:
         "Pending",
         "En attente",
@@ -5684,7 +6392,8 @@ strings! {
         "În așteptare",
         "Pendente",
         "Pendente",
-        "Exspectat";
+        "Exspectat",
+        "In attesa";
     NativeMoreActions:
         "More actions",
         "Plus d’actions",
@@ -5692,7 +6401,8 @@ strings! {
         "Mai multe acțiuni",
         "Mais ações",
         "Mais ações",
-        "Plures actiones";
+        "Plures actiones",
+        "Altre azioni";
     NativeFolderActions:
         "Folder actions",
         "Actions sur le dossier",
@@ -5700,7 +6410,8 @@ strings! {
         "Acțiuni pentru dosar",
         "Ações da pasta",
         "Ações da pasta",
-        "Actiones capsae";
+        "Actiones capsae",
+        "Azioni della cartella";
     AboutDail:
         "About dail",
         "À propos de dail",
@@ -5708,7 +6419,8 @@ strings! {
         "Despre dail",
         "Sobre o dail",
         "Acerca do dail",
-        "De dail";
+        "De dail",
+        "Informazioni su dail";
     AboutDailVersion:
         "About dail ({version})",
         "À propos de dail ({version})",
@@ -5716,7 +6428,8 @@ strings! {
         "Despre dail ({version})",
         "Sobre o dail ({version})",
         "Acerca do dail ({version})",
-        "De dail ({version})";
+        "De dail ({version})",
+        "Informazioni su dail ({version})";
     AboutDesktopText:
         "Keyboard-first email client that agents can drive. Licence: {licence}.",
         "Client de messagerie piloté au clavier, que des agents peuvent commander. Licence : {licence}.",
@@ -5724,7 +6437,8 @@ strings! {
         "Client de e-mail gândit pentru tastatură, pe care îl pot comanda agenții. Licență: {licence}.",
         "Cliente de e-mail feito para o teclado, que agentes podem controlar. Licença: {licence}.",
         "Cliente de correio pensado para o teclado, que agentes podem controlar. Licença: {licence}.",
-        "Cliens cursus electronici claviaturae aptus, quem agentes regere possunt. Licentia: {licence}.";
+        "Cliens cursus electronici claviaturae aptus, quem agentes regere possunt. Licentia: {licence}.",
+        "Client email pensato per la tastiera e controllabile dagli agenti. Licenza: {licence}.";
     AboutMobileText:
         "Email client for IMAP and SMTP accounts ({licence}). The app bundles these typefaces, icons, PDF fonts, Rust crates and Android libraries under their licences (SPDX identifiers: name, version, licence).",
         "Client de messagerie pour comptes IMAP et SMTP ({licence}). L’application intègre ces polices, icônes, polices PDF, crates Rust et bibliothèques Android sous leurs licences (identifiants SPDX : nom, version, licence).",
@@ -5732,7 +6446,8 @@ strings! {
         "Client de e-mail pentru conturi IMAP și SMTP ({licence}). Aplicația include aceste fonturi, pictograme, fonturi PDF, crate-uri Rust și biblioteci Android, sub licențele lor (identificatori SPDX: nume, versiune, licență).",
         "Cliente de e-mail para contas IMAP e SMTP ({licence}). O app inclui estas fontes, ícones, fontes de PDF, crates Rust e bibliotecas Android sob suas licenças (identificadores SPDX: nome, versão, licença).",
         "Cliente de correio para contas IMAP e SMTP ({licence}). A aplicação inclui estes tipos de letra, ícones, tipos de letra PDF, crates Rust e bibliotecas Android sob as respetivas licenças (identificadores SPDX: nome, versão, licença).",
-        "Cliens cursus electronici pro rationibus IMAP et SMTP ({licence}). Applicatio has litteras, icones, litteras PDF, crates Rust et bibliothecas Android sub suis licentiis continet (signa SPDX: nomen, versio, licentia).";
+        "Cliens cursus electronici pro rationibus IMAP et SMTP ({licence}). Applicatio has litteras, icones, litteras PDF, crates Rust et bibliothecas Android sub suis licentiis continet (signa SPDX: nomen, versio, licentia).",
+        "Client email per account IMAP e SMTP ({licence}). L’app include questi caratteri, icone, font PDF, crate Rust e librerie Android con le rispettive licenze (identificatori SPDX: nome, versione, licenza).";
     SourceCode:
         "Source code",
         "Code source",
@@ -5740,7 +6455,8 @@ strings! {
         "Cod sursă",
         "Código-fonte",
         "Código-fonte",
-        "Codex fontis";
+        "Codex fontis",
+        "Codice sorgente";
     Releases:
         "Releases",
         "Versions",
@@ -5748,7 +6464,8 @@ strings! {
         "Versiuni",
         "Versões",
         "Versões",
-        "Versiones";
+        "Versiones",
+        "Versioni";
     RustCrates:
         "Rust crates",
         "Crates Rust",
@@ -5756,7 +6473,8 @@ strings! {
         "Crate-uri Rust",
         "Crates Rust",
         "Crates Rust",
-        "Crates Rust";
+        "Crates Rust",
+        "Crate Rust";
     AndroidLibraries:
         "Android libraries",
         "Bibliothèques Android",
@@ -5764,7 +6482,8 @@ strings! {
         "Biblioteci Android",
         "Bibliotecas Android",
         "Bibliotecas Android",
-        "Bibliothecae Android";
+        "Bibliothecae Android",
+        "Librerie Android";
     PdfFontsAndCmaps:
         "PDF fonts and CMaps",
         "Polices PDF et CMaps",
@@ -5772,7 +6491,8 @@ strings! {
         "Fonturi PDF și CMap-uri",
         "Fontes PDF e CMaps",
         "Tipos de letra PDF e CMaps",
-        "Litterae PDF et CMaps";
+        "Litterae PDF et CMaps",
+        "Font PDF e CMap";
     PdfCraftViewer:
         "PdfCraft for Android (adapted viewer)",
         "PdfCraft pour Android (visionneuse adaptée)",
@@ -5780,7 +6500,8 @@ strings! {
         "PdfCraft pentru Android (vizualizator adaptat)",
         "PdfCraft para Android (visualizador adaptado)",
         "PdfCraft para Android (visualizador adaptado)",
-        "PdfCraft pro Android (inspector accommodatus)";
+        "PdfCraft pro Android (inspector accommodatus)",
+        "PdfCraft per Android (visualizzatore adattato)";
     SharedRefused:
         "{n} shared files could not be attached: only files shared by other apps can.",
         "{n} fichiers partagés n’ont pas pu être joints : seuls les fichiers partagés par d’autres applications peuvent l’être.",
@@ -5788,7 +6509,8 @@ strings! {
         "{n} fișiere partajate nu au putut fi atașate: se pot atașa doar fișierele partajate de alte aplicații.",
         "{n} arquivos compartilhados não puderam ser anexados: só podem os compartilhados por outros apps.",
         "{n} ficheiros partilhados não puderam ser anexados: só podem os partilhados por outras aplicações.",
-        "{n} documenta communicata adiungi non potuerunt: sola ab aliis applicationibus communicata possunt.";
+        "{n} documenta communicata adiungi non potuerunt: sola ab aliis applicationibus communicata possunt.",
+        "Impossibile allegare {n} file condivisi: si possono allegare solo i file condivisi da altre app.";
     SharedRefusedOne:
         "1 shared file could not be attached: only files shared by other apps can.",
         "1 fichier partagé n’a pas pu être joint : seuls les fichiers partagés par d’autres applications peuvent l’être.",
@@ -5796,7 +6518,8 @@ strings! {
         "1 fișier partajat nu a putut fi atașat: se pot atașa doar fișierele partajate de alte aplicații.",
         "1 arquivo compartilhado não pôde ser anexado: só podem os compartilhados por outros apps.",
         "1 ficheiro partilhado não pôde ser anexado: só podem os partilhados por outras aplicações.",
-        "1 documentum communicatum adiungi non potuit: sola ab aliis applicationibus communicata possunt.";
+        "1 documentum communicatum adiungi non potuit: sola ab aliis applicationibus communicata possunt.",
+        "Impossibile allegare 1 file condiviso: si possono allegare solo i file condivisi da altre app.";
     LoginFailedColon:
         "The login failed: {error}",
         "La connexion a échoué : {error}",
@@ -5804,7 +6527,8 @@ strings! {
         "Autentificarea a eșuat: {error}",
         "O login falhou: {error}",
         "O início de sessão falhou: {error}",
-        "Ingressus defecit: {error}";
+        "Ingressus defecit: {error}",
+        "Accesso non riuscito: {error}";
     HintUp:
         "up",
         "haut",
@@ -5812,7 +6536,8 @@ strings! {
         "sus",
         "acima",
         "cima",
-        "sursum";
+        "sursum",
+        "su";
     HintDown:
         "down",
         "bas",
@@ -5820,7 +6545,8 @@ strings! {
         "jos",
         "abaixo",
         "baixo",
-        "deorsum";
+        "deorsum",
+        "giù";
     WhichKeys:
         "Which keys?",
         "Quels raccourcis ?",
@@ -5828,7 +6554,8 @@ strings! {
         "Ce comenzi rapide?",
         "Quais atalhos?",
         "Quais atalhos?",
-        "Quae compendia?";
+        "Quae compendia?",
+        "Quali tasti?";
     AttachmentsX:
         "attachments",
         "pièces jointes",
@@ -5836,7 +6563,8 @@ strings! {
         "atașamente",
         "anexos",
         "anexos",
-        "adiuncta";
+        "adiuncta",
+        "allegati";
     ReadFlag:
         "read",
         "lu",
@@ -5844,7 +6572,8 @@ strings! {
         "citit",
         "lida",
         "lida",
-        "lectum";
+        "lectum",
+        "letto";
     AnsweredFlag:
         "answered",
         "répondu",
@@ -5852,7 +6581,8 @@ strings! {
         "răspuns",
         "respondida",
         "respondida",
-        "responsum";
+        "responsum",
+        "risposto";
     WindowN:
         " · window {n}",
         " · fenêtre {n}",
@@ -5860,7 +6590,8 @@ strings! {
         " · fereastră {n}",
         " · janela {n}",
         " · janela {n}",
-        " · fenestra {n}";
+        " · fenestra {n}",
+        " · finestra {n}";
     SetFlagOn:
         "set {flag} on {n} message(s)",
         "activer {flag} sur {n} message(s)",
@@ -5868,7 +6599,8 @@ strings! {
         "setați {flag} pe {n} mesaj(e)",
         "ativar {flag} em {n} mensagem(ns)",
         "ativar {flag} em {n} mensagem(ns)",
-        "{flag} pone in {n} epistula(s)";
+        "{flag} pone in {n} epistula(s)",
+        "imposta {flag} su {n} messaggio/i";
     ClearFlagOn:
         "clear {flag} on {n} message(s)",
         "retirer {flag} sur {n} message(s)",
@@ -5876,7 +6608,8 @@ strings! {
         "eliminați {flag} de pe {n} mesaj(e)",
         "remover {flag} de {n} mensagem(ns)",
         "remover {flag} de {n} mensagem(ns)",
-        "{flag} tolle ex {n} epistula(s)";
+        "{flag} tolle ex {n} epistula(s)",
+        "rimuovi {flag} da {n} messaggio/i";
     SetFlagAll:
         "set {flag} on all of {mailbox}",
         "activer {flag} sur tout {mailbox}",
@@ -5884,7 +6617,8 @@ strings! {
         "setați {flag} pe tot {mailbox}",
         "ativar {flag} em toda a {mailbox}",
         "ativar {flag} em toda a {mailbox}",
-        "{flag} pone in tota {mailbox}";
+        "{flag} pone in tota {mailbox}",
+        "imposta {flag} su tutti i messaggi di {mailbox}";
     ClearFlagAll:
         "clear {flag} on all of {mailbox}",
         "retirer {flag} sur tout {mailbox}",
@@ -5892,7 +6626,8 @@ strings! {
         "eliminați {flag} de pe tot {mailbox}",
         "remover {flag} de toda a {mailbox}",
         "remover {flag} de toda a {mailbox}",
-        "{flag} tolle ex tota {mailbox}";
+        "{flag} tolle ex tota {mailbox}",
+        "rimuovi {flag} da tutti i messaggi di {mailbox}";
     NoPreviewFor:
         "no preview for {type}",
         "pas d’aperçu pour {type}",
@@ -5900,7 +6635,8 @@ strings! {
         "fără previzualizare pentru {type}",
         "sem prévia para {type}",
         "sem pré-visualização para {type}",
-        "nulla praevisio pro {type}";
+        "nulla praevisio pro {type}",
+        "nessuna anteprima per {type}";
     ImageNotInMessage:
         "the image is not in the message",
         "l’image n’est pas dans le message",
@@ -5908,7 +6644,8 @@ strings! {
         "imaginea nu este în mesaj",
         "a imagem não está na mensagem",
         "a imagem não está na mensagem",
-        "imago in epistula non est";
+        "imago in epistula non est",
+        "l’immagine non è nel messaggio";
     NotAnImage:
         "{type} is not an image",
         "{type} n’est pas une image",
@@ -5916,7 +6653,8 @@ strings! {
         "{type} nu este o imagine",
         "{type} não é uma imagem",
         "{type} não é uma imagem",
-        "{type} imago non est";
+        "{type} imago non est",
+        "{type} non è un’immagine";
     AttachmentNotStored:
         "the attachment is not in the local store",
         "la pièce jointe n’est pas dans le stockage local",
@@ -5924,7 +6662,8 @@ strings! {
         "atașamentul nu este în stocarea locală",
         "o anexo não está no armazenamento local",
         "o anexo não está no armazenamento local",
-        "adiunctum in repositorio locali non est";
+        "adiunctum in repositorio locali non est",
+        "l’allegato non è nell’archivio locale";
     CouldNotOpenBrowser:
         "Could not open the browser: {error}",
         "Impossible d’ouvrir le navigateur : {error}",
@@ -5932,7 +6671,8 @@ strings! {
         "Browserul nu a putut fi deschis: {error}",
         "Não foi possível abrir o navegador: {error}",
         "Não foi possível abrir o navegador: {error}",
-        "Navigatrum aperiri non potuit: {error}";
+        "Navigatrum aperiri non potuit: {error}",
+        "Impossibile aprire il browser: {error}";
     MessageGone:
         "The message is not in the local store any more.",
         "Le message n’est plus dans le stockage local.",
@@ -5940,7 +6680,8 @@ strings! {
         "Mesajul nu mai este în stocarea locală.",
         "A mensagem não está mais no armazenamento local.",
         "A mensagem já não está no armazenamento local.",
-        "Epistula non iam in repositorio locali est.";
+        "Epistula non iam in repositorio locali est.",
+        "Il messaggio non è più nell’archivio locale.";
     AttachmentGone:
         "The attachment is not in the local store any more.",
         "La pièce jointe n’est plus dans le stockage local.",
@@ -5948,7 +6689,8 @@ strings! {
         "Atașamentul nu mai este în stocarea locală.",
         "O anexo não está mais no armazenamento local.",
         "O anexo já não está no armazenamento local.",
-        "Adiunctum non iam in repositorio locali est.";
+        "Adiunctum non iam in repositorio locali est.",
+        "L’allegato non è più nell’archivio locale.";
     CouldNotWriteOriginal:
         "Could not write the original: {error}",
         "Impossible d’écrire l’original : {error}",
@@ -5956,7 +6698,8 @@ strings! {
         "Originalul nu a putut fi scris: {error}",
         "Não foi possível gravar o original: {error}",
         "Não foi possível escrever o original: {error}",
-        "Archetypum scribi non potuit: {error}";
+        "Archetypum scribi non potuit: {error}",
+        "Impossibile scrivere l’originale: {error}";
     CouldNotWriteAttachment:
         "Could not write the attachment: {error}",
         "Impossible d’écrire la pièce jointe : {error}",
@@ -5964,7 +6707,8 @@ strings! {
         "Atașamentul nu a putut fi scris: {error}",
         "Não foi possível gravar o anexo: {error}",
         "Não foi possível escrever o anexo: {error}",
-        "Adiunctum scribi non potuit: {error}";
+        "Adiunctum scribi non potuit: {error}",
+        "Impossibile scrivere l’allegato: {error}";
     NoEditor:
         "no editor",
         "aucun éditeur",
@@ -5972,7 +6716,8 @@ strings! {
         "niciun editor",
         "nenhum editor",
         "nenhum editor",
-        "nullus editor";
+        "nullus editor",
+        "nessun editor";
     EditorExited:
         "{program} exited with {status}",
         "{program} s’est terminé avec {status}",
@@ -5980,7 +6725,8 @@ strings! {
         "{program} s-a încheiat cu {status}",
         "{program} terminou com {status}",
         "{program} terminou com {status}",
-        "{program} finivit cum {status}";
+        "{program} finivit cum {status}",
+        "{program} è terminato con {status}";
     TerminalCantDraw:
         "the terminal can't be drawn: {error}",
         "impossible de dessiner le terminal : {error}",
@@ -5988,7 +6734,8 @@ strings! {
         "terminalul nu poate fi desenat: {error}",
         "não é possível desenhar o terminal: {error}",
         "não é possível desenhar o terminal: {error}",
-        "terminale pingi non potest: {error}";
+        "terminale pingi non potest: {error}",
+        "impossibile disegnare sul terminale: {error}";
     InputClosed:
         "input closed",
         "entrée fermée",
@@ -5996,7 +6743,8 @@ strings! {
         "intrare închisă",
         "entrada fechada",
         "entrada fechada",
-        "introitus clausus";
+        "introitus clausus",
+        "input chiuso";
     TerminalWentAway:
         "the terminal went away",
         "le terminal a disparu",
@@ -6004,7 +6752,8 @@ strings! {
         "terminalul a dispărut",
         "o terminal desapareceu",
         "o terminal desapareceu",
-        "terminale evanuit";
+        "terminale evanuit",
+        "il terminale non è più disponibile";
     ReceivedSignal:
         "received {name}",
         "{name} reçu",
@@ -6012,7 +6761,8 @@ strings! {
         "s-a primit {name}",
         "{name} recebido",
         "{name} recebido",
-        "{name} acceptum";
+        "{name} acceptum",
+        "ricevuto {name}";
     ConsoleClose:
         "console close",
         "fermeture de la console",
@@ -6020,7 +6770,8 @@ strings! {
         "închiderea consolei",
         "fechamento do console",
         "fecho da consola",
-        "clausura consolae";
+        "clausura consolae",
+        "chiusura della console";
     UnexpectedReceipt:
         "unexpected receipt: {error}",
         "accusé de réception inattendu : {error}",
@@ -6028,7 +6779,8 @@ strings! {
         "confirmare neașteptată: {error}",
         "recibo inesperado: {error}",
         "recibo inesperado: {error}",
-        "acceptio inopinata: {error}";
+        "acceptio inopinata: {error}",
+        "ricevuta imprevista: {error}";
     ToNameLower:
         "to {name}",
         "à {name}",
@@ -6036,7 +6788,8 @@ strings! {
         "către {name}",
         "para {name}",
         "para {name}",
-        "ad {name}";
+        "ad {name}",
+        "a {name}";
     SyncedSettings:
         "Settings on the server",
         "Paramètres sur le serveur",
@@ -6044,7 +6797,8 @@ strings! {
         "Setări pe server",
         "Configurações no servidor",
         "Definições no servidor",
-        "Optiones in servitore";
+        "Optiones in servitore",
+        "Impostazioni sul server";
     SettingsAccount:
         "Settings account",
         "Compte des paramètres",
@@ -6052,7 +6806,8 @@ strings! {
         "Contul setărilor",
         "Conta das configurações",
         "Conta das definições",
-        "Ratio optionum";
+        "Ratio optionum",
+        "Account delle impostazioni";
     SettingsAccountHint:
         "Its hidden dail/Settings folder holds the settings shared by your devices",
         "Son dossier caché dail/Settings garde les paramètres partagés par vos appareils",
@@ -6060,7 +6815,8 @@ strings! {
         "Dosarul ascuns dail/Settings al acestuia păstrează setările comune ale dispozitivelor dvs.",
         "A pasta oculta dail/Settings dela guarda as configurações compartilhadas pelos seus dispositivos",
         "A pasta oculta dail/Settings dela guarda as definições partilhadas pelos seus dispositivos",
-        "Capsa eius occulta dail/Settings optiones machinis tuis communes servat";
+        "Capsa eius occulta dail/Settings optiones machinis tuis communes servat",
+        "La sua cartella nascosta dail/Settings contiene le impostazioni condivise dai tuoi dispositivi";
     SettingsAccountFirst:
         "{email} (first account)",
         "{email} (premier compte)",
@@ -6068,7 +6824,8 @@ strings! {
         "{email} (primul cont)",
         "{email} (primeira conta)",
         "{email} (primeira conta)",
-        "{email} (prima ratio)";
+        "{email} (prima ratio)",
+        "{email} (primo account)";
     SettingsAccountWhich:
         "Which account holds the settings?",
         "Quel compte garde les paramètres ?",
@@ -6076,7 +6833,8 @@ strings! {
         "Ce cont păstrează setările?",
         "Qual conta guarda as configurações?",
         "Que conta guarda as definições?",
-        "Quae ratio optiones servat?";
+        "Quae ratio optiones servat?",
+        "Quale account conserva le impostazioni?";
     SettingsReading:
         "reading from the server…",
         "lecture sur le serveur…",
@@ -6084,7 +6842,8 @@ strings! {
         "se citește de pe server…",
         "lendo do servidor…",
         "a ler do servidor…",
-        "e servitore legitur…";
+        "e servitore legitur…",
+        "lettura dal server…";
     SettingsWriting:
         "storing on the server…",
         "enregistrement sur le serveur…",
@@ -6092,7 +6851,8 @@ strings! {
         "se salvează pe server…",
         "salvando no servidor…",
         "a guardar no servidor…",
-        "in servitore servatur…";
+        "in servitore servatur…",
+        "salvataggio sul server…";
     SettingsUpToDate:
         "up to date",
         "à jour",
@@ -6100,7 +6860,8 @@ strings! {
         "la zi",
         "atualizado",
         "atualizado",
-        "recens";
+        "recens",
+        "aggiornate";
     SettingsNotRead:
         "not read yet",
         "pas encore lus",
@@ -6108,7 +6869,8 @@ strings! {
         "necitite încă",
         "ainda não lidas",
         "ainda não lidas",
-        "nondum lecta";
+        "nondum lecta",
+        "non ancora lette";
     SettingsSyncState:
         "Settings sync",
         "Synchronisation des paramètres",
@@ -6116,7 +6878,8 @@ strings! {
         "Sincronizarea setărilor",
         "Sincronização das configurações",
         "Sincronização das definições",
-        "Synchronizatio optionum";
+        "Synchronizatio optionum",
+        "Sincronizzazione delle impostazioni";
     SettingsShared:
         "Follow this account on every device: the theme, language, list density, mark-read delay, undo-send window and what shows after triage. The rest stays on this device.",
         "Suivent ce compte sur chaque appareil : le thème, la langue, la densité de la liste, le délai avant lecture, le délai d’annulation d’envoi et ce qui s’affiche après le tri. Le reste reste sur cet appareil.",
@@ -6124,7 +6887,8 @@ strings! {
         "Urmează acest cont pe fiecare dispozitiv: tema, limba, densitatea listei, întârzierea marcării ca citit, intervalul de anulare a trimiterii și ce se afișează după sortare. Restul rămâne pe acest dispozitiv.",
         "Acompanham esta conta em todos os dispositivos: o tema, o idioma, a densidade da lista, o atraso para marcar como lida, o prazo para desfazer o envio e o que aparece após a triagem. O resto fica neste dispositivo.",
         "Acompanham esta conta em todos os dispositivos: o tema, o idioma, a densidade da lista, o atraso para marcar como lida, o prazo de anulação do envio e o que aparece após a triagem. O resto fica neste dispositivo.",
-        "Hanc rationem in omni machina sequuntur: thema, lingua, densitas indicis, mora ante lectionem, spatium revocandae missionis et quod post digestionem apparet. Cetera in hac machina manent.";
+        "Hanc rationem in omni machina sequuntur: thema, lingua, densitas indicis, mora ante lectionem, spatium revocandae missionis et quod post digestionem apparet. Cetera in hac machina manent.",
+        "Seguono questo account su ogni dispositivo: il tema, la lingua, la densità dell’elenco, il ritardo per segnare come letto, il tempo per annullare l’invio e che cosa appare dopo lo smistamento. Il resto rimane su questo dispositivo.";
     RuleSenderContains:
         "Sort mail whose sender contains…",
         "Trier le courrier dont l’expéditeur contient…",
@@ -6132,7 +6896,8 @@ strings! {
         "Sortați e-mailurile al căror expeditor conține…",
         "Organizar os e-mails cujo remetente contém…",
         "Organizar o correio cujo remetente contém…",
-        "Epistulas digere quarum missor continet…";
+        "Epistulas digere quarum missor continet…",
+        "Smista la posta il cui mittente contiene…";
     RuleSenderHint:
         "e.g. newsletter@example.org",
         "par ex. newsletter@example.org",
@@ -6140,7 +6905,8 @@ strings! {
         "de ex. newsletter@example.org",
         "p. ex. newsletter@example.org",
         "p. ex. newsletter@example.org",
-        "e.g. newsletter@example.org";
+        "e.g. newsletter@example.org",
+        "ad es. newsletter@example.org";
     RuleMoveToWhichFolder:
         "Move it to which folder?",
         "Le déplacer dans quel dossier ?",
@@ -6148,7 +6914,8 @@ strings! {
         "Îl mutați în ce dosar?",
         "Mover para qual pasta?",
         "Mover para que pasta?",
-        "In quam capsam movere?";
+        "In quam capsam movere?",
+        "Spostarla in quale cartella?";
     RuleFromTo:
         "From {sender} to {to}",
         "De {sender} vers {to}",
@@ -6156,7 +6923,8 @@ strings! {
         "De la {sender} în {to}",
         "De {sender} para {to}",
         "De {sender} para {to}",
-        "A {sender} in {to}";
+        "A {sender} in {to}",
+        "Da {sender} a {to}";
     DeleteWhichRule:
         "Delete which rule?",
         "Supprimer quelle règle ?",
@@ -6164,7 +6932,8 @@ strings! {
         "Ștergeți ce regulă?",
         "Excluir qual regra?",
         "Eliminar que regra?",
-        "Quam regulam delere?";
+        "Quam regulam delere?",
+        "Eliminare quale regola?";
     ToggleWhichRule:
         "Turn which rule on or off?",
         "Activer ou désactiver quelle règle ?",
@@ -6172,7 +6941,8 @@ strings! {
         "Activați sau dezactivați ce regulă?",
         "Ativar ou desativar qual regra?",
         "Ativar ou desativar que regra?",
-        "Quam regulam accendere aut exstinguere?";
+        "Quam regulam accendere aut exstinguere?",
+        "Attivare o disattivare quale regola?";
     ApplyRulesWhichMailbox:
         "Run the rules on which mailbox?",
         "Appliquer les règles à quel dossier ?",
@@ -6180,7 +6950,8 @@ strings! {
         "Aplicați regulile pe ce dosar?",
         "Aplicar as regras a qual pasta?",
         "Aplicar as regras a que pasta?",
-        "Regulas in quam capsam adhibere?";
+        "Regulas in quam capsam adhibere?",
+        "Applicare le regole a quale cartella?";
     RuleOn:
         "on",
         "active",
@@ -6188,7 +6959,8 @@ strings! {
         "activă",
         "ativa",
         "ativa",
-        "activa";
+        "activa",
+        "attiva";
     RuleOff:
         "off",
         "inactive",
@@ -6196,7 +6968,8 @@ strings! {
         "inactivă",
         "inativa",
         "inativa",
-        "inactiva";
+        "inactiva",
+        "disattivata";
     RulesTab:
         "Rules",
         "Règles",
@@ -6204,7 +6977,8 @@ strings! {
         "Reguli",
         "Regras",
         "Regras",
-        "Regulae";
+        "Regulae",
+        "Regole";
     RulesTitle:
         "Sorting rules",
         "Règles de tri",
@@ -6212,7 +6986,8 @@ strings! {
         "Reguli de sortare",
         "Regras de organização",
         "Regras de organização",
-        "Regulae digerendi";
+        "Regulae digerendi",
+        "Regole di smistamento";
     RulesHint:
         "dail runs these rules on new mail while it is open, on every device. They are stored with the settings on the server.",
         "dail applique ces règles au nouveau courrier tant qu’il est ouvert, sur chaque appareil. Elles sont enregistrées avec les paramètres sur le serveur.",
@@ -6220,7 +6995,8 @@ strings! {
         "dail aplică aceste reguli e-mailurilor noi cât timp este deschis, pe fiecare dispozitiv. Sunt salvate împreună cu setările pe server.",
         "O dail aplica essas regras aos novos e-mails enquanto está aberto, em todos os dispositivos. Elas ficam salvas com as configurações no servidor.",
         "O dail aplica estas regras ao correio novo enquanto está aberto, em todos os dispositivos. Ficam guardadas com as definições no servidor.",
-        "dail has regulas epistulis novis adhibet dum apertus est, in omni machina. Cum optionibus in servitore servantur.";
+        "dail has regulas epistulis novis adhibet dum apertus est, in omni machina. Cum optionibus in servitore servantur.",
+        "dail applica queste regole alla nuova posta mentre è aperto, su ogni dispositivo. Sono salvate con le impostazioni sul server.";
     RulesEmpty:
         "No rules yet.",
         "Aucune règle pour l’instant.",
@@ -6228,7 +7004,8 @@ strings! {
         "Încă nu există reguli.",
         "Ainda não há regras.",
         "Ainda não há regras.",
-        "Nullae regulae adhuc.";
+        "Nullae regulae adhuc.",
+        "Ancora nessuna regola.";
     RulesNotStored:
         "Changes not stored on the server yet",
         "Modifications pas encore enregistrées sur le serveur",
@@ -6236,7 +7013,8 @@ strings! {
         "Modificări nesalvate încă pe server",
         "Alterações ainda não salvas no servidor",
         "Alterações ainda não guardadas no servidor",
-        "Mutationes nondum in servitore servatae";
+        "Mutationes nondum in servitore servatae",
+        "Modifiche non ancora salvate sul server";
     RulesStored:
         "Stored on the server",
         "Enregistrées sur le serveur",
@@ -6244,7 +7022,8 @@ strings! {
         "Salvate pe server",
         "Salvas no servidor",
         "Guardadas no servidor",
-        "In servitore servatae";
+        "In servitore servatae",
+        "Salvate sul server";
     RulesStore:
         "Store on the server",
         "Enregistrer sur le serveur",
@@ -6252,7 +7031,8 @@ strings! {
         "Salvați pe server",
         "Salvar no servidor",
         "Guardar no servidor",
-        "In servitore serva";
+        "In servitore serva",
+        "Salva sul server";
     RulesApplyHere:
         "Apply to this mailbox",
         "Appliquer à ce dossier",
@@ -6260,7 +7040,8 @@ strings! {
         "Aplicați pe acest dosar",
         "Aplicar a esta pasta",
         "Aplicar a esta pasta",
-        "Huic capsae adhibe";
+        "Huic capsae adhibe",
+        "Applica a questa cartella";
     RulesApplyHint:
         "Open a mailbox to run the rules on it.",
         "Ouvrez un dossier pour lui appliquer les règles.",
@@ -6268,7 +7049,8 @@ strings! {
         "Deschideți un dosar pentru a-i aplica regulile.",
         "Abra uma pasta para aplicar as regras a ela.",
         "Abra uma pasta para lhe aplicar as regras.",
-        "Capsam aperi ut ei regulas adhibeas.";
+        "Capsam aperi ut ei regulas adhibeas.",
+        "Apri una cartella per applicarle le regole.";
     AddRule:
         "Add a rule…",
         "Ajouter une règle…",
@@ -6276,7 +7058,8 @@ strings! {
         "Adăugați o regulă…",
         "Adicionar uma regra…",
         "Adicionar uma regra…",
-        "Regulam adde…";
+        "Regulam adde…",
+        "Aggiungi una regola…";
     EditRule:
         "Edit…",
         "Modifier…",
@@ -6284,7 +7067,8 @@ strings! {
         "Editați…",
         "Editar…",
         "Editar…",
-        "Recense…";
+        "Recense…",
+        "Modifica…";
     RuleEnabled:
         "Enabled",
         "Active",
@@ -6292,8 +7076,10 @@ strings! {
         "Activă",
         "Ativa",
         "Ativa",
-        "Activa";
+        "Activa",
+        "Attiva";
     RuleSummary:
+        "{when} → {then}",
         "{when} → {then}",
         "{when} → {then}",
         "{when} → {then}",
@@ -6308,7 +7094,8 @@ strings! {
         "nu face nimic",
         "não fazer nada",
         "não fazer nada",
-        "nihil age";
+        "nihil age",
+        "non fare nulla";
     RuleEveryMessage:
         "every message",
         "tout message",
@@ -6316,7 +7103,8 @@ strings! {
         "orice mesaj",
         "todas as mensagens",
         "todas as mensagens",
-        "omnis epistula";
+        "omnis epistula",
+        "ogni messaggio";
     RuleNoMessage:
         "no message",
         "aucun message",
@@ -6324,7 +7112,8 @@ strings! {
         "niciun mesaj",
         "nenhuma mensagem",
         "nenhuma mensagem",
-        "nulla epistula";
+        "nulla epistula",
+        "nessun messaggio";
     RuleAnd:
         " and ",
         " et ",
@@ -6332,7 +7121,8 @@ strings! {
         " și ",
         " e ",
         " e ",
-        " et ";
+        " et ",
+        " e ";
     RuleOr:
         " or ",
         " ou ",
@@ -6340,7 +7130,8 @@ strings! {
         " sau ",
         " ou ",
         " ou ",
-        " aut ";
+        " aut ",
+        " o ";
     RuleNot:
         "not ({condition})",
         "non ({condition})",
@@ -6348,6 +7139,7 @@ strings! {
         "nu ({condition})",
         "não ({condition})",
         "não ({condition})",
+        "non ({condition})",
         "non ({condition})";
     RuleCondFrom:
         "sender contains “{text}”",
@@ -6356,7 +7148,8 @@ strings! {
         "expeditorul conține „{text}”",
         "o remetente contém “{text}”",
         "o remetente contém “{text}”",
-        "missor continet «{text}»";
+        "missor continet «{text}»",
+        "il mittente contiene «{text}»";
     RuleCondTo:
         "To contains “{text}”",
         "À contient « {text} »",
@@ -6364,7 +7157,8 @@ strings! {
         "Către conține „{text}”",
         "Para contém “{text}”",
         "Para contém “{text}”",
-        "Ad continet «{text}»";
+        "Ad continet «{text}»",
+        "A contiene «{text}»";
     RuleCondCc:
         "Cc contains “{text}”",
         "Cc contient « {text} »",
@@ -6372,7 +7166,8 @@ strings! {
         "Cc conține „{text}”",
         "Cc contém “{text}”",
         "Cc contém “{text}”",
-        "Cc continet «{text}»";
+        "Cc continet «{text}»",
+        "Cc contiene «{text}»";
     RuleCondSubject:
         "subject contains “{text}”",
         "l’objet contient « {text} »",
@@ -6380,7 +7175,8 @@ strings! {
         "subiectul conține „{text}”",
         "o assunto contém “{text}”",
         "o assunto contém “{text}”",
-        "res continet «{text}»";
+        "res continet «{text}»",
+        "l’oggetto contiene «{text}»";
     RuleCondList:
         "mailing list contains “{text}”",
         "la liste de diffusion contient « {text} »",
@@ -6388,7 +7184,8 @@ strings! {
         "lista de corespondență conține „{text}”",
         "a lista de e-mails contém “{text}”",
         "a lista de correio contém “{text}”",
-        "index epistularum continet «{text}»";
+        "index epistularum continet «{text}»",
+        "la mailing list contiene «{text}»";
     RuleCondAttachment:
         "has an attachment",
         "a une pièce jointe",
@@ -6396,7 +7193,8 @@ strings! {
         "are un atașament",
         "tem um anexo",
         "tem um anexo",
-        "adiunctum habet";
+        "adiunctum habet",
+        "ha un allegato";
     RuleCondMailbox:
         "in {path}",
         "dans {path}",
@@ -6404,6 +7202,7 @@ strings! {
         "în {path}",
         "em {path}",
         "em {path}",
+        "in {path}",
         "in {path}";
     RuleActMove:
         "move to {to}",
@@ -6412,7 +7211,8 @@ strings! {
         "mutare în {to}",
         "mover para {to}",
         "mover para {to}",
-        "move in {to}";
+        "move in {to}",
+        "sposta in {to}";
     RuleActLabel:
         "label {label}",
         "étiqueter {label}",
@@ -6420,7 +7220,8 @@ strings! {
         "etichetare {label}",
         "rotular {label}",
         "etiquetar {label}",
-        "titulo nota {label}";
+        "titulo nota {label}",
+        "etichetta {label}";
     RuleActRead:
         "mark read",
         "marquer comme lu",
@@ -6428,7 +7229,8 @@ strings! {
         "marcare ca citit",
         "marcar como lida",
         "marcar como lida",
-        "ut lectum nota";
+        "ut lectum nota",
+        "segna come letto";
     RuleActStar:
         "star",
         "suivre",
@@ -6436,7 +7238,8 @@ strings! {
         "marcare cu stea",
         "adicionar estrela",
         "adicionar estrela",
-        "stella nota";
+        "stella nota",
+        "aggiungi a Speciali";
     RuleActArchive:
         "archive",
         "archiver",
@@ -6444,7 +7247,8 @@ strings! {
         "arhivare",
         "arquivar",
         "arquivar",
-        "in archivum conde";
+        "in archivum conde",
+        "archivia";
     RuleWhichTest:
         "Match mail by what?",
         "Reconnaître le courrier à quoi ?",
@@ -6452,7 +7256,8 @@ strings! {
         "Recunoașteți e-mailurile după ce?",
         "Reconhecer os e-mails por quê?",
         "Reconhecer o correio por quê?",
-        "Epistulas qua re agnoscere?";
+        "Epistulas qua re agnoscere?",
+        "In base a che cosa scegliere la posta?";
     RuleTestFrom:
         "Sender",
         "Expéditeur",
@@ -6460,7 +7265,8 @@ strings! {
         "Expeditor",
         "Remetente",
         "Remetente",
-        "Missor";
+        "Missor",
+        "Mittente";
     RuleTestTo:
         "Recipient (To)",
         "Destinataire (À)",
@@ -6468,7 +7274,8 @@ strings! {
         "Destinatar (Către)",
         "Destinatário (Para)",
         "Destinatário (Para)",
-        "Recipiens (Ad)";
+        "Recipiens (Ad)",
+        "Destinatario (A)";
     RuleTestCc:
         "Copy (Cc)",
         "Copie (Cc)",
@@ -6476,7 +7283,8 @@ strings! {
         "Copie (Cc)",
         "Cópia (Cc)",
         "Cópia (Cc)",
-        "Exemplar (Cc)";
+        "Exemplar (Cc)",
+        "Copia (Cc)";
     RuleTestSubject:
         "Subject",
         "Objet",
@@ -6484,7 +7292,8 @@ strings! {
         "Subiect",
         "Assunto",
         "Assunto",
-        "Res";
+        "Res",
+        "Oggetto";
     RuleTestList:
         "Mailing list",
         "Liste de diffusion",
@@ -6492,7 +7301,8 @@ strings! {
         "Listă de corespondență",
         "Lista de e-mails",
         "Lista de correio",
-        "Index epistularum";
+        "Index epistularum",
+        "Mailing list";
     RuleTestAttachment:
         "Has an attachment",
         "A une pièce jointe",
@@ -6500,7 +7310,8 @@ strings! {
         "Are un atașament",
         "Tem um anexo",
         "Tem um anexo",
-        "Adiunctum habet";
+        "Adiunctum habet",
+        "Ha un allegato";
     RuleContainsWhat:
         "Containing what?",
         "Contenant quoi ?",
@@ -6508,7 +7319,8 @@ strings! {
         "Care conține ce?",
         "Contendo o quê?",
         "Contendo o quê?",
-        "Quid continens?";
+        "Quid continens?",
+        "Che contiene che cosa?";
     RuleContainsHint:
         "Upper or lower case does not matter",
         "Majuscules et minuscules indifférentes",
@@ -6516,7 +7328,8 @@ strings! {
         "Nu contează literele mari sau mici",
         "Maiúsculas ou minúsculas tanto faz",
         "Maiúsculas ou minúsculas são indiferentes",
-        "Litterae maiores aut minores nihil refert";
+        "Litterae maiores aut minores nihil refert",
+        "Maiuscole e minuscole non fanno differenza";
     RuleWhichAction:
         "Then do what?",
         "Puis faire quoi ?",
@@ -6524,7 +7337,8 @@ strings! {
         "Apoi ce să facă?",
         "E depois fazer o quê?",
         "E depois fazer o quê?",
-        "Deinde quid agere?";
+        "Deinde quid agere?",
+        "E poi che cosa fare?";
     RuleActionMove:
         "Move to a folder…",
         "Déplacer dans un dossier…",
@@ -6532,7 +7346,8 @@ strings! {
         "Mutare într-un dosar…",
         "Mover para uma pasta…",
         "Mover para uma pasta…",
-        "In capsam move…";
+        "In capsam move…",
+        "Sposta in una cartella…";
     RuleActionArchive:
         "Archive",
         "Archiver",
@@ -6540,7 +7355,8 @@ strings! {
         "Arhivare",
         "Arquivar",
         "Arquivar",
-        "In archivum conde";
+        "In archivum conde",
+        "Archivia";
     RuleActionRead:
         "Mark read",
         "Marquer comme lu",
@@ -6548,7 +7364,8 @@ strings! {
         "Marcare ca citit",
         "Marcar como lida",
         "Marcar como lida",
-        "Ut lectum nota";
+        "Ut lectum nota",
+        "Segna come letto";
     RuleActionStar:
         "Star",
         "Suivre",
@@ -6556,7 +7373,8 @@ strings! {
         "Marcare cu stea",
         "Adicionar estrela",
         "Adicionar estrela",
-        "Stella nota";
+        "Stella nota",
+        "Aggiungi a Speciali";
     RuleEditWhat:
         "Change what?",
         "Modifier quoi ?",
@@ -6564,7 +7382,8 @@ strings! {
         "Ce schimbați?",
         "Alterar o quê?",
         "Alterar o quê?",
-        "Quid mutare?";
+        "Quid mutare?",
+        "Che cosa cambiare?";
     RuleEditName:
         "Name",
         "Nom",
@@ -6572,7 +7391,8 @@ strings! {
         "Nume",
         "Nome",
         "Nome",
-        "Nomen";
+        "Nomen",
+        "Nome";
     RuleEditCondition:
         "Condition",
         "Condition",
@@ -6580,7 +7400,8 @@ strings! {
         "Condiție",
         "Condição",
         "Condição",
-        "Condicio";
+        "Condicio",
+        "Condizione";
     RuleEditAction:
         "Action",
         "Action",
@@ -6588,7 +7409,8 @@ strings! {
         "Acțiune",
         "Ação",
         "Ação",
-        "Actio";
+        "Actio",
+        "Azione";
     RuleDelete:
         "Delete",
         "Supprimer",
@@ -6596,7 +7418,8 @@ strings! {
         "Ștergeți",
         "Excluir",
         "Eliminar",
-        "Dele";
+        "Dele",
+        "Elimina";
     RuleNewName:
         "New name?",
         "Nouveau nom ?",
@@ -6604,7 +7427,8 @@ strings! {
         "Nume nou?",
         "Novo nome?",
         "Novo nome?",
-        "Novum nomen?";
+        "Novum nomen?",
+        "Nuovo nome?";
     MakeRuleFromMessage:
         "Make a rule from this message",
         "Créer une règle à partir de ce message",
@@ -6612,7 +7436,8 @@ strings! {
         "Creați o regulă din acest mesaj",
         "Criar uma regra a partir desta mensagem",
         "Criar uma regra a partir desta mensagem",
-        "Regulam ex hac epistula crea";
+        "Regulam ex hac epistula crea",
+        "Crea una regola da questo messaggio";
     RuleFromMessageWhich:
         "Match mail like this one by…",
         "Reconnaître le courrier semblable par…",
@@ -6620,7 +7445,8 @@ strings! {
         "Recunoașteți e-mailurile ca acesta după…",
         "Reconhecer e-mails como este por…",
         "Reconhecer correio como este por…",
-        "Epistulas huic similes agnosce per…";
+        "Epistulas huic similes agnosce per…",
+        "Scegliere la posta simile a questa in base a…";
     RulesFooter:
         "Tab section · j/k move · Enter edit · Space on/off · a add · x apply · p store · Esc close",
         "Tab section · j/k déplacer · Entrée modifier · Espace activer · a ajouter · x appliquer · p enregistrer · Échap fermer",
@@ -6628,7 +7454,8 @@ strings! {
         "Tab secțiune · j/k deplasare · Enter editați · Spațiu activați · a adăugați · x aplicați · p salvați · Esc închideți",
         "Tab seção · j/k mover · Enter editar · Espaço ativar · a adicionar · x aplicar · p salvar · Esc fechar",
         "Tab secção · j/k mover · Enter editar · Espaço ativar · a adicionar · x aplicar · p guardar · Esc fechar",
-        "Tab sectio · j/k move · Enter recense · Spatium accende · a adde · x adhibe · p serva · Esc claude";
+        "Tab sectio · j/k move · Enter recense · Spatium accende · a adde · x adhibe · p serva · Esc claude",
+        "Tab sezione · j/k sposta · Invio modifica · Spazio attiva/disattiva · a aggiungi · x applica · p salva · Esc chiudi";
     RuleEditComplex:
         "Change what? This rule's conditions or actions are too complex to edit here: use the CLI or an agent.",
         "Modifier quoi ? Les conditions ou actions de cette règle sont trop complexes pour être modifiées ici : utilisez la CLI ou un agent.",
@@ -6636,7 +7463,8 @@ strings! {
         "Ce schimbați? Condițiile sau acțiunile acestei reguli sunt prea complexe pentru a fi editate aici: folosiți CLI-ul sau un agent.",
         "Alterar o quê? As condições ou ações desta regra são complexas demais para editar aqui: use a CLI ou um agente.",
         "Alterar o quê? As condições ou ações desta regra são demasiado complexas para editar aqui: use a CLI ou um agente.",
-        "Quid mutare? Condiciones aut actiones huius regulae nimis implicatae sunt ut hic recenseantur: CLI aut agente utere.";
+        "Quid mutare? Condiciones aut actiones huius regulae nimis implicatae sunt ut hic recenseantur: CLI aut agente utere.",
+        "Che cosa cambiare? Le condizioni o le azioni di questa regola sono troppo complesse per modificarle qui: usa la riga di comando o un agente.";
     RuleEnable:
         "Turn on",
         "Activer",
@@ -6644,7 +7472,8 @@ strings! {
         "Activați",
         "Ativar",
         "Ativar",
-        "Accende";
+        "Accende",
+        "Attiva";
     RuleDisable:
         "Turn off",
         "Désactiver",
@@ -6652,7 +7481,8 @@ strings! {
         "Dezactivați",
         "Desativar",
         "Desativar",
-        "Exstingue";
+        "Exstingue",
+        "Disattiva";
     MessageActionName:
         "{action}, message from {sender}",
         "{action}, message de {sender}",
@@ -6660,7 +7490,8 @@ strings! {
         "{action}, mesaj de la {sender}",
         "{action}, mensagem de {sender}",
         "{action}, mensagem de {sender}",
-        "{action}, epistula a {sender}";
+        "{action}, epistula a {sender}",
+        "{action}, messaggio di {sender}";
     MessageCursorHelp:
         "n p            the message cursor: the next / previous message of the conversation; its keys (r a f u s #) then act on that message alone, Enter edits a draft",
         "n p            le curseur de message : le message suivant / précédent de la discussion ; ses touches (r a f u s #) agissent alors sur ce seul message, Entrée modifie un brouillon",
@@ -6668,7 +7499,8 @@ strings! {
         "n p            cursorul de mesaj: mesajul următor / anterior din conversație; tastele lui (r a f u s #) acționează apoi doar asupra acelui mesaj, Enter editează o ciornă",
         "n p            o cursor de mensagem: a próxima / anterior mensagem da conversa; suas teclas (r a f u s #) agem então só sobre essa mensagem, Enter edita um rascunho",
         "n p            o cursor de mensagem: a mensagem seguinte / anterior da conversa; as suas teclas (r a f u s #) agem então só sobre essa mensagem, Enter edita um rascunho",
-        "n p            cursor epistulae: epistula sequens / prior colloquii; claves eius (r a f u s #) tum in sola illa epistula agunt, Enter adumbrationem recenset";
+        "n p            cursor epistulae: epistula sequens / prior colloquii; claves eius (r a f u s #) tum in sola illa epistula agunt, Enter adumbrationem recenset",
+        "n p            il cursore dei messaggi: il messaggio successivo / precedente della conversazione; i suoi tasti (r a f u s #) agiscono allora solo su quel messaggio, Invio modifica una bozza";
     NoteDelete:
         "Delete",
         "Supprimer",
@@ -6676,7 +7508,8 @@ strings! {
         "Ștergeți",
         "Excluir",
         "Eliminar",
-        "Dele";
+        "Dele",
+        "Elimina";
     NewConversations:
         "{n} new conversations",
         "{n} nouvelles discussions",
@@ -6684,7 +7517,8 @@ strings! {
         "{n} conversații noi",
         "{n} conversas novas",
         "{n} conversas novas",
-        "{n} colloquia nova";
+        "{n} colloquia nova",
+        "{n} nuove conversazioni";
     MakeRule:
         "Make a rule…",
         "Créer une règle…",
@@ -6692,7 +7526,8 @@ strings! {
         "Creați o regulă…",
         "Criar uma regra…",
         "Criar uma regra…",
-        "Regulam crea…";
+        "Regulam crea…",
+        "Crea una regola…";
     ApplyRules:
         "Apply rules",
         "Appliquer les règles",
@@ -6700,7 +7535,8 @@ strings! {
         "Aplicați regulile",
         "Aplicar as regras",
         "Aplicar as regras",
-        "Regulas adhibe";
+        "Regulas adhibe",
+        "Applica le regole";
     OfflineWindow:
         "Offline window…",
         "Copie hors ligne…",
@@ -6708,7 +7544,8 @@ strings! {
         "Copie offline…",
         "Cópia offline…",
         "Cópia offline…",
-        "Exemplar sine conexione…";
+        "Exemplar sine conexione…",
+        "Posta offline…";
     SendingAddresses:
         "Sending addresses…",
         "Adresses d’envoi…",
@@ -6716,7 +7553,8 @@ strings! {
         "Adrese de trimitere…",
         "Endereços de envio…",
         "Endereços de envio…",
-        "Inscriptiones missionis…";
+        "Inscriptiones missionis…",
+        "Indirizzi di invio…";
     NotificationsBackground:
         "Notifications & background",
         "Notifications et arrière-plan",
@@ -6724,7 +7562,8 @@ strings! {
         "Notificări și fundal",
         "Notificações e segundo plano",
         "Notificações e segundo plano",
-        "Nuntii et recessus";
+        "Nuntii et recessus",
+        "Notifiche e background";
     NoKeyboardAttached:
         "No keyboard attached",
         "Aucun clavier branché",
@@ -6732,7 +7571,8 @@ strings! {
         "Nicio tastatură conectată",
         "Nenhum teclado conectado",
         "Nenhum teclado ligado",
-        "Nulla claviatura coniuncta";
+        "Nulla claviatura coniuncta",
+        "Nessuna tastiera collegata";
     SettingsAccountCount:
         "{n} account(s)",
         "{n} compte(s)",
@@ -6740,7 +7580,8 @@ strings! {
         "{n} cont(uri)",
         "{n} conta(s)",
         "{n} conta(s)",
-        "{n} ratio(nes)";
+        "{n} ratio(nes)",
+        "{n} account";
     SettingsRuleCount:
         "{n} rule(s)",
         "{n} règle(s)",
@@ -6748,7 +7589,8 @@ strings! {
         "{n} regulă(i)",
         "{n} regra(s)",
         "{n} regra(s)",
-        "{n} regula(e)";
+        "{n} regula(e)",
+        "{n} regola/e";
     BackgroundSyncHint:
         "Periodic checks wait for the phone's maintenance windows. Push keeps a silent notification while it watches the inboxes.",
         "Les vérifications périodiques attendent les fenêtres de maintenance du téléphone. Le mode push garde une notification silencieuse pendant qu’il surveille les boîtes de réception.",
@@ -6756,7 +7598,8 @@ strings! {
         "Verificările periodice așteaptă ferestrele de mentenanță ale telefonului. Modul push păstrează o notificare silențioasă cât timp urmărește căsuțele de intrare.",
         "As verificações periódicas aguardam as janelas de manutenção do telefone. O push mantém uma notificação silenciosa enquanto monitora as caixas de entrada.",
         "As verificações periódicas aguardam as janelas de manutenção do telemóvel. O push mantém uma notificação silenciosa enquanto monitoriza as caixas de entrada.",
-        "Inspectiones periodicae fenestras curationis telephoni exspectant. Push nuntium tacitum servat dum capsas acceptorum observat.";
+        "Inspectiones periodicae fenestras curationis telephoni exspectant. Push nuntium tacitum servat dum capsas acceptorum observat.",
+        "I controlli periodici attendono le finestre di manutenzione del telefono. Push mantiene una notifica silenziosa mentre monitora la posta in arrivo.";
     BatteryExemptHint:
         "Some phones stop background checks until dail is exempt from battery optimization.",
         "Certains téléphones arrêtent les vérifications en arrière-plan tant que dail n’est pas exempté de l’optimisation de la batterie.",
@@ -6764,7 +7607,8 @@ strings! {
         "Unele telefoane opresc verificările din fundal până când dail este exceptat de la optimizarea bateriei.",
         "Alguns telefones param as verificações em segundo plano até que o dail seja isento da otimização de bateria.",
         "Alguns telemóveis param as verificações em segundo plano até que o dail seja isento da otimização da bateria.",
-        "Quaedam telephona inspectiones in recessu sistunt donec dail ab optimizatione pilae eximatur.";
+        "Quaedam telephona inspectiones in recessu sistunt donec dail ab optimizatione pilae eximatur.",
+        "Alcuni telefoni bloccano i controlli in background finché dail non è escluso dall’ottimizzazione della batteria.";
     SettingsLastPulled:
         "Last pulled",
         "Dernière lecture",
@@ -6772,7 +7616,8 @@ strings! {
         "Ultima citire",
         "Última leitura",
         "Última leitura",
-        "Ultima lectio";
+        "Ultima lectio",
+        "Ultima lettura";
     SettingsLastStored:
         "Last stored",
         "Dernier enregistrement",
@@ -6780,7 +7625,8 @@ strings! {
         "Ultima salvare",
         "Último salvamento",
         "Última gravação",
-        "Ultima servatio";
+        "Ultima servatio",
+        "Ultimo salvataggio";
     SettingsPullNow:
         "Pull now",
         "Lire maintenant",
@@ -6788,7 +7634,8 @@ strings! {
         "Citiți acum",
         "Ler agora",
         "Ler agora",
-        "Nunc lege";
+        "Nunc lege",
+        "Leggi ora";
     SettingsLastError:
         "Last error",
         "Dernière erreur",
@@ -6796,7 +7643,8 @@ strings! {
         "Ultima eroare",
         "Último erro",
         "Último erro",
-        "Ultimus error";
+        "Ultimus error",
+        "Ultimo errore";
     PairWhichKindOfDevice:
         "Pair which kind of device?",
         "Associer quel type d’appareil ?",
@@ -6804,7 +7652,8 @@ strings! {
         "Ce tip de dispozitiv asociați?",
         "Parear qual tipo de dispositivo?",
         "Emparelhar que tipo de dispositivo?",
-        "Quod genus instrumenti copulare?";
+        "Quod genus instrumenti copulare?",
+        "Associare quale tipo di dispositivo?";
     DeviceOfYours:
         "A device of yours",
         "Un de vos appareils",
@@ -6812,7 +7661,8 @@ strings! {
         "Un dispozitiv al dvs.",
         "Um dispositivo seu",
         "Um dispositivo seu",
-        "Instrumentum tuum";
+        "Instrumentum tuum",
+        "Un tuo dispositivo";
     DeviceOfYoursDetail:
         "It can act as you and approve sends",
         "Il peut agir en votre nom et approuver les envois",
@@ -6820,7 +7670,8 @@ strings! {
         "Poate acționa în numele dvs. și aproba trimiterile",
         "Ele pode agir como você e aprovar envios",
         "Pode agir como o utilizador e aprovar envios",
-        "Pro te agere et missiones probare potest";
+        "Pro te agere et missiones probare potest",
+        "Può agire a tuo nome e approvare gli invii";
     AnAgent:
         "An agent",
         "Un agent",
@@ -6828,7 +7679,8 @@ strings! {
         "Un agent",
         "Um agente",
         "Um agente",
-        "Agens";
+        "Agens",
+        "Un agente";
     AnAgentDetail:
         "It can act only as an agent (MCP)",
         "Il ne peut agir qu’en tant qu’agent (MCP)",
@@ -6836,7 +7688,8 @@ strings! {
         "Poate acționa doar ca agent (MCP)",
         "Ele só pode agir como agente (MCP)",
         "Só pode agir como agente (MCP)",
-        "Solum ut agens (MCP) agere potest";
+        "Solum ut agens (MCP) agere potest",
+        "Può agire solo come agente (MCP)";
     DeviceNameQuestion:
         "Its name?",
         "Son nom ?",
@@ -6844,7 +7697,8 @@ strings! {
         "Numele său?",
         "O nome dele?",
         "O nome?",
-        "Nomen eius?";
+        "Nomen eius?",
+        "Il suo nome?";
     DeviceNameHint:
         "Phone",
         "Téléphone",
@@ -6852,7 +7706,8 @@ strings! {
         "Telefon",
         "Celular",
         "Telemóvel",
-        "Telephonum";
+        "Telephonum",
+        "Telefono";
     RevokeWhichDevice:
         "Revoke which device?",
         "Révoquer quel appareil ?",
@@ -6860,7 +7715,8 @@ strings! {
         "Revocați ce dispozitiv?",
         "Revogar qual dispositivo?",
         "Revogar que dispositivo?",
-        "Quod instrumentum revocare?";
+        "Quod instrumentum revocare?",
+        "Revocare quale dispositivo?";
     RevokeThisDevice:
         "Revoke this device? It has to be paired again to reconnect.",
         "Révoquer cet appareil ? Il devra être associé de nouveau pour se reconnecter.",
@@ -6868,7 +7724,8 @@ strings! {
         "Revocați acest dispozitiv? Va trebui asociat din nou pentru a se reconecta.",
         "Revogar este dispositivo? Será preciso pareá-lo de novo para reconectar.",
         "Revogar este dispositivo? Terá de ser emparelhado de novo para voltar a ligar.",
-        "Hoc instrumentum revocare? Iterum copulandum erit ut rursus conectat.";
+        "Hoc instrumentum revocare? Iterum copulandum erit ut rursus conectat.",
+        "Revocare questo dispositivo? Per riconnettersi dovrà essere associato di nuovo.";
     RevokeName:
         "Revoke {name}",
         "Révoquer {name}",
@@ -6876,6 +7733,7 @@ strings! {
         "Revocați {name}",
         "Revogar {name}",
         "Revogar {name}",
+        "Revoca {name}",
         "Revoca {name}";
     AccountsOfWhichDevice:
         "Choose the accounts of which device?",
@@ -6884,7 +7742,8 @@ strings! {
         "Alegeți conturile cărui dispozitiv?",
         "Escolher as contas de qual dispositivo?",
         "Escolher as contas de que dispositivo?",
-        "Cuius instrumenti rationes eligere?";
+        "Cuius instrumenti rationes eligere?",
+        "Scegliere gli account di quale dispositivo?";
     AccountsOnName:
         "Accounts on {name}",
         "Comptes sur {name}",
@@ -6892,7 +7751,8 @@ strings! {
         "Conturi pe {name}",
         "Contas em {name}",
         "Contas em {name}",
-        "Rationes in {name}";
+        "Rationes in {name}",
+        "Account su {name}";
     EveryAccount:
         "Every account",
         "Tous les comptes",
@@ -6900,7 +7760,8 @@ strings! {
         "Toate conturile",
         "Todas as contas",
         "Todas as contas",
-        "Omnes rationes";
+        "Omnes rationes",
+        "Tutti gli account";
     EveryAccountDetail:
         "Also the ones added later",
         "Y compris ceux ajoutés plus tard",
@@ -6908,7 +7769,8 @@ strings! {
         "Inclusiv cele adăugate mai târziu",
         "Inclusive as adicionadas depois",
         "Incluindo as adicionadas mais tarde",
-        "Etiam quae postea adduntur";
+        "Etiam quae postea adduntur",
+        "Anche quelli aggiunti in seguito";
     OnThisDeviceChooseToRemove:
         "On this device: choose to remove it",
         "Sur cet appareil : choisir pour le retirer",
@@ -6916,7 +7778,8 @@ strings! {
         "Pe acest dispozitiv: alegeți pentru a-l elimina",
         "Neste dispositivo: escolha para removê-la",
         "Neste dispositivo: escolha para a remover",
-        "In hoc instrumento: elige ut removeas";
+        "In hoc instrumento: elige ut removeas",
+        "Su questo dispositivo: scegli per rimuoverlo";
     NotOnThisDeviceChooseToAdd:
         "Not on this device: choose to add it",
         "Pas sur cet appareil : choisir pour l’ajouter",
@@ -6924,7 +7787,8 @@ strings! {
         "Nu este pe acest dispozitiv: alegeți pentru a-l adăuga",
         "Não está neste dispositivo: escolha para adicioná-la",
         "Não está neste dispositivo: escolha para a adicionar",
-        "Non in hoc instrumento: elige ut addas";
+        "Non in hoc instrumento: elige ut addas",
+        "Non su questo dispositivo: scegli per aggiungerlo";
     WhichDailServer:
         "Which dail server?",
         "Quel serveur dail ?",
@@ -6932,7 +7796,8 @@ strings! {
         "Ce server dail?",
         "Qual servidor dail?",
         "Que servidor dail?",
-        "Quis servitor dail?";
+        "Quis servitor dail?",
+        "Quale server dail?";
     ServerHostPortHint:
         "host:port, e.g. home.example.org:7443",
         "hôte:port, par ex. home.example.org:7443",
@@ -6940,7 +7805,8 @@ strings! {
         "gazdă:port, de ex. home.example.org:7443",
         "host:porta, ex.: home.example.org:7443",
         "anfitrião:porta, p. ex. home.example.org:7443",
-        "hospes:porta, e.g. home.example.org:7443";
+        "hospes:porta, e.g. home.example.org:7443",
+        "host:porta, ad es. home.example.org:7443";
     DoesTheServerShowThisFingerprint:
         "Does the dail server show this fingerprint?",
         "Le serveur dail affiche-t-il cette empreinte ?",
@@ -6948,7 +7814,8 @@ strings! {
         "Serverul dail afișează această amprentă?",
         "O servidor dail mostra esta impressão digital?",
         "O servidor dail mostra esta impressão digital?",
-        "Monstratne servitor dail hoc vestigium?";
+        "Monstratne servitor dail hoc vestigium?",
+        "Il server dail mostra questa impronta?";
     TrustFingerprint:
         "Trust {fingerprint}",
         "Faire confiance à {fingerprint}",
@@ -6956,7 +7823,8 @@ strings! {
         "Acceptați {fingerprint}",
         "Confiar em {fingerprint}",
         "Confiar em {fingerprint}",
-        "Confide {fingerprint}";
+        "Confide {fingerprint}",
+        "Considera attendibile {fingerprint}";
     PairingCodeQuestion:
         "The pairing code the server shows?",
         "Le code d’association affiché par le serveur ?",
@@ -6964,7 +7832,8 @@ strings! {
         "Codul de asociere afișat de server?",
         "O código de pareamento que o servidor mostra?",
         "O código de emparelhamento que o servidor mostra?",
-        "Nota copulationis quam servitor monstrat?";
+        "Nota copulationis quam servitor monstrat?",
+        "Il codice di associazione mostrato dal server?";
     DisconnectFromTheServer:
         "Disconnect from the dail server? Its mail and the offline changes not sent yet leave this device.",
         "Se déconnecter du serveur dail ? Son courrier et les modifications hors ligne pas encore envoyées quittent cet appareil.",
@@ -6972,7 +7841,8 @@ strings! {
         "Vă deconectați de la serverul dail? E-mailurile sale și modificările offline încă netrimise dispar de pe acest dispozitiv.",
         "Desconectar do servidor dail? Os e-mails dele e as alterações offline ainda não enviadas saem deste dispositivo.",
         "Desligar do servidor dail? O correio dele e as alterações offline ainda não enviadas saem deste dispositivo.",
-        "A servitore dail disiungere? Epistulae eius et mutationes sine conexione nondum missae ex hoc instrumento abeunt.";
+        "A servitore dail disiungere? Epistulae eius et mutationes sine conexione nondum missae ex hoc instrumento abeunt.",
+        "Disconnettersi dal server dail? La sua posta e le modifiche offline non ancora inviate vengono rimosse da questo dispositivo.";
     DisconnectFrom:
         "Disconnect from {server}",
         "Se déconnecter de {server}",
@@ -6980,7 +7850,8 @@ strings! {
         "Deconectați-vă de la {server}",
         "Desconectar de {server}",
         "Desligar de {server}",
-        "Disiunge a {server}";
+        "Disiunge a {server}",
+        "Disconnetti da {server}";
     DismissWhichRefusedChange:
         "Dismiss which refused change?",
         "Abandonner quelle modification refusée ?",
@@ -6988,7 +7859,8 @@ strings! {
         "Renunțați la ce modificare refuzată?",
         "Descartar qual alteração recusada?",
         "Rejeitar que alteração recusada?",
-        "Quam mutationem recusatam abicere?";
+        "Quam mutationem recusatam abicere?",
+        "Ignorare quale modifica rifiutata?";
     PairADevice:
         "Pair a device…",
         "Associer un appareil…",
@@ -6996,7 +7868,8 @@ strings! {
         "Asociați un dispozitiv…",
         "Parear um dispositivo…",
         "Emparelhar um dispositivo…",
-        "Instrumentum copula…";
+        "Instrumentum copula…",
+        "Associa un dispositivo…";
     Pair:
         "Pair",
         "Associer",
@@ -7004,7 +7877,8 @@ strings! {
         "Asociați",
         "Parear",
         "Emparelhar",
-        "Copula";
+        "Copula",
+        "Associa";
     PairingWaiting:
         "Opening a pairing code…",
         "Ouverture d’un code d’association…",
@@ -7012,7 +7886,8 @@ strings! {
         "Se deschide un cod de asociere…",
         "Abrindo um código de pareamento…",
         "A abrir um código de emparelhamento…",
-        "Nota copulationis aperitur…";
+        "Nota copulationis aperitur…",
+        "Creazione di un codice di associazione…";
     PairingCode:
         "Pairing code",
         "Code d’association",
@@ -7020,7 +7895,8 @@ strings! {
         "Cod de asociere",
         "Código de pareamento",
         "Código de emparelhamento",
-        "Nota copulationis";
+        "Nota copulationis",
+        "Codice di associazione";
     PairingExpiresIn:
         "Single use, valid for {time} more",
         "Usage unique, valable encore {time}",
@@ -7028,7 +7904,8 @@ strings! {
         "De unică folosință, valabil încă {time}",
         "Uso único, válido por mais {time}",
         "Utilização única, válido durante mais {time}",
-        "Semel utenda, valet adhuc {time}";
+        "Semel utenda, valet adhuc {time}",
+        "Monouso, valido ancora per {time}";
     PairingExpired:
         "This code has expired. Pair again for a new one.",
         "Ce code a expiré. Associez de nouveau pour en obtenir un autre.",
@@ -7036,7 +7913,8 @@ strings! {
         "Acest cod a expirat. Asociați din nou pentru unul nou.",
         "Este código expirou. Pareie de novo para obter outro.",
         "Este código expirou. Emparelhe de novo para obter outro.",
-        "Haec nota exspiravit. Iterum copula ut novam accipias.";
+        "Haec nota exspiravit. Iterum copula ut novam accipias.",
+        "Questo codice è scaduto. Ripeti l’associazione per averne uno nuovo.";
     PairingFingerprint:
         "Server certificate (SHA-256)",
         "Certificat du serveur (SHA-256)",
@@ -7044,7 +7922,8 @@ strings! {
         "Certificatul serverului (SHA-256)",
         "Certificado do servidor (SHA-256)",
         "Certificado do servidor (SHA-256)",
-        "Testimonium servitoris (SHA-256)";
+        "Testimonium servitoris (SHA-256)",
+        "Certificato del server (SHA-256)";
     PairingAddress:
         "Address: {address}",
         "Adresse : {address}",
@@ -7052,7 +7931,8 @@ strings! {
         "Adresă: {address}",
         "Endereço: {address}",
         "Endereço: {address}",
-        "Inscriptio: {address}";
+        "Inscriptio: {address}",
+        "Indirizzo: {address}";
     PairingScanHint:
         "Scan the QR code with dail on the device, or enter the code there. The device must show the same fingerprint.",
         "Scannez le code QR avec dail sur l’appareil, ou saisissez-y le code. L’appareil doit afficher la même empreinte.",
@@ -7060,7 +7940,8 @@ strings! {
         "Scanați codul QR cu dail pe dispozitiv sau introduceți codul acolo. Dispozitivul trebuie să arate aceeași amprentă.",
         "Escaneie o código QR com o dail no dispositivo, ou digite o código nele. O dispositivo deve mostrar a mesma impressão digital.",
         "Leia o código QR com o dail no dispositivo, ou introduza lá o código. O dispositivo tem de mostrar a mesma impressão digital.",
-        "Notam QR cum dail in instrumento perlege, aut notam ibi inscribe. Instrumentum eandem impressionem ostendere debet.";
+        "Notam QR cum dail in instrumento perlege, aut notam ibi inscribe. Instrumentum eandem impressionem ostendere debet.",
+        "Scansiona il codice QR con dail sul dispositivo, oppure inserisci lì il codice. Il dispositivo deve mostrare la stessa impronta.";
     PairingNoQr:
         "No QR code: this dail does not know an address the device can reach. Start dail serve with --advertise <host>.",
         "Pas de code QR : ce dail ne connaît aucune adresse que l’appareil peut joindre. Lancez dail serve avec --advertise <hôte>.",
@@ -7068,7 +7949,8 @@ strings! {
         "Fără cod QR: acest dail nu cunoaște nicio adresă la care dispozitivul să ajungă. Porniți dail serve cu --advertise <gazdă>.",
         "Sem código QR: este dail não conhece um endereço que o dispositivo alcance. Inicie o dail serve com --advertise <host>.",
         "Sem código QR: este dail não conhece um endereço que o dispositivo alcance. Inicie o dail serve com --advertise <anfitrião>.",
-        "Nulla nota QR: hic dail nullam inscriptionem novit quam instrumentum attingat. Incipe dail serve cum --advertise <hospes>.";
+        "Nulla nota QR: hic dail nullam inscriptionem novit quam instrumentum attingat. Incipe dail serve cum --advertise <hospes>.",
+        "Nessun codice QR: questo dail non conosce un indirizzo raggiungibile dal dispositivo. Avvia dail serve con --advertise <host>.";
     PairingFailed:
         "Pairing failed: {error}",
         "Échec de l’association : {error}",
@@ -7076,7 +7958,8 @@ strings! {
         "Asocierea a eșuat: {error}",
         "O pareamento falhou: {error}",
         "O emparelhamento falhou: {error}",
-        "Copulatio defecit: {error}";
+        "Copulatio defecit: {error}",
+        "Associazione non riuscita: {error}";
     PairAnother:
         "Pair another device",
         "Associer un autre appareil",
@@ -7084,7 +7967,8 @@ strings! {
         "Asociați alt dispozitiv",
         "Parear outro dispositivo",
         "Emparelhar outro dispositivo",
-        "Aliud instrumentum copula";
+        "Aliud instrumentum copula",
+        "Associa un altro dispositivo";
     CopyCode:
         "Copy code",
         "Copier le code",
@@ -7092,7 +7976,8 @@ strings! {
         "Copiați codul",
         "Copiar código",
         "Copiar código",
-        "Notam exscribe";
+        "Notam exscribe",
+        "Copia il codice";
     PairingCodeCopied:
         "Code copied.",
         "Code copié.",
@@ -7100,7 +7985,8 @@ strings! {
         "Cod copiat.",
         "Código copiado.",
         "Código copiado.",
-        "Nota exscripta.";
+        "Nota exscripta.",
+        "Codice copiato.";
     PairFormFooter:
         "Tab: next field · ↑↓ Space: choose · Enter: pair · Esc: close",
         "Tab : champ suivant · ↑↓ Espace : choisir · Entrée : associer · Échap : fermer",
@@ -7108,7 +7994,8 @@ strings! {
         "Tab: câmpul următor · ↑↓ Spațiu: alegeți · Enter: asociați · Esc: închideți",
         "Tab: próximo campo · ↑↓ Espaço: escolher · Enter: parear · Esc: fechar",
         "Tab: campo seguinte · ↑↓ Espaço: escolher · Enter: emparelhar · Esc: fechar",
-        "Tab: campus sequens · ↑↓ Spatium: elige · Enter: copula · Esc: claude";
+        "Tab: campus sequens · ↑↓ Spatium: elige · Enter: copula · Esc: claude",
+        "Tab: campo successivo · ↑↓ Spazio: scegli · Invio: associa · Esc: chiudi";
     PairOpenedFooter:
         "n: pair another device · Esc: close",
         "n : associer un autre appareil · Échap : fermer",
@@ -7116,7 +8003,8 @@ strings! {
         "n: asociați alt dispozitiv · Esc: închideți",
         "n: parear outro dispositivo · Esc: fechar",
         "n: emparelhar outro dispositivo · Esc: fechar",
-        "n: aliud instrumentum copula · Esc: claude";
+        "n: aliud instrumentum copula · Esc: claude",
+        "n: associa un altro dispositivo · Esc: chiudi";
     PairingNoLink:
         "No QR code: {error}",
         "Pas de code QR : {error}",
@@ -7124,7 +8012,8 @@ strings! {
         "Fără cod QR: {error}",
         "Sem código QR: {error}",
         "Sem código QR: {error}",
-        "Nulla nota QR: {error}";
+        "Nulla nota QR: {error}",
+        "Nessun codice QR: {error}";
     PairingEnlarge:
         "Enlarge the terminal to show the QR code.",
         "Agrandissez le terminal pour afficher le code QR.",
@@ -7132,7 +8021,8 @@ strings! {
         "Măriți terminalul pentru a afișa codul QR.",
         "Aumente o terminal para mostrar o código QR.",
         "Aumente o terminal para mostrar o código QR.",
-        "Terminale amplifica ut nota QR ostendatur.";
+        "Terminale amplifica ut nota QR ostendatur.",
+        "Ingrandisci il terminale per mostrare il codice QR.";
     ConnectToServerInstead:
         "Connect to a dail server instead",
         "Se connecter plutôt à un serveur dail",
@@ -7140,7 +8030,8 @@ strings! {
         "Conectați-vă în schimb la un server dail",
         "Conectar a um servidor dail em vez disso",
         "Ligar antes a um servidor dail",
-        "Potius ad servitorem dail conecte";
+        "Potius ad servitorem dail conecte",
+        "Connettiti invece a un server dail";
     ConnectToServerDetail:
         "Your accounts stay on a dail server you run (dail serve); this device mirrors its mail.",
         "Vos comptes restent sur un serveur dail que vous faites tourner (dail serve) ; cet appareil reflète son courrier.",
@@ -7148,7 +8039,8 @@ strings! {
         "Conturile dvs. rămân pe un server dail pe care îl rulați (dail serve); acest dispozitiv îi oglindește e-mailurile.",
         "Suas contas ficam em um servidor dail que você executa (dail serve); este dispositivo espelha os e-mails dele.",
         "As suas contas ficam num servidor dail que executa (dail serve); este dispositivo espelha o correio dele.",
-        "Rationes tuae in servitore dail tuo (dail serve) manent; hoc instrumentum epistulas eius imitatur.";
+        "Rationes tuae in servitore dail tuo (dail serve) manent; hoc instrumentum epistulas eius imitatur.",
+        "I tuoi account restano su un server dail gestito da te (dail serve); questo dispositivo ne replica la posta.";
     ConnectToServer:
         "Connect to a dail server",
         "Se connecter à un serveur dail",
@@ -7156,7 +8048,8 @@ strings! {
         "Conectați-vă la un server dail",
         "Conectar a um servidor dail",
         "Ligar a um servidor dail",
-        "Ad servitorem dail conecte";
+        "Ad servitorem dail conecte",
+        "Connettiti a un server dail";
     ConnectServerLabel:
         "Server",
         "Serveur",
@@ -7164,7 +8057,8 @@ strings! {
         "Server",
         "Servidor",
         "Servidor",
-        "Servitor";
+        "Servitor",
+        "Server";
     ConnectAddressHint:
         "host or host:port (port 7443 if none), or paste a dail://pair link",
         "hôte ou hôte:port (port 7443 par défaut), ou collez un lien dail://pair",
@@ -7172,7 +8066,8 @@ strings! {
         "gazdă sau gazdă:port (portul 7443 implicit) sau lipiți un link dail://pair",
         "host ou host:porta (porta 7443 se não houver), ou cole um link dail://pair",
         "anfitrião ou anfitrião:porta (porta 7443 por omissão), ou cole uma ligação dail://pair",
-        "hospes aut hospes:porta (porta 7443 nisi datur), aut nexum dail://pair insere";
+        "hospes aut hospes:porta (porta 7443 nisi datur), aut nexum dail://pair insere",
+        "host o host:porta (porta 7443 se assente), oppure incolla un link dail://pair";
     ConnectExpectedHostPort:
         "Enter the server as host or host:port.",
         "Saisissez le serveur sous la forme hôte ou hôte:port.",
@@ -7180,7 +8075,8 @@ strings! {
         "Introduceți serverul ca gazdă sau gazdă:port.",
         "Digite o servidor como host ou host:porta.",
         "Introduza o servidor como anfitrião ou anfitrião:porta.",
-        "Servitorem ut hospes aut hospes:porta inscribe.";
+        "Servitorem ut hospes aut hospes:porta inscribe.",
+        "Inserisci il server come host o host:porta.";
     ConnectBadPort:
         "The port must be 1 to 65535.",
         "Le port doit être compris entre 1 et 65535.",
@@ -7188,7 +8084,8 @@ strings! {
         "Portul trebuie să fie între 1 și 65535.",
         "A porta deve estar entre 1 e 65535.",
         "A porta tem de estar entre 1 e 65535.",
-        "Porta inter 1 et 65535 esse debet.";
+        "Porta inter 1 et 65535 esse debet.",
+        "La porta deve essere compresa tra 1 e 65535.";
     ConnectBadHost:
         "The host is not a DNS name or an IP address.",
         "L’hôte n’est ni un nom DNS ni une adresse IP.",
@@ -7196,7 +8093,8 @@ strings! {
         "Gazda nu este un nume DNS sau o adresă IP.",
         "O host não é um nome DNS nem um endereço IP.",
         "O anfitrião não é um nome DNS nem um endereço IP.",
-        "Hospes neque nomen DNS neque inscriptio IP est.";
+        "Hospes neque nomen DNS neque inscriptio IP est.",
+        "L’host non è un nome DNS né un indirizzo IP.";
     ConnectLinkInvalid:
         "Not a usable pairing link: {error}",
         "Lien d’association inutilisable : {error}",
@@ -7204,7 +8102,8 @@ strings! {
         "Link de asociere inutilizabil: {error}",
         "Link de pareamento inválido: {error}",
         "Ligação de emparelhamento inválida: {error}",
-        "Nexus copulationis inutilis: {error}";
+        "Nexus copulationis inutilis: {error}",
+        "Link di associazione non utilizzabile: {error}";
     ConnectLinkRead:
         "From the pairing link: {server} and its code. The server must show the link's fingerprint.",
         "Depuis le lien d’association : {server} et son code. Le serveur doit afficher l’empreinte du lien.",
@@ -7212,7 +8111,8 @@ strings! {
         "Din linkul de asociere: {server} și codul său. Serverul trebuie să afișeze amprenta din link.",
         "Do link de pareamento: {server} e o código. O servidor deve mostrar a impressão digital do link.",
         "Da ligação de emparelhamento: {server} e o código. O servidor tem de mostrar a impressão digital da ligação.",
-        "Ex nexu copulationis: {server} et nota eius. Servitor vestigium nexus monstrare debet.";
+        "Ex nexu copulationis: {server} et nota eius. Servitor vestigium nexus monstrare debet.",
+        "Dal link di associazione: {server} e il suo codice. Il server deve mostrare l’impronta del link.";
     Connect:
         "Connect",
         "Se connecter",
@@ -7220,7 +8120,8 @@ strings! {
         "Conectați",
         "Conectar",
         "Ligar",
-        "Conecte";
+        "Conecte",
+        "Connetti";
     ConnectProbing:
         "Contacting {server}…",
         "Contact de {server}…",
@@ -7228,7 +8129,8 @@ strings! {
         "Se contactează {server}…",
         "Contatando {server}…",
         "A contactar {server}…",
-        "Ad {server} acceditur…";
+        "Ad {server} acceditur…",
+        "Contatto con {server}…";
     ConnectCompare:
         "{server} shows this certificate fingerprint (SHA-256). Pair only if it is the one dail serve or Pair a device… shows on the server.",
         "{server} présente cette empreinte de certificat (SHA-256). N’associez que si c’est celle que dail serve ou Associer un appareil… affiche sur le serveur.",
@@ -7236,7 +8138,8 @@ strings! {
         "{server} afișează această amprentă de certificat (SHA-256). Asociați doar dacă este cea pe care o arată dail serve sau Asociați un dispozitiv… pe server.",
         "{server} mostra esta impressão digital de certificado (SHA-256). Pareie só se for a que o dail serve ou Parear um dispositivo… mostra no servidor.",
         "{server} mostra esta impressão digital de certificado (SHA-256). Emparelhe só se for a que o dail serve ou Emparelhar um dispositivo… mostra no servidor.",
-        "{server} hoc vestigium testimonii (SHA-256) monstrat. Copula solum si idem est quod dail serve aut Instrumentum copula… in servitore monstrat.";
+        "{server} hoc vestigium testimonii (SHA-256) monstrat. Copula solum si idem est quod dail serve aut Instrumentum copula… in servitore monstrat.",
+        "{server} mostra questa impronta del certificato (SHA-256). Associa solo se è quella che dail serve o Associa un dispositivo… mostra sul server.";
     ConnectMatchesLink:
         "It matches the fingerprint of the pairing link.",
         "Elle correspond à l’empreinte du lien d’association.",
@@ -7244,7 +8147,8 @@ strings! {
         "Se potrivește cu amprenta din linkul de asociere.",
         "Ela confere com a impressão digital do link de pareamento.",
         "Coincide com a impressão digital da ligação de emparelhamento.",
-        "Cum vestigio nexus copulationis congruit.";
+        "Cum vestigio nexus copulationis congruit.",
+        "Corrisponde all’impronta del link di associazione.";
     ConnectMismatch:
         "{server} shows another fingerprint than the pairing link. Do not pair: another machine may be answering in its place.",
         "{server} présente une autre empreinte que le lien d’association. N’associez pas : une autre machine répond peut-être à sa place.",
@@ -7252,7 +8156,8 @@ strings! {
         "{server} afișează altă amprentă decât linkul de asociere. Nu asociați: poate răspunde altă mașină în locul lui.",
         "{server} mostra outra impressão digital que não a do link de pareamento. Não pareie: outra máquina pode estar respondendo no lugar dele.",
         "{server} mostra outra impressão digital que não a da ligação de emparelhamento. Não emparelhe: outra máquina pode estar a responder no lugar dele.",
-        "{server} aliud vestigium quam nexus copulationis monstrat. Noli copulare: alia machina fortasse loco eius respondet.";
+        "{server} aliud vestigium quam nexus copulationis monstrat. Noli copulare: alia machina fortasse loco eius respondet.",
+        "{server} mostra un’impronta diversa da quella del link di associazione. Non associare: un’altra macchina potrebbe rispondere al suo posto.";
     ConnectLinkFingerprint:
         "In the pairing link",
         "Dans le lien d’association",
@@ -7260,7 +8165,8 @@ strings! {
         "În linkul de asociere",
         "No link de pareamento",
         "Na ligação de emparelhamento",
-        "In nexu copulationis";
+        "In nexu copulationis",
+        "Nel link di associazione";
     ConnectCodeHint:
         "The 8-character code from dail serve pair or Pair a device…",
         "Le code de 8 caractères de dail serve pair ou Associer un appareil…",
@@ -7268,7 +8174,8 @@ strings! {
         "Codul de 8 caractere din dail serve pair sau Asociați un dispozitiv…",
         "O código de 8 caracteres do dail serve pair ou Parear um dispositivo…",
         "O código de 8 caracteres do dail serve pair ou Emparelhar um dispositivo…",
-        "Nota octo signorum ex dail serve pair aut Instrumentum copula…";
+        "Nota octo signorum ex dail serve pair aut Instrumentum copula…",
+        "Il codice di 8 caratteri di dail serve pair o di Associa un dispositivo…";
     ConnectBadCode:
         "The code is 8 characters, A–Z and 2–7.",
         "Le code fait 8 caractères, A–Z et 2–7.",
@@ -7276,7 +8183,8 @@ strings! {
         "Codul are 8 caractere, A–Z și 2–7.",
         "O código tem 8 caracteres, A–Z e 2–7.",
         "O código tem 8 caracteres, A–Z e 2–7.",
-        "Nota octo signorum est, A–Z et 2–7.";
+        "Nota octo signorum est, A–Z et 2–7.",
+        "Il codice è di 8 caratteri, A–Z e 2–7.";
     ConnectPairing:
         "Pairing with {server}…",
         "Association avec {server}…",
@@ -7284,7 +8192,8 @@ strings! {
         "Se asociază cu {server}…",
         "Pareando com {server}…",
         "A emparelhar com {server}…",
-        "Cum {server} copulatur…";
+        "Cum {server} copulatur…",
+        "Associazione con {server}…";
     ConnectPaired:
         "Paired with {server}: its certificate is pinned and this device now mirrors its mail.",
         "Associé à {server} : son certificat est épinglé et cet appareil reflète désormais son courrier.",
@@ -7292,7 +8201,8 @@ strings! {
         "Asociat cu {server}: certificatul său este fixat, iar acest dispozitiv îi oglindește acum e-mailurile.",
         "Pareado com {server}: o certificado dele está fixado e este dispositivo agora espelha os e-mails dele.",
         "Emparelhado com {server}: o certificado dele está fixado e este dispositivo espelha agora o correio dele.",
-        "Cum {server} copulatum: testimonium eius fixum est et hoc instrumentum nunc epistulas eius imitatur.";
+        "Cum {server} copulatum: testimonium eius fixum est et hoc instrumentum nunc epistulas eius imitatur.",
+        "Associato con {server}: il suo certificato è memorizzato e ora questo dispositivo ne replica la posta.";
     ConnectFailed:
         "Could not reach the server: {error}",
         "Impossible de joindre le serveur : {error}",
@@ -7300,7 +8210,8 @@ strings! {
         "Serverul nu a putut fi contactat: {error}",
         "Não foi possível alcançar o servidor: {error}",
         "Não foi possível contactar o servidor: {error}",
-        "Servitor attingi non potuit: {error}";
+        "Servitor attingi non potuit: {error}",
+        "Impossibile raggiungere il server: {error}";
     TryAgain:
         "Try again",
         "Réessayer",
@@ -7308,7 +8219,8 @@ strings! {
         "Încercați din nou",
         "Tentar novamente",
         "Tentar novamente",
-        "Iterum conare";
+        "Iterum conare",
+        "Riprova";
     AnotherCode:
         "Enter another code",
         "Saisir un autre code",
@@ -7316,7 +8228,8 @@ strings! {
         "Introduceți alt cod",
         "Digitar outro código",
         "Introduzir outro código",
-        "Aliam notam inscribe";
+        "Aliam notam inscribe",
+        "Inserisci un altro codice";
     ConnectUseAnotherProfile:
         "This profile has mail accounts, so it cannot mirror a dail server. Start dail with another profile: dail --profile <name>.",
         "Ce profil a des comptes de messagerie : il ne peut pas refléter un serveur dail. Lancez dail avec un autre profil : dail --profile <nom>.",
@@ -7324,7 +8237,8 @@ strings! {
         "Acest profil are conturi de e-mail, deci nu poate oglindi un server dail. Porniți dail cu alt profil: dail --profile <nume>.",
         "Este perfil tem contas de e-mail, então não pode espelhar um servidor dail. Inicie o dail com outro perfil: dail --profile <nome>.",
         "Este perfil tem contas de correio, por isso não pode espelhar um servidor dail. Inicie o dail com outro perfil: dail --profile <nome>.",
-        "Hoc profilum rationes epistularum habet, ergo servitorem dail imitari non potest. Incipe dail cum alio profilo: dail --profile <nomen>.";
+        "Hoc profilum rationes epistularum habet, ergo servitorem dail imitari non potest. Incipe dail cum alio profilo: dail --profile <nomen>.",
+        "Questo profilo ha account di posta, quindi non può replicare un server dail. Avvia dail con un altro profilo: dail --profile <nome>.";
     PairLinkRefused:
         "This phone already has mail accounts or a dail server, so the pairing link was not used.",
         "Ce téléphone a déjà des comptes de messagerie ou un serveur dail : le lien d’association n’a pas été utilisé.",
@@ -7332,7 +8246,8 @@ strings! {
         "Acest telefon are deja conturi de e-mail sau un server dail, așa că linkul de asociere nu a fost folosit.",
         "Este celular já tem contas de e-mail ou um servidor dail, então o link de pareamento não foi usado.",
         "Este telemóvel já tem contas de correio ou um servidor dail, por isso a ligação de emparelhamento não foi usada.",
-        "Hoc telephonum iam rationes epistularum aut servitorem dail habet, ergo nexus copulationis non adhibitus est.";
+        "Hoc telephonum iam rationes epistularum aut servitorem dail habet, ergo nexus copulationis non adhibitus est.",
+        "Questo telefono ha già account di posta o un server dail, quindi il link di associazione non è stato usato.";
     PairLinkBusy:
         "A pairing is already under way, so the pairing link was not used. Finish or cancel it first.",
         "Une association est déjà en cours : le lien d’association n’a pas été utilisé. Terminez-la ou annulez-la d’abord.",
@@ -7340,7 +8255,8 @@ strings! {
         "O asociere este deja în curs, așa că linkul de asociere nu a fost folosit. Finalizați-o sau anulați-o mai întâi.",
         "Já há um pareamento em andamento, então o link de pareamento não foi usado. Conclua ou cancele esse pareamento primeiro.",
         "Já há um emparelhamento em curso, por isso a ligação de emparelhamento não foi usada. Conclua-o ou cancele-o primeiro.",
-        "Copulatio iam agitur, ergo nexus copulationis non adhibitus est. Eam prius perfice aut rescinde.";
+        "Copulatio iam agitur, ergo nexus copulationis non adhibitus est. Eam prius perfice aut rescinde.",
+        "Un’associazione è già in corso, quindi il link di associazione non è stato usato. Prima completala o annullala.";
     PairLinkWarning:
         "A link opened this pairing with {server}. Only continue if you just scanned or opened this code from your own dail server.",
         "Un lien a ouvert cette association avec {server}. Ne continuez que si vous venez de scanner ou d’ouvrir ce code depuis votre propre serveur dail.",
@@ -7348,7 +8264,8 @@ strings! {
         "Un link a deschis această asociere cu {server}. Continuați doar dacă tocmai ați scanat sau ați deschis acest cod de pe propriul server dail.",
         "Um link abriu este pareamento com {server}. Só continue se você acabou de escanear ou abrir este código do seu próprio servidor dail.",
         "Uma ligação abriu este emparelhamento com {server}. Só continue se acabou de ler ou abrir este código a partir do seu próprio servidor dail.",
-        "Nexus hanc copulationem cum {server} aperuit. Perge solum si hanc notam modo ex tuo servitore dail legisti aut aperuisti.";
+        "Nexus hanc copulationem cum {server} aperuit. Perge solum si hanc notam modo ex tuo servitore dail legisti aut aperuisti.",
+        "Un link ha aperto questa associazione con {server}. Continua solo se hai appena scansionato o aperto questo codice dal tuo server dail.";
     ScanQr:
         "Scan QR code",
         "Scanner le code QR",
@@ -7356,7 +8273,8 @@ strings! {
         "Scanați codul QR",
         "Escanear código QR",
         "Ler código QR",
-        "Notam QR perlege";
+        "Notam QR perlege",
+        "Scansiona il codice QR";
     ScanNotPairing:
         "This QR code is not a dail pairing code.",
         "Ce code QR n’est pas un code d’association dail.",
@@ -7364,7 +8282,8 @@ strings! {
         "Acest cod QR nu este un cod de asociere dail.",
         "Este código QR não é um código de pareamento do dail.",
         "Este código QR não é um código de emparelhamento do dail.",
-        "Haec nota QR non est nota copulationis dail.";
+        "Haec nota QR non est nota copulationis dail.",
+        "Questo codice QR non è un codice di associazione di dail.";
     ScanDenied:
         "dail may not use the camera, so it cannot scan. Allow camera access for dail in the system settings, then try again.",
         "dail n’a pas accès à l’appareil photo : il ne peut pas scanner. Autorisez l’accès à l’appareil photo pour dail dans les réglages du système, puis réessayez.",
@@ -7372,7 +8291,8 @@ strings! {
         "dail nu are voie să folosească camera, așa că nu poate scana. Permiteți accesul la cameră pentru dail în setările sistemului, apoi încercați din nou.",
         "O dail não tem permissão para usar a câmera, então não pode escanear. Permita o acesso à câmera para o dail nas configurações do sistema e tente novamente.",
         "O dail não tem permissão para usar a câmara, por isso não pode ler o código. Permita o acesso à câmara para o dail nas definições do sistema e tente novamente.",
-        "dail cameram adhibere non licet, ergo notam legere non potest. In optionibus systematis dail cameram adhibere sine, deinde iterum conare.";
+        "dail cameram adhibere non licet, ergo notam legere non potest. In optionibus systematis dail cameram adhibere sine, deinde iterum conare.",
+        "dail non può usare la fotocamera, quindi non può scansionare. Consenti a dail l’accesso alla fotocamera nelle impostazioni di sistema, poi riprova.";
     ScanNoCamera:
         "This device has no camera to scan with. Paste the pairing link or type the server instead.",
         "Cet appareil n’a pas d’appareil photo pour scanner. Collez plutôt le lien d’association ou saisissez le serveur.",
@@ -7380,7 +8300,8 @@ strings! {
         "Acest dispozitiv nu are o cameră pentru scanare. Lipiți în schimb linkul de asociere sau introduceți serverul.",
         "Este dispositivo não tem câmera para escanear. Cole o link de pareamento ou digite o servidor.",
         "Este dispositivo não tem câmara para ler o código. Cole a ligação de emparelhamento ou introduza o servidor.",
-        "Hoc instrumentum cameram ad legendum non habet. Potius nexum copulationis insere aut servitorem inscribe.";
+        "Hoc instrumentum cameram ad legendum non habet. Potius nexum copulationis insere aut servitorem inscribe.",
+        "Questo dispositivo non ha una fotocamera per la scansione. Incolla il link di associazione o digita il server.";
     ScanCameraFailed:
         "The camera did not start. Close other apps that use it and try again, or paste the pairing link.",
         "L’appareil photo n’a pas démarré. Fermez les autres applications qui l’utilisent et réessayez, ou collez le lien d’association.",
@@ -7388,7 +8309,8 @@ strings! {
         "Camera nu a pornit. Închideți celelalte aplicații care o folosesc și încercați din nou sau lipiți linkul de asociere.",
         "A câmera não iniciou. Feche os outros apps que a usam e tente novamente, ou cole o link de pareamento.",
         "A câmara não arrancou. Feche as outras aplicações que a usam e tente novamente, ou cole a ligação de emparelhamento.",
-        "Camera non incepit. Alias applicationes quae ea utuntur claude et iterum conare, aut nexum copulationis insere.";
+        "Camera non incepit. Alias applicationes quae ea utuntur claude et iterum conare, aut nexum copulationis insere.",
+        "La fotocamera non si è avviata. Chiudi le altre app che la usano e riprova, oppure incolla il link di associazione.";
     NativeScanHint:
         "Point the camera at the QR code dail shows on the server.",
         "Pointez l’appareil photo vers le code QR que dail affiche sur le serveur.",
@@ -7396,7 +8318,8 @@ strings! {
         "Îndreptați camera spre codul QR pe care dail îl afișează pe server.",
         "Aponte a câmera para o código QR que o dail mostra no servidor.",
         "Aponte a câmara para o código QR que o dail mostra no servidor.",
-        "Cameram ad notam QR dirige quam dail in servitore ostendit.";
+        "Cameram ad notam QR dirige quam dail in servitore ostendit.",
+        "Inquadra il codice QR che dail mostra sul server.";
     NativeCameraPurpose:
         "dail uses the camera only to scan the QR code that pairs this device with your dail server.",
         "dail n’utilise l’appareil photo que pour scanner le code QR qui associe cet appareil à votre serveur dail.",
@@ -7404,7 +8327,8 @@ strings! {
         "dail folosește camera doar pentru a scana codul QR care asociază acest dispozitiv cu serverul dumneavoastră dail.",
         "O dail usa a câmera só para escanear o código QR que pareia este dispositivo com o seu servidor dail.",
         "O dail usa a câmara só para ler o código QR que emparelha este dispositivo com o seu servidor dail.",
-        "dail camera solum utitur ut notam QR legat quae hoc instrumentum cum tuo servitore dail copulat.";
+        "dail camera solum utitur ut notam QR legat quae hoc instrumentum cum tuo servitore dail copulat.",
+        "dail usa la fotocamera solo per scansionare il codice QR che associa questo dispositivo al tuo server dail.";
     ConnectAddressFooter:
         "Enter connect · Esc back",
         "Entrée se connecter · Échap retour",
@@ -7412,7 +8336,8 @@ strings! {
         "Enter conectați · Esc înapoi",
         "Enter conectar · Esc voltar",
         "Enter ligar · Esc retroceder",
-        "Enter conecte · Esc retro";
+        "Enter conecte · Esc retro",
+        "Invio connetti · Esc indietro";
     ConnectCodeFooter:
         "type the code · Enter pair · Esc back",
         "saisissez le code · Entrée associer · Échap retour",
@@ -7420,7 +8345,8 @@ strings! {
         "introduceți codul · Enter asociați · Esc înapoi",
         "digite o código · Enter parear · Esc voltar",
         "introduza o código · Enter emparelhar · Esc retroceder",
-        "notam inscribe · Enter copula · Esc retro";
+        "notam inscribe · Enter copula · Esc retro",
+        "digita il codice · Invio associa · Esc indietro";
     ConnectWaitFooter:
         "Esc cancel",
         "Échap annuler",
@@ -7428,7 +8354,8 @@ strings! {
         "Esc anulați",
         "Esc cancelar",
         "Esc cancelar",
-        "Esc rescinde";
+        "Esc rescinde",
+        "Esc annulla";
     ConnectRetryFooter:
         "Enter try again · Esc back",
         "Entrée réessayer · Échap retour",
@@ -7436,7 +8363,8 @@ strings! {
         "Enter reîncercați · Esc înapoi",
         "Enter tentar novamente · Esc voltar",
         "Enter tentar novamente · Esc retroceder",
-        "Enter iterum conare · Esc retro";
+        "Enter iterum conare · Esc retro",
+        "Invio riprova · Esc indietro";
     ConnectDoneFooter:
         "Enter close",
         "Entrée fermer",
@@ -7444,7 +8372,8 @@ strings! {
         "Enter închideți",
         "Enter fechar",
         "Enter fechar",
-        "Enter claude";
+        "Enter claude",
+        "Invio chiudi";
     LinkOnline:
         "Online",
         "En ligne",
@@ -7452,7 +8381,8 @@ strings! {
         "Online",
         "Online",
         "Online",
-        "Conexum";
+        "Conexum",
+        "Online";
     LinkConnecting:
         "Connecting…",
         "Connexion…",
@@ -7460,7 +8390,8 @@ strings! {
         "Se conectează…",
         "Conectando…",
         "A ligar…",
-        "Conectitur…";
+        "Conectitur…",
+        "Connessione…";
     LinkOffline:
         "Offline",
         "Hors ligne",
@@ -7468,7 +8399,8 @@ strings! {
         "Offline",
         "Offline",
         "Offline",
-        "Sine conexione";
+        "Sine conexione",
+        "Offline";
     LinkNotPaired:
         "Not paired yet",
         "Pas encore associé",
@@ -7476,7 +8408,8 @@ strings! {
         "Încă neasociat",
         "Ainda não pareado",
         "Ainda não emparelhado",
-        "Nondum copulatum";
+        "Nondum copulatum",
+        "Non ancora associato";
     LinkQueued:
         "{status} · {n} queued",
         "{status} · {n} en file",
@@ -7484,7 +8417,8 @@ strings! {
         "{status} · {n} în coadă",
         "{status} · {n} na fila",
         "{status} · {n} em fila",
-        "{status} · {n} in ordine";
+        "{status} · {n} in ordine",
+        "{status} · {n} in coda";
     DailServer:
         "dail server",
         "Serveur dail",
@@ -7492,7 +8426,8 @@ strings! {
         "Server dail",
         "Servidor dail",
         "Servidor dail",
-        "Servitor dail";
+        "Servitor dail",
+        "server dail";
     LinkStatusLabel:
         "Connection",
         "Connexion",
@@ -7500,7 +8435,8 @@ strings! {
         "Conexiune",
         "Conexão",
         "Ligação",
-        "Conexio";
+        "Conexio",
+        "Connessione";
     LinkRevision:
         "Revision",
         "Révision",
@@ -7508,7 +8444,8 @@ strings! {
         "Revizie",
         "Revisão",
         "Revisão",
-        "Recensio";
+        "Recensio",
+        "Revisione";
     LinkQueuedLabel:
         "Waiting to be sent",
         "En attente d’envoi",
@@ -7516,7 +8453,8 @@ strings! {
         "În așteptarea trimiterii",
         "Aguardando envio",
         "A aguardar envio",
-        "Mittenda exspectant";
+        "Mittenda exspectant",
+        "In attesa di invio";
     RetryRefused:
         "Retry refused changes",
         "Renvoyer les modifications refusées",
@@ -7524,7 +8462,8 @@ strings! {
         "Reîncercați modificările refuzate",
         "Tentar de novo as alterações recusadas",
         "Tentar de novo as alterações recusadas",
-        "Mutationes recusatas iterum mitte";
+        "Mutationes recusatas iterum mitte",
+        "Riprova le modifiche rifiutate";
     RetryAll:
         "Retry all",
         "Tout réessayer",
@@ -7532,7 +8471,8 @@ strings! {
         "Reîncercați tot",
         "Tentar tudo de novo",
         "Tentar tudo de novo",
-        "Omnia iterum conare";
+        "Omnia iterum conare",
+        "Riprova tutto";
     DisconnectDots:
         "Disconnect…",
         "Se déconnecter…",
@@ -7540,7 +8480,8 @@ strings! {
         "Deconectați…",
         "Desconectar…",
         "Desligar…",
-        "Disiunge…";
+        "Disiunge…",
+        "Disconnetti…";
     RefusedOffline:
         "Refused by the server: {command}",
         "Refusé par le serveur : {command}",
@@ -7548,7 +8489,8 @@ strings! {
         "Refuzat de server: {command}",
         "Recusado pelo servidor: {command}",
         "Recusado pelo servidor: {command}",
-        "A servitore recusatum: {command}";
+        "A servitore recusatum: {command}",
+        "Rifiutato dal server: {command}";
     RefusedOfflineHint:
         "Made while offline; the server refused it when it arrived. Retry all sends every refused change again; Dismiss drops this one.",
         "Faite hors ligne ; le serveur l’a refusée à son arrivée. Tout réessayer renvoie toutes les modifications refusées ; Ignorer abandonne celle-ci.",
@@ -7556,7 +8498,8 @@ strings! {
         "Făcută offline; serverul a refuzat-o la sosire. Reîncercați tot retrimite toate modificările refuzate; Închideți renunță la aceasta.",
         "Feita offline; o servidor a recusou quando chegou. Tentar tudo de novo reenvia todas as alterações recusadas; Dispensar descarta esta.",
         "Feita offline; o servidor recusou-a quando chegou. Tentar tudo de novo reenvia todas as alterações recusadas; Ignorar descarta esta.",
-        "Sine conexione facta; servitor eam advenientem recusavit. Omnia iterum conare omnes mutationes recusatas rursus mittit; Dimitte hanc abicit.";
+        "Sine conexione facta; servitor eam advenientem recusavit. Omnia iterum conare omnes mutationes recusatas rursus mittit; Dimitte hanc abicit.",
+        "Fatta offline; il server l’ha rifiutata al suo arrivo. Riprova tutto invia di nuovo ogni modifica rifiutata; Ignora elimina questa.";
     RefusedAt:
         "refused {when}",
         "refusé {when}",
@@ -7564,7 +8507,8 @@ strings! {
         "refuzat {when}",
         "recusado {when}",
         "recusado {when}",
-        "recusatum {when}";
+        "recusatum {when}",
+        "rifiutata {when}";
     Devices:
         "Devices",
         "Appareils",
@@ -7572,7 +8516,8 @@ strings! {
         "Dispozitive",
         "Dispositivos",
         "Dispositivos",
-        "Instrumenta";
+        "Instrumenta",
+        "Dispositivi";
     DevicesHint:
         "Devices paired with this dail server. Revoking one ends its access at once.",
         "Appareils associés à ce serveur dail. En révoquer un met fin à son accès immédiatement.",
@@ -7580,7 +8525,8 @@ strings! {
         "Dispozitive asociate cu acest server dail. Revocarea unuia îi încheie imediat accesul.",
         "Dispositivos pareados com este servidor dail. Revogar um encerra o acesso dele na hora.",
         "Dispositivos emparelhados com este servidor dail. Revogar um termina de imediato o acesso dele.",
-        "Instrumenta cum hoc servitore dail copulata. Unum revocare accessum eius statim finit.";
+        "Instrumenta cum hoc servitore dail copulata. Unum revocare accessum eius statim finit.",
+        "Dispositivi associati a questo server dail. La revoca di un dispositivo ne interrompe subito l’accesso.";
     NoDevices:
         "No device is paired yet.",
         "Aucun appareil associé pour l’instant.",
@@ -7588,7 +8534,8 @@ strings! {
         "Niciun dispozitiv asociat încă.",
         "Nenhum dispositivo pareado ainda.",
         "Ainda não há dispositivos emparelhados.",
-        "Nullum instrumentum adhuc copulatum.";
+        "Nullum instrumentum adhuc copulatum.",
+        "Ancora nessun dispositivo associato.";
     DevicePaired:
         "paired {date}",
         "associé : {date}",
@@ -7596,7 +8543,8 @@ strings! {
         "asociat: {date}",
         "pareado: {date}",
         "emparelhado: {date}",
-        "copulatum: {date}";
+        "copulatum: {date}",
+        "associato il {date}";
     DeviceSeen:
         "last seen {age}",
         "dernière connexion {age}",
@@ -7604,7 +8552,8 @@ strings! {
         "ultima conectare {age}",
         "última conexão {age}",
         "última ligação {age}",
-        "ultima conexio {age}";
+        "ultima conexio {age}",
+        "ultima connessione {age}";
     DeviceNeverSeen:
         "never connected",
         "jamais connecté",
@@ -7612,7 +8561,8 @@ strings! {
         "niciodată conectat",
         "nunca conectado",
         "nunca ligado",
-        "numquam conexum";
+        "numquam conexum",
+        "mai connesso";
     RevokeDots:
         "Revoke…",
         "Révoquer…",
@@ -7620,6 +8570,7 @@ strings! {
         "Revocați…",
         "Revogar…",
         "Revogar…",
+        "Revoca…",
         "Revoca…";
     FixSettingsAccounts:
         " (settings › Accounts)",
@@ -7628,7 +8579,8 @@ strings! {
         " (setări › Conturi)",
         " (configurações › Contas)",
         " (definições › Contas)",
-        " (optiones › Rationes)";
+        " (optiones › Rationes)",
+        " (impostazioni › Account)";
     LinkWaitingForMail:
         "Linked to {server}. Its mail shows up here once this device has connected.",
         "Relié à {server}. Son courrier apparaît ici une fois cet appareil connecté.",
@@ -7636,7 +8588,8 @@ strings! {
         "Legat la {server}. E-mailurile sale apar aici după ce acest dispozitiv se conectează.",
         "Ligado a {server}. Os e-mails dele aparecem aqui quando este dispositivo se conectar.",
         "Ligado a {server}. O correio dele aparece aqui quando este dispositivo se ligar.",
-        "Cum {server} coniunctum. Epistulae eius hic apparent cum hoc instrumentum conexum erit.";
+        "Cum {server} coniunctum. Epistulae eius hic apparent cum hoc instrumentum conexum erit.",
+        "Collegato a {server}. La sua posta appare qui dopo la connessione di questo dispositivo.";
     AccountsOnThisDevice:
         "Accounts on this device",
         "Comptes sur cet appareil",
@@ -7644,7 +8597,8 @@ strings! {
         "Conturi pe acest dispozitiv",
         "Contas neste dispositivo",
         "Contas neste dispositivo",
-        "Rationes in hoc instrumento";
+        "Rationes in hoc instrumento",
+        "Account su questo dispositivo";
     ThisDeviceSuffix:
         "this device",
         "cet appareil",
@@ -7652,7 +8606,8 @@ strings! {
         "acest dispozitiv",
         "este dispositivo",
         "este dispositivo",
-        "hoc instrumentum";
+        "hoc instrumentum",
+        "questo dispositivo";
     ScopeCount:
         "{n} of {total} accounts",
         "{n} comptes sur {total}",
@@ -7660,7 +8615,8 @@ strings! {
         "{n} din {total} conturi",
         "{n} de {total} contas",
         "{n} de {total} contas",
-        "{n} ex {total} rationibus";
+        "{n} ex {total} rationibus",
+        "{n} account su {total}";
     ScopeChosen:
         "Chosen accounts",
         "Comptes choisis",
@@ -7668,7 +8624,8 @@ strings! {
         "Conturi alese",
         "Contas escolhidas",
         "Contas escolhidas",
-        "Rationes electae";
+        "Rationes electae",
+        "Account scelti";
     ScopeOffline:
         "Offline: the accounts of a device can be changed once this device is connected to its server.",
         "Hors ligne : les comptes d’un appareil peuvent être changés une fois cet appareil connecté à son serveur.",
@@ -7676,7 +8633,8 @@ strings! {
         "Offline: conturile unui dispozitiv pot fi schimbate după ce acest dispozitiv se conectează la serverul său.",
         "Offline: as contas de um dispositivo podem ser alteradas quando este dispositivo estiver conectado ao servidor.",
         "Offline: as contas de um dispositivo podem ser alteradas quando este dispositivo estiver ligado ao servidor.",
-        "Sine conexione: rationes instrumenti mutari possunt cum hoc instrumentum servitori suo conexum erit.";
+        "Sine conexione: rationes instrumenti mutari possunt cum hoc instrumentum servitori suo conexum erit.",
+        "Offline: gli account di un dispositivo si possono cambiare quando questo dispositivo è connesso al suo server.";
     ScopeReadOnly:
         "Change this on the dail server or on a device that carries every account: this device does not see them all.",
         "Modifiez-les sur le serveur dail ou sur un appareil qui contient tous les comptes : cet appareil ne les voit pas tous.",
@@ -7684,7 +8642,8 @@ strings! {
         "Schimbați-le pe serverul dail sau pe un dispozitiv care are toate conturile: acest dispozitiv nu le vede pe toate.",
         "Altere isso no servidor dail ou num dispositivo que tenha todas as contas: este dispositivo não vê todas.",
         "Altere isto no servidor dail ou num dispositivo que tenha todas as contas: este dispositivo não as vê todas.",
-        "Hoc in servitore dail muta, aut in instrumento quod omnes rationes habet: hoc instrumentum non omnes videt.";
+        "Hoc in servitore dail muta, aut in instrumento quod omnes rationes habet: hoc instrumentum non omnes videt.",
+        "Cambialo sul server dail o su un dispositivo che ha tutti gli account: questo dispositivo non li vede tutti.";
     ScopeOwnHint:
         "The mail of an unticked account leaves this device; it stays on the server.",
         "Le courrier d’un compte décoché quitte cet appareil ; il reste sur le serveur.",
@@ -7692,7 +8651,8 @@ strings! {
         "E-mailurile unui cont debifat pleacă de pe acest dispozitiv; rămân pe server.",
         "Os e-mails de uma conta desmarcada saem deste dispositivo; ficam no servidor.",
         "O correio de uma conta desmarcada sai deste dispositivo; fica no servidor.",
-        "Epistulae rationis non notatae ab hoc instrumento abeunt; in servitore manent.";
+        "Epistulae rationis non notatae ab hoc instrumento abeunt; in servitore manent.",
+        "La posta di un account deselezionato viene rimossa da questo dispositivo; resta sul server.";
     ScopeOwnScopedHint:
         "The server's other accounts do not show here. Every account brings them all to this device.",
         "Les autres comptes du serveur n’apparaissent pas ici. Tous les comptes les amène tous sur cet appareil.",
@@ -7700,7 +8660,8 @@ strings! {
         "Celelalte conturi ale serverului nu apar aici. Toate conturile le aduce pe toate pe acest dispozitiv.",
         "As outras contas do servidor não aparecem aqui. Todas as contas traz todas para este dispositivo.",
         "As outras contas do servidor não aparecem aqui. Todas as contas traz todas para este dispositivo.",
-        "Ceterae servitoris rationes hic non apparent. Omnes rationes eas omnes in hoc instrumentum affert.";
+        "Ceterae servitoris rationes hic non apparent. Omnes rationes eas omnes in hoc instrumentum affert.",
+        "Gli altri account del server non appaiono qui. «Tutti gli account» li porta tutti su questo dispositivo.";
     AccountsOnServer:
         "These accounts live on {server}; changes apply there.",
         "Ces comptes sont sur {server} ; les modifications s’y appliquent.",
@@ -7708,7 +8669,8 @@ strings! {
         "Aceste conturi sunt pe {server}; modificările se aplică acolo.",
         "Estas contas ficam em {server}; as alterações valem lá.",
         "Estas contas estão em {server}; as alterações aplicam-se lá.",
-        "Hae rationes in {server} sunt; mutationes ibi valent.";
+        "Hae rationes in {server} sunt; mutationes ibi valent.",
+        "Questi account si trovano su {server}; le modifiche si applicano lì.";
     RulesNeedEveryAccount:
         "Rules act on every account: change them on the dail server or on a device that carries every account.",
         "Les règles agissent sur tous les comptes : modifiez-les sur le serveur dail ou sur un appareil qui contient tous les comptes.",
@@ -7716,7 +8678,8 @@ strings! {
         "Regulile acționează asupra tuturor conturilor: schimbați-le pe serverul dail sau pe un dispozitiv care are toate conturile.",
         "As regras agem sobre todas as contas: altere-as no servidor dail ou num dispositivo que tenha todas as contas.",
         "As regras agem sobre todas as contas: altere-as no servidor dail ou num dispositivo que tenha todas as contas.",
-        "Regulae in omnes rationes agunt: eas in servitore dail muta, aut in instrumento quod omnes rationes habet.";
+        "Regulae in omnes rationes agunt: eas in servitore dail muta, aut in instrumento quod omnes rationes habet.",
+        "Le regole agiscono su tutti gli account: cambiale sul server dail o su un dispositivo che ha tutti gli account.";
     PairWhichAccounts:
         "Which accounts does it carry?",
         "Quels comptes contient-il ?",
@@ -7724,7 +8687,8 @@ strings! {
         "Ce conturi are?",
         "Quais contas ele tem?",
         "Que contas tem?",
-        "Quas rationes habet?";
+        "Quas rationes habet?",
+        "Quali account deve avere?";
     DeviceAccounts:
         "Accounts: {accounts}",
         "Comptes : {accounts}",
@@ -7732,7 +8696,8 @@ strings! {
         "Conturi: {accounts}",
         "Contas: {accounts}",
         "Contas: {accounts}",
-        "Rationes: {accounts}";
+        "Rationes: {accounts}",
+        "Account: {accounts}";
     Current:
         "current",
         "actuel",
@@ -7740,7 +8705,8 @@ strings! {
         "actual",
         "atual",
         "atual",
-        "praesens";
+        "praesens",
+        "attuale";
     DefaultN:
         "Default ({n})",
         "Par défaut ({n})",
@@ -7748,7 +8714,8 @@ strings! {
         "Implicit ({n})",
         "Padrão ({n})",
         "Predefinição ({n})",
-        "Praefinitum ({n})";
+        "Praefinitum ({n})",
+        "Predefinito ({n})";
     AllMessages:
         "All messages",
         "Tous les messages",
@@ -7756,7 +8723,8 @@ strings! {
         "Toate mesajele",
         "Todas as mensagens",
         "Todas as mensagens",
-        "Omnes epistulae";
+        "Omnes epistulae",
+        "Tutti i messaggi";
     TheAccountsOwnAddress:
         "the account's own address",
         "l’adresse du compte lui-même",
@@ -7764,7 +8732,8 @@ strings! {
         "adresa contului însuși",
         "o endereço da própria conta",
         "o endereço da própria conta",
-        "inscriptio ipsius rationis";
+        "inscriptio ipsius rationis",
+        "l’indirizzo dell’account";
     TheTerminalsOwnColours:
         "The terminal's own colours",
         "Les couleurs du terminal",
@@ -7772,7 +8741,8 @@ strings! {
         "Culorile terminalului",
         "As cores do terminal",
         "As cores do terminal",
-        "Colores terminalis ipsius";
+        "Colores terminalis ipsius",
+        "I colori del terminale";
     TheThemesColours:
         "The theme's colours",
         "Les couleurs du thème",
@@ -7780,7 +8750,8 @@ strings! {
         "Culorile temei",
         "As cores do tema",
         "As cores do tema",
-        "Colores thematis";
+        "Colores thematis",
+        "I colori del tema";
     BackToTheList:
         "Back to the list",
         "Retour à la liste",
@@ -7788,7 +8759,8 @@ strings! {
         "Înapoi la listă",
         "Voltar à lista",
         "Voltar à lista",
-        "Ad indicem redire";
+        "Ad indicem redire",
+        "Torna all’elenco";
     AllConversations:
         "All conversations",
         "Toutes les conversations",
@@ -7796,7 +8768,8 @@ strings! {
         "Toate conversațiile",
         "Todas as conversas",
         "Todas as conversas",
-        "Omnia colloquia";
+        "Omnia colloquia",
+        "Tutte le conversazioni";
     EditServers:
         "Edit servers",
         "Modifier les serveurs",
@@ -7804,7 +8777,8 @@ strings! {
         "Editați serverele",
         "Editar servidores",
         "Editar servidores",
-        "Servitores muta";
+        "Servitores muta",
+        "Modifica i server";
     EditServersDots:
         "Edit servers…",
         "Modifier les serveurs…",
@@ -7812,7 +8786,8 @@ strings! {
         "Editați serverele…",
         "Editar servidores…",
         "Editar servidores…",
-        "Servitores muta…";
+        "Servitores muta…",
+        "Modifica i server…";
     EditAgain:
         "Edit again",
         "Modifier à nouveau",
@@ -7820,7 +8795,8 @@ strings! {
         "Editați din nou",
         "Editar de novo",
         "Editar de novo",
-        "Iterum muta";
+        "Iterum muta",
+        "Modifica di nuovo";
     ServersFooter:
         "Tab field · Enter save and test · Esc cancel",
         "Tab champ · Entrée enregistrer et tester · Échap annuler",
@@ -7828,7 +8804,8 @@ strings! {
         "Tab câmp · Enter salvați și testați · Esc anulați",
         "Tab campo · Enter salvar e testar · Esc cancelar",
         "Tab campo · Enter guardar e testar · Esc cancelar",
-        "Tab campus · Enter serva et proba · Esc rescinde";
+        "Tab campus · Enter serva et proba · Esc rescinde",
+        "Tab campo · Invio salva e verifica · Esc annulla";
     EditCloseFooter:
         "e edit again · Esc close",
         "e modifier à nouveau · Échap fermer",
@@ -7836,7 +8813,8 @@ strings! {
         "e editați din nou · Esc închideți",
         "e editar de novo · Esc fechar",
         "e editar de novo · Esc fechar",
-        "e iterum muta · Esc claude";
+        "e iterum muta · Esc claude",
+        "e modifica di nuovo · Esc chiudi";
     Servers:
         "Servers",
         "Serveurs",
@@ -7844,5 +8822,6 @@ strings! {
         "Servere",
         "Servidores",
         "Servidores",
-        "Servitores";
+        "Servitores",
+        "Server";
 }

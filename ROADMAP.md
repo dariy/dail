@@ -255,6 +255,7 @@ at a time on a phone, the GUI's three panes on a wide terminal. Every item updat
 - [x] i18n: Spanish, then Romanian (both in one change: every table gained two columns; `language` 3 and 4)
 - [x] i18n: Brazilian and European Portuguese, and Latin (`language` 5, 6 and 7; `values-pt`, `values-pt-rPT`,
   `values-la`)
+- [x] i18n: Italian (`language` 8; `values-it`)
 - [ ] RTL layout — split from i18n, blocked: egui 0.38 has no bidirectional text or mirrored layouts (RTL mail shows in
   logical order); bidi controls from mail already cannot reorder the UI
 - [x] Packaging: `.deb` for Ubuntu (`cargo deb -p app-cli`: binary, desktop entry, icon; `packaging/`); the GitHub
@@ -966,7 +967,8 @@ text ships in English and French.
   and phone and tablet screenshots from the demo build. `cargo xtask release bump` writes a user-facing
   `changelogs/<versionCode>.txt` (500 characters at most) *(the screenshots come from `store-screenshots.yml`:
   `StoreScreenshotsTest` reaches five screens by command in English and French, on a phone and a Pixel Tablet AVD;
-  run it again and commit its artifact when the screens change)*
+  run it again and commit its artifact when the screens change; since 2026-12-28 the listing text is also in Spanish,
+  Italian, Romanian and both Portuguese, which show the English images)*
 - [x] STORE-19 (S): `PRIVACY.md`, linked from About and the listing; `docs/store/play-console.md` with drafted answers
   (Data safety, foreground services, content rating, target audience)
 - [x] STORE-20 (S) [ci]: `release.yml` uploads the AAB to Play's internal track from the `release` environment, with the
@@ -1571,7 +1573,7 @@ typed there and never sent to the server. While the server is unreachable, those
 syncs, runs the server's rules and sends by itself, starting from its mirror, and goes back to the server on its own
 when it answers. The server never hands a device a password or a username. Design notes in
 [`docs/requests/2026-12-26-server-blackout.md`](docs/requests/2026-12-26-server-blackout.md); ADR 0017 *Amendment 3*
-is accepted before any code. All new text ships in the 7 languages.
+is accepted before any code. All new text ships in the 8 languages.
 
 **Exit criteria**
 - With the server stopped, a linked desktop and a linked phone that hold credentials go direct without a question,

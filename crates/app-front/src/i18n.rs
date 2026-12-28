@@ -2,7 +2,7 @@
 //! language, `{name}` placeholders filled by [`tr`].
 //!
 //! The real languages are English, French, Spanish, Romanian, Brazilian and European Portuguese,
-//! and Latin. [`Lang::Pseudo`] is a pseudo-locale for
+//! Latin and Italian. [`Lang::Pseudo`] is a pseudo-locale for
 //! developers (`DAIL_LANG=pseudo`): every template accented, a third longer and bracketed, the
 //! placeholders kept, so hard-coded strings (plain ASCII) and clipped ones (no closing bracket)
 //! stand out. Adding a language: a variant of [`Lang`] and a column in `table.rs`.
@@ -22,7 +22,7 @@ use app_core::{Category, CommandName};
 
 pub use engine::{error_in, help_in, label_in, message_in};
 pub use table::{
-    Key, english, french, latin, portuguese_brazil, portuguese_portugal, romanian, spanish,
+    Key, english, french, italian, latin, portuguese_brazil, portuguese_portugal, romanian, spanish,
 };
 
 /// A UI language.
@@ -45,12 +45,14 @@ pub enum Lang {
     PortuguesePortugal,
     /// Latin.
     Latin,
+    /// Italian.
+    Italian,
 }
 
 impl Lang {
     /// The language of the `language` setting (`0`: `system`, the language of the system;
     /// `1` English, `2` French, `3` Spanish, `4` Romanian, `5` Brazilian Portuguese, `6` European
-    /// Portuguese, `7` Latin).
+    /// Portuguese, `7` Latin, `8` Italian).
     pub const fn resolve(setting: u64, system: Self) -> Self {
         match setting {
             1 => Self::English,
@@ -60,13 +62,14 @@ impl Lang {
             5 => Self::PortugueseBrazil,
             6 => Self::PortuguesePortugal,
             7 => Self::Latin,
+            8 => Self::Italian,
             _ => system,
         }
     }
 
     /// The language of a tag such as `$DAIL_LANG` (`fr`, `fr-CA`, `fr_FR.UTF-8`: French; `es…`:
     /// Spanish; `ro…`: Romanian; `pt-PT`: European Portuguese, any other `pt…`: Brazilian; `la…`:
-    /// Latin; `pseudo` or `en-XA`: the pseudo-locale; anything else, or nothing: English).
+    /// Latin; `it…`: Italian; `pseudo` or `en-XA`: the pseudo-locale; anything else, or nothing: English).
     pub fn from_tag(tag: Option<&str>) -> Self {
         let tag = tag.map(|t| t.trim().to_ascii_lowercase());
         match tag.as_deref() {
@@ -80,6 +83,7 @@ impl Lang {
                     (Some("pt"), Some("pt")) => Self::PortuguesePortugal,
                     (Some("pt"), _) => Self::PortugueseBrazil,
                     (Some("la"), _) => Self::Latin,
+                    (Some("it"), _) => Self::Italian,
                     _ => Self::English,
                 }
             }
@@ -90,7 +94,7 @@ impl Lang {
 
 /// The choices of the `language` setting in `lang`: each value and its name. A language is
 /// named in its own tongue, so that a reader can find it whatever the UI's language is.
-pub fn languages(lang: Lang) -> [(u64, &'static str); 8] {
+pub fn languages(lang: Lang) -> [(u64, &'static str); 9] {
     [
         (0, text(lang, Key::System)),
         (1, "English"),
@@ -100,6 +104,7 @@ pub fn languages(lang: Lang) -> [(u64, &'static str); 8] {
         (5, "Português (Brasil)"),
         (6, "Português (Portugal)"),
         (7, "Latina"),
+        (8, "Italiano"),
     ]
 }
 
@@ -136,6 +141,7 @@ pub fn current() -> Lang {
         5 => Lang::PortugueseBrazil,
         6 => Lang::PortuguesePortugal,
         7 => Lang::Latin,
+        8 => Lang::Italian,
         _ => Lang::English,
     }
 }
@@ -181,6 +187,7 @@ pub fn title_in(lang: Lang, name: CommandName) -> &'static str {
         Lang::PortugueseBrazil => commands::portuguese_brazil(name),
         Lang::PortuguesePortugal => commands::portuguese_portugal(name),
         Lang::Latin => commands::latin(name),
+        Lang::Italian => commands::italian(name),
         Lang::Pseudo => CommandName::ALL
             .iter()
             .position(|&n| n == name)
@@ -225,6 +232,7 @@ pub fn text(lang: Lang, key: Key) -> &'static str {
         Lang::PortugueseBrazil => portuguese_brazil(key),
         Lang::PortuguesePortugal => portuguese_portugal(key),
         Lang::Latin => latin(key),
+        Lang::Italian => italian(key),
         Lang::Pseudo => PSEUDO
             .get_or_init(|| Key::ALL.iter().map(|&k| pseudo(english(k))).collect())
             .get(key as usize)
@@ -341,7 +349,7 @@ mod tests {
                 placeholders(romanian(key)),
                 "{key:?}"
             );
-            for table in [portuguese_brazil, portuguese_portugal, latin] {
+            for table in [portuguese_brazil, portuguese_portugal, latin, italian] {
                 assert_eq!(placeholders(english), placeholders(table(key)), "{key:?}");
                 assert!(!table(key).is_empty(), "{key:?}");
             }
@@ -390,6 +398,8 @@ mod tests {
         );
         assert_eq!(text(Lang::Latin, Key::Inbox), "Accepta");
         assert_eq!(Lang::resolve(7, Lang::English), Lang::Latin);
+        assert_eq!(text(Lang::Italian, Key::Inbox), "Posta in arrivo");
+        assert_eq!(Lang::resolve(8, Lang::English), Lang::Italian);
     }
 
     #[test]
@@ -422,6 +432,7 @@ mod tests {
         assert_eq!(Lang::from_tag(Some("pt-BR")), Lang::PortugueseBrazil);
         assert_eq!(Lang::from_tag(Some("pt")), Lang::PortugueseBrazil);
         assert_eq!(Lang::from_tag(Some("la")), Lang::Latin);
+        assert_eq!(Lang::from_tag(Some("it_CH.UTF-8")), Lang::Italian);
         assert_eq!(Lang::from_tag(Some("fy")), Lang::English);
         assert_eq!(Lang::from_tag(Some("de_DE.UTF-8")), Lang::English);
         assert_eq!(Lang::from_tag(None), Lang::English);

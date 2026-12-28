@@ -7,9 +7,9 @@ use app_core::{CommandName, CoreError};
 
 use super::{Lang, commands, pseudo};
 
-/// A text in French, Spanish, Romanian, Brazilian and European Portuguese, and Latin, in [`column`]
+/// A text in French, Spanish, Romanian, Brazilian and European Portuguese, Latin and Italian, in [`column`]
 /// order.
-type Tr = [&'static str; 6];
+type Tr = [&'static str; 7];
 
 /// English reasons of `error_002_invalid_argument` and similar errors, with their translations.
 const REASONS: &[(&str, Tr)] = &[
@@ -22,6 +22,7 @@ const REASONS: &[(&str, Tr)] = &[
             "não há pasta para os anexos do rascunho",
             "não há pasta para os anexos do rascunho",
             "nulla capsa est pro adiunctis adumbrationis",
+            "non c’è una cartella per gli allegati della bozza",
         ],
     ),
     (
@@ -33,6 +34,7 @@ const REASONS: &[(&str, Tr)] = &[
             "esperava-se um endereço como vendas@example.org",
             "esperava-se um endereço como vendas@example.org",
             "inscriptio exspectabatur ut venditio@example.org",
+            "era previsto un indirizzo come vendite@example.org",
         ],
     ),
     (
@@ -44,6 +46,7 @@ const REASONS: &[(&str, Tr)] = &[
             "o corpo ainda não foi baixado (open_thread o baixa)",
             "o corpo ainda não foi transferido (open_thread transfere-o)",
             "corpus nondum depressum est (open_thread id deprimit)",
+            "il testo non è ancora stato scaricato (open_thread lo scarica)",
         ],
     ),
     (
@@ -55,6 +58,7 @@ const REASONS: &[(&str, Tr)] = &[
             "esperava-se o caminho absoluto de uma pasta",
             "esperava-se o caminho absoluto de uma pasta",
             "via absoluta capsae exspectabatur",
+            "era previsto il percorso assoluto di una cartella",
         ],
     ),
     (
@@ -66,6 +70,7 @@ const REASONS: &[(&str, Tr)] = &[
             "informe um modo, um tema claro ou um tema escuro",
             "indique um modo, um tema claro ou um tema escuro",
             "da modum, thema lucidum aut thema obscurum",
+            "indica una modalità, un tema chiaro o un tema scuro",
         ],
     ),
     (
@@ -77,6 +82,7 @@ const REASONS: &[(&str, Tr)] = &[
             "nada para desfazer",
             "nada para anular",
             "nihil revocandum",
+            "niente da annullare",
         ],
     ),
     (
@@ -88,6 +94,7 @@ const REASONS: &[(&str, Tr)] = &[
             "nada para refazer",
             "nada para refazer",
             "nihil restituendum",
+            "niente da ripristinare",
         ],
     ),
     (
@@ -99,6 +106,7 @@ const REASONS: &[(&str, Tr)] = &[
             "sessão encerrada",
             "sessão terminada",
             "sessio clausa",
+            "sessione chiusa",
         ],
     ),
     (
@@ -110,6 +118,7 @@ const REASONS: &[(&str, Tr)] = &[
             "o dail parou ao ler esta mensagem, então ela não é lida de novo",
             "o dail parou ao ler esta mensagem, por isso não volta a ser lida",
             "dail constitit dum hanc epistulam legit, itaque non iterum legitur",
+            "dail si è arrestato durante la lettura di questo messaggio, quindi non viene riletto",
         ],
     ),
     (
@@ -121,6 +130,7 @@ const REASONS: &[(&str, Tr)] = &[
             "o dail encontrou um erro interno; o log tem os detalhes",
             "o dail encontrou um erro interno; o registo tem os detalhes",
             "dail errorem internum offendit; acta singula habent",
+            "dail ha riscontrato un errore interno; i dettagli sono nel registro",
         ],
     ),
     (
@@ -132,6 +142,7 @@ const REASONS: &[(&str, Tr)] = &[
             "a sessão está encerrada",
             "a sessão está terminada",
             "sessio clausa est",
+            "la sessione è chiusa",
         ],
     ),
     (
@@ -143,6 +154,7 @@ const REASONS: &[(&str, Tr)] = &[
             "o motor do dail parou; reinicie o app",
             "o motor do dail parou; reinicie a aplicação",
             "machina dail constitit; applicationem iterum incipe",
+            "il motore di dail si è arrestato; riavvia l’app",
         ],
     ),
     (
@@ -154,6 +166,7 @@ const REASONS: &[(&str, Tr)] = &[
             "não é uma imagem PNG, JPEG, GIF ou WebP",
             "não é uma imagem PNG, JPEG, GIF ou WebP",
             "non est imago PNG, JPEG, GIF aut WebP",
+            "non è un’immagine PNG, JPEG, GIF o WebP",
         ],
     ),
     (
@@ -165,6 +178,7 @@ const REASONS: &[(&str, Tr)] = &[
             "esta versão não confia em nenhuma chave de assinatura de atualizações",
             "esta versão não confia em nenhuma chave de assinatura de atualizações",
             "haec versio nulli clavi signandarum renovationum confidit",
+            "questa build non considera attendibile alcuna chiave di firma degli aggiornamenti",
         ],
     ),
     (
@@ -176,6 +190,7 @@ const REASONS: &[(&str, Tr)] = &[
             "a assinatura do manifesto não é válida",
             "a assinatura do manifesto não é válida",
             "signum manifesti non convenit",
+            "la firma del manifesto non è valida",
         ],
     ),
     (
@@ -187,6 +202,7 @@ const REASONS: &[(&str, Tr)] = &[
             "o sha256 do download não corresponde ao manifesto",
             "o sha256 da transferência não corresponde ao manifesto",
             "sha256 depressionis cum manifesto non congruit",
+            "lo sha256 del download non corrisponde al manifesto",
         ],
     ),
     (
@@ -198,6 +214,7 @@ const REASONS: &[(&str, Tr)] = &[
             "nenhuma pasta de dados encontrada para os perfis ($HOME está definido?)",
             "nenhuma pasta de dados encontrada para os perfis ($HOME está definido?)",
             "nulla capsa datorum pro profilis inventa ($HOME constitutum est?)",
+            "nessuna cartella dei dati trovata per i profili ($HOME è impostata?)",
         ],
     ),
     (
@@ -209,6 +226,7 @@ const REASONS: &[(&str, Tr)] = &[
             "o tamanho da página está fora do intervalo",
             "o tamanho da página está fora do intervalo",
             "magnitudo paginae extra fines est",
+            "la dimensione della pagina è fuori intervallo",
         ],
     ),
     (
@@ -220,6 +238,7 @@ const REASONS: &[(&str, Tr)] = &[
             "o bloco está fora do intervalo",
             "o bloco está fora do intervalo",
             "tessella extra fines est",
+            "il riquadro è fuori intervallo",
         ],
     ),
     (
@@ -231,6 +250,7 @@ const REASONS: &[(&str, Tr)] = &[
             "o renderizador de PDF falhou",
             "o motor de PDF falhou",
             "pictor PDF defecit",
+            "errore del motore PDF",
         ],
     ),
     (
@@ -242,6 +262,7 @@ const REASONS: &[(&str, Tr)] = &[
             "está sendo enviada e não pode mais ser interrompida",
             "está a ser enviada e já não pode ser interrompida",
             "mittitur neque iam sisti potest",
+            "è in fase di invio e non può più essere fermato",
         ],
     ),
     (
@@ -253,6 +274,7 @@ const REASONS: &[(&str, Tr)] = &[
             "nenhum envio está programado",
             "nenhum envio está agendado",
             "nulla missio constituta est",
+            "nessun invio programmato",
         ],
     ),
     (
@@ -264,6 +286,7 @@ const REASONS: &[(&str, Tr)] = &[
             "está sendo enviada",
             "está a ser enviada",
             "mittitur",
+            "è in fase di invio",
         ],
     ),
     (
@@ -275,6 +298,7 @@ const REASONS: &[(&str, Tr)] = &[
             "há um envio programado; execute cancel_send primeiro",
             "há um envio agendado; execute primeiro cancel_send",
             "missio constituta est; prius cancel_send exsequere",
+            "c’è un invio programmato; esegui prima cancel_send",
         ],
     ),
     (
@@ -286,6 +310,7 @@ const REASONS: &[(&str, Tr)] = &[
             "não tem destinatários; defina to, cc ou bcc com update_draft",
             "não tem destinatários; defina to, cc ou bcc com update_draft",
             "recipientes non habet; to, cc aut bcc per update_draft constitue",
+            "non ha destinatari; imposta to, cc o bcc con update_draft",
         ],
     ),
     (
@@ -297,6 +322,7 @@ const REASONS: &[(&str, Tr)] = &[
             "nenhuma conversa está aberta (open_thread)",
             "nenhuma conversa está aberta (open_thread)",
             "nullum colloquium apertum est (open_thread)",
+            "nessuna conversazione aperta (open_thread)",
         ],
     ),
     (
@@ -308,6 +334,7 @@ const REASONS: &[(&str, Tr)] = &[
             "nenhum rascunho está aberto (open_composer)",
             "nenhum rascunho está aberto (open_composer)",
             "nulla adumbratio aperta est (open_composer)",
+            "nessuna bozza aperta (open_composer)",
         ],
     ),
     (
@@ -319,6 +346,7 @@ const REASONS: &[(&str, Tr)] = &[
             "o painel não está sendo mostrado",
             "o painel não está a ser mostrado",
             "tabulatum non monstratur",
+            "il riquadro non è visibile",
         ],
     ),
     (
@@ -330,6 +358,7 @@ const REASONS: &[(&str, Tr)] = &[
             "deve ser um ID de mensagem sem espaços, quebras de linha ou caracteres de controle",
             "deve ser um ID de mensagem sem espaços, quebras de linha ou caracteres de controlo",
             "debet esse signum epistulae sine spatiis, fractionibus versuum aut characteribus imperii",
+            "deve essere un ID di messaggio senza spazi, interruzioni di riga o caratteri di controllo",
         ],
     ),
     (
@@ -341,6 +370,7 @@ const REASONS: &[(&str, Tr)] = &[
             "frase vazia; remova as aspas",
             "frase vazia; remova as aspas",
             "locutio vacua; virgulas remove",
+            "frase vuota; togli le virgolette",
         ],
     ),
     (
@@ -352,6 +382,7 @@ const REASONS: &[(&str, Tr)] = &[
             "aspas não fechadas; adicione um `\"` de fechamento",
             "aspas não fechadas; acrescente um `\"` de fecho",
             "virgulae non clausae; `\"` claudens adde",
+            "virgolette non chiuse; aggiungi un `\"` di chiusura",
         ],
     ),
     (
@@ -363,6 +394,7 @@ const REASONS: &[(&str, Tr)] = &[
             "esperava-se um espaço após o `\"` de fechamento",
             "esperava-se um espaço após o `\"` de fecho",
             "spatium post `\"` claudens exspectabatur",
+            "era previsto uno spazio dopo il `\"` di chiusura",
         ],
     ),
     (
@@ -374,6 +406,7 @@ const REASONS: &[(&str, Tr)] = &[
             "informe `ids` (conversas), `messages` ou ambos",
             "indique `ids` (conversas), `messages` ou ambos",
             "da `ids` (colloquia), `messages` aut utraque",
+            "indica `ids` (conversazioni), `messages` o entrambi",
         ],
     ),
     (
@@ -385,6 +418,7 @@ const REASONS: &[(&str, Tr)] = &[
             "a pasta pertence a outra conta que não a das mensagens",
             "a pasta pertence a outra conta que não a das mensagens",
             "capsa ad aliam rationem pertinet quam epistulae",
+            "la cartella appartiene a un account diverso da quello dei messaggi",
         ],
     ),
     (
@@ -396,6 +430,7 @@ const REASONS: &[(&str, Tr)] = &[
             "a operação está em execução no servidor; descarte-a depois que falhar",
             "a operação está em execução no servidor; rejeite-a depois de falhar",
             "operatio in servitore agitur; eam abice postquam defecerit",
+            "l’operazione è in corso sul server; scartala quando non riesce",
         ],
     ),
     (
@@ -407,6 +442,7 @@ const REASONS: &[(&str, Tr)] = &[
             "esperava-se um endereço como news@example.org",
             "esperava-se um endereço como news@example.org",
             "inscriptio exspectabatur ut news@example.org",
+            "era previsto un indirizzo email come news@example.org",
         ],
     ),
     (
@@ -418,6 +454,7 @@ const REASONS: &[(&str, Tr)] = &[
             "nenhuma conversa está aberta (open_thread)",
             "nenhuma conversa está aberta (open_thread)",
             "nullum colloquium apertum est (open_thread)",
+            "nessuna conversazione aperta (open_thread)",
         ],
     ),
     (
@@ -429,6 +466,7 @@ const REASONS: &[(&str, Tr)] = &[
             "informe id ou account",
             "indique id ou account",
             "da id aut account",
+            "indica id oppure account",
         ],
     ),
     (
@@ -440,6 +478,7 @@ const REASONS: &[(&str, Tr)] = &[
             "está vazia; informe pelo menos um termo, p. ex. `is:unread`",
             "está vazia; indique pelo menos um termo, p. ex. `is:unread`",
             "vacua est; da saltem unum terminum, e.g. `is:unread`",
+            "è vuota; indica almeno un termine, ad es. `is:unread`",
         ],
     ),
     (
@@ -451,6 +490,7 @@ const REASONS: &[(&str, Tr)] = &[
             "a caixa de entrada não pode ser renomeada",
             "não é possível mudar o nome da caixa de entrada",
             "capsa acceptorum renominari non potest",
+            "la posta in arrivo non può essere rinominata",
         ],
     ),
     (
@@ -462,6 +502,7 @@ const REASONS: &[(&str, Tr)] = &[
             "a caixa de entrada não pode ser excluída",
             "a caixa de entrada não pode ser eliminada",
             "capsa acceptorum deleri non potest",
+            "la posta in arrivo non può essere eliminata",
         ],
     ),
     (
@@ -473,6 +514,7 @@ const REASONS: &[(&str, Tr)] = &[
             "esse já é o nome dela",
             "esse já é o seu nome",
             "id iam nomen eius est",
+            "ha già questo nome",
         ],
     ),
     (
@@ -484,6 +526,7 @@ const REASONS: &[(&str, Tr)] = &[
             "uma pasta não pode ser movida para dentro de si mesma",
             "uma pasta não pode ser movida para dentro de si mesma",
             "capsa in se ipsam moveri non potest",
+            "una cartella non può essere spostata dentro sé stessa",
         ],
     ),
     (
@@ -495,6 +538,7 @@ const REASONS: &[(&str, Tr)] = &[
             "exclua as subpastas primeiro",
             "elimine primeiro as subpastas",
             "prius subcapsas eius dele",
+            "elimina prima le sue sottocartelle",
         ],
     ),
     (
@@ -506,6 +550,7 @@ const REASONS: &[(&str, Tr)] = &[
             "não pode estar vazio",
             "não pode estar vazio",
             "vacuum esse non debet",
+            "non può essere vuoto",
         ],
     ),
     (
@@ -517,6 +562,7 @@ const REASONS: &[(&str, Tr)] = &[
             "nada para alterar: informe display_name, imap ou smtp",
             "nada para alterar: indique display_name, imap ou smtp",
             "nihil mutandum: da display_name, imap aut smtp",
+            "niente da aggiornare: indica display_name, imap o smtp",
         ],
     ),
     (
@@ -528,6 +574,7 @@ const REASONS: &[(&str, Tr)] = &[
             "esperava-se um endereço como nome@example.com",
             "esperava-se um endereço como nome@example.com",
             "inscriptio exspectabatur ut nomen@example.com",
+            "era previsto un indirizzo come nome@example.com",
         ],
     ),
     (
@@ -539,6 +586,7 @@ const REASONS: &[(&str, Tr)] = &[
             "esperava-se um endereço como eu@example.org",
             "esperava-se um endereço como eu@example.org",
             "inscriptio exspectabatur ut ego@example.org",
+            "era previsto un indirizzo come io@example.org",
         ],
     ),
     (
@@ -550,6 +598,7 @@ const REASONS: &[(&str, Tr)] = &[
             "não pode estar vazio nem conter caracteres de controle",
             "não pode estar vazio nem conter caracteres de controlo",
             "vacuum esse non debet neque characteres imperii continere",
+            "non può essere vuoto né contenere caratteri di controllo",
         ],
     ),
     (
@@ -561,6 +610,7 @@ const REASONS: &[(&str, Tr)] = &[
             "o host deve ser um nome DNS ou um endereço IP",
             "o anfitrião deve ser um nome DNS ou um endereço IP",
             "hospes nomen DNS aut inscriptio IP esse debet",
+            "l’host deve essere un nome DNS o un indirizzo IP",
         ],
     ),
     (
@@ -572,6 +622,7 @@ const REASONS: &[(&str, Tr)] = &[
             "a porta deve estar entre 1 e 65535",
             "a porta deve estar entre 1 e 65535",
             "porta inter 1 et 65535 esse debet",
+            "la porta deve essere compresa tra 1 e 65535",
         ],
     ),
     (
@@ -583,6 +634,7 @@ const REASONS: &[(&str, Tr)] = &[
             "esta versão não pode se atualizar sozinha",
             "esta versão não se pode atualizar sozinha",
             "haec versio se ipsa renovare non potest",
+            "questa build non può aggiornarsi da sola",
         ],
     ),
     (
@@ -594,6 +646,7 @@ const REASONS: &[(&str, Tr)] = &[
             "nenhuma atualização disponível; execute check_for_updates primeiro",
             "nenhuma atualização disponível; execute primeiro check_for_updates",
             "nulla renovatio praesto est; prius check_for_updates exsequere",
+            "nessun aggiornamento disponibile; esegui prima check_for_updates",
         ],
     ),
     (
@@ -605,6 +658,7 @@ const REASONS: &[(&str, Tr)] = &[
             "nenhuma atualização baixada; execute download_update primeiro",
             "nenhuma atualização transferida; execute primeiro download_update",
             "nulla renovatio depressa est; prius download_update exsequere",
+            "nessun aggiornamento scaricato; esegui prima download_update",
         ],
     ),
     (
@@ -616,6 +670,7 @@ const REASONS: &[(&str, Tr)] = &[
             "tipo de instalação desconhecido",
             "tipo de instalação desconhecido",
             "genus institutionis ignotum",
+            "tipo di installazione sconosciuto",
         ],
     ),
     (
@@ -627,6 +682,7 @@ const REASONS: &[(&str, Tr)] = &[
             "esperava-se uma versão como 0.2.0, ou null",
             "esperava-se uma versão como 0.2.0, ou null",
             "versio exspectabatur ut 0.2.0, aut null",
+            "era prevista una versione come 0.2.0, oppure null",
         ],
     ),
     (
@@ -638,6 +694,7 @@ const REASONS: &[(&str, Tr)] = &[
             "esperava-se de 1 a 720 horas",
             "esperava-se de 1 a 720 horas",
             "ab 1 ad 720 horas exspectabantur",
+            "erano previste da 1 a 720 ore",
         ],
     ),
     (
@@ -649,6 +706,7 @@ const REASONS: &[(&str, Tr)] = &[
             "nada para alterar: informe to, cc, bcc, subject ou body",
             "nada para alterar: indique to, cc, bcc, subject ou body",
             "nihil mutandum: da to, cc, bcc, subject aut body",
+            "niente da aggiornare: indica to, cc, bcc, subject o body",
         ],
     ),
     (
@@ -660,6 +718,7 @@ const REASONS: &[(&str, Tr)] = &[
             "não pode conter quebras de linha nem caracteres de controle",
             "não pode conter quebras de linha nem caracteres de controlo",
             "fractiones versuum aut characteres imperii continere non debet",
+            "non può contenere interruzioni di riga o caratteri di controllo",
         ],
     ),
     (
@@ -671,6 +730,7 @@ const REASONS: &[(&str, Tr)] = &[
             "não pode conter caracteres NUL",
             "não pode conter caracteres NUL",
             "characteres NUL continere non debet",
+            "non può contenere caratteri NUL",
         ],
     ),
     (
@@ -682,6 +742,7 @@ const REASONS: &[(&str, Tr)] = &[
             "deve ser um caminho de arquivo absoluto",
             "deve ser um caminho de ficheiro absoluto",
             "via absoluta documenti esse debet",
+            "deve essere un percorso di file assoluto",
         ],
     ),
     (
@@ -693,6 +754,7 @@ const REASONS: &[(&str, Tr)] = &[
             "deve indicar um arquivo, não um diretório",
             "deve indicar um ficheiro, não um diretório",
             "documentum nominare debet, non directorium",
+            "deve indicare un file, non una directory",
         ],
     ),
     (
@@ -704,6 +766,7 @@ const REASONS: &[(&str, Tr)] = &[
             "esperava-se uma impressão digital SHA-256: 64 dígitos hexadecimais",
             "esperava-se uma impressão digital SHA-256: 64 dígitos hexadecimais",
             "vestigium SHA-256 exspectabatur: 64 notae sedecimales",
+            "era prevista un’impronta SHA-256: 64 cifre esadecimali",
         ],
     ),
     (
@@ -715,6 +778,7 @@ const REASONS: &[(&str, Tr)] = &[
             "deve ter de 1 a 64 caracteres, sem caracteres de controle",
             "deve ter de 1 a 64 carateres, sem carateres de controlo",
             "1 ad 64 characteres sine characteribus moderandi habere debet",
+            "deve avere da 1 a 64 caratteri, senza caratteri di controllo",
         ],
     ),
     (
@@ -726,6 +790,7 @@ const REASONS: &[(&str, Tr)] = &[
             "o servidor ainda não apresentou um certificado; aguarde-o depois de connect_server",
             "o servidor ainda não apresentou um certificado; aguarde-o depois de connect_server",
             "servitor nondum testimonium ostendit; id post connect_server exspecta",
+            "il server non ha ancora presentato un certificato; attendilo dopo connect_server",
         ],
     ),
     (
@@ -737,6 +802,7 @@ const REASONS: &[(&str, Tr)] = &[
             "não corresponde ao certificado que o servidor apresentou; não faça o pareamento",
             "não corresponde ao certificado que o servidor apresentou; não emparelhe",
             "testimonio a servitore ostenso non congruit; noli copulare",
+            "non corrisponde al certificato presentato dal server; non associare",
         ],
     ),
     (
@@ -748,6 +814,7 @@ const REASONS: &[(&str, Tr)] = &[
             "esperava-se o código de pareamento de 8 caracteres de start_pairing (A-Z, 2-7)",
             "esperava-se o código de emparelhamento de 8 carateres de start_pairing (A-Z, 2-7)",
             "nota copulationis 8 characterum ex start_pairing exspectabatur (A-Z, 2-7)",
+            "era previsto il codice di associazione di 8 caratteri di start_pairing (A-Z, 2-7)",
         ],
     ),
     (
@@ -759,6 +826,7 @@ const REASONS: &[(&str, Tr)] = &[
             "a conta já confia neste certificado",
             "a conta já confia neste certificado",
             "ratio huic testimonio iam confidit",
+            "l’account considera già attendibile questo certificato",
         ],
     ),
 ];
@@ -774,6 +842,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "{} espera um inteiro não negativo",
             "{} espera um inteiro não negativo",
             "{} numerum integrum non negativum exspectat",
+            "{} richiede un intero non negativo",
         ],
     ),
     (
@@ -785,6 +854,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "no máximo {} bytes",
             "no máximo {} bytes",
             "summum {} octeti",
+            "al massimo {} byte",
         ],
     ),
     (
@@ -796,6 +866,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "no máximo {} partes",
             "no máximo {} partes",
             "summum {} partes",
+            "al massimo {} parti",
         ],
     ),
     (
@@ -807,6 +878,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "no máximo {} teclas",
             "no máximo {} teclas",
             "summum {} claves",
+            "al massimo {} tasti",
         ],
     ),
     (
@@ -818,6 +890,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "{} não é um endereço da conta",
             "{} não é um endereço da conta",
             "{} inscriptio rationis non est",
+            "{} non è un indirizzo dell’account",
         ],
     ),
     (
@@ -829,6 +902,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "nenhum comando se chama {}",
             "nenhum comando se chama {}",
             "nullum mandatum {} appellatur",
+            "nessun comando si chiama {}",
         ],
     ),
     (
@@ -840,6 +914,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "não é uma tecla: {}",
             "não é uma tecla: {}",
             "non clavis: {}",
+            "non è un tasto: {}",
         ],
     ),
     (
@@ -851,6 +926,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "comando inválido: {}",
             "comando inválido: {}",
             "mandatum invalidum: {}",
+            "comando non valido: {}",
         ],
     ),
     (
@@ -862,6 +938,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "argumento `{}` inválido: {}",
             "argumento `{}` inválido: {}",
             "argumentum `{}` invalidum: {}",
+            "argomento `{}` non valido: {}",
         ],
     ),
     (
@@ -873,6 +950,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "registro inválido na linha {}: {}",
             "registo inválido na linha {}: {}",
             "inscriptio invalida in versu {}: {}",
+            "registrazione non valida alla riga {}: {}",
         ],
     ),
     (
@@ -884,6 +962,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "{} {}: não encontrado",
             "{} {}: não encontrado",
             "{} {}: non inventum",
+            "{} {}: elemento non trovato",
         ],
     ),
     (
@@ -895,6 +974,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "{} {}: já existe",
             "{} {}: já existe",
             "{} {}: iam exstat",
+            "{} {}: esiste già",
         ],
     ),
     (
@@ -906,6 +986,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "{} é irreversível; repita com `confirm: true`",
             "{} é irreversível; repita com `confirm: true`",
             "{} irrevocabile est; repete cum `confirm: true`",
+            "{} è irreversibile; ripetilo con `confirm: true`",
         ],
     ),
     (
@@ -917,6 +998,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "a conta {} não tem pasta {}",
             "a conta {} não tem pasta {}",
             "ratio {} capsam {} non habet",
+            "l’account {} non ha una cartella {}",
         ],
     ),
     (
@@ -928,6 +1010,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "{} não pode ser executado a partir de {}; o usuário deve fazê-lo na interface gráfica ou na linha de comando",
             "{} não pode ser executado a partir de {}; o utilizador tem de o fazer na interface gráfica ou na linha de comandos",
             "{} ex {} exsequi non potest; usor id in interfacie graphica aut in linea mandatorum facere debet",
+            "{} non può essere eseguito da {}; l’utente deve farlo nell’interfaccia grafica o dalla riga di comando",
         ],
     ),
     (
@@ -939,6 +1022,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "o rascunho {} não pode ser enviado: {}",
             "o rascunho {} não pode ser enviado: {}",
             "adumbratio {} mitti non potest: {}",
+            "impossibile inviare la bozza {}: {}",
         ],
     ),
     (
@@ -950,6 +1034,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "“{}” tem mais de 25 MiB e não pode ser anexado",
             "“{}” tem mais de 25 MiB e não pode ser anexado",
             "«{}» maius est quam 25 MiB neque adiungi potest",
+            "«{}» supera i 25 MiB e non può essere allegato",
         ],
     ),
     (
@@ -961,6 +1046,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "não foi possível gravar os anexos do rascunho: {}",
             "não foi possível escrever os anexos do rascunho: {}",
             "adiuncta adumbrationis scribi non potuerunt: {}",
+            "impossibile scrivere gli allegati della bozza: {}",
         ],
     ),
     (
@@ -972,6 +1058,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "não foi possível copiar “{}”: {}",
             "não foi possível copiar “{}”: {}",
             "«{}» exscribi non potuit: {}",
+            "impossibile copiare «{}»: {}",
         ],
     ),
     (
@@ -983,6 +1070,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "solicitação inválida: {}",
             "pedido inválido: {}",
             "petitio invalida: {}",
+            "richiesta non valida: {}",
         ],
     ),
     (
@@ -994,6 +1082,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "ambiente de execução: {}",
             "ambiente de execução: {}",
             "ambitus exsecutionis: {}",
+            "ambiente di esecuzione: {}",
         ],
     ),
     (
@@ -1005,6 +1094,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "o perfil {} está em uso por outro processo do dail que não aceita conexões; tente de novo quando ele terminar",
             "o perfil {} está a ser usado por outro processo do dail que não aceita ligações; tente novamente quando terminar",
             "profilum {} ab alio processu dail adhibetur qui conexiones non accipit; iterum conare cum finiverit",
+            "il profilo {} è usato da un altro processo di dail che non accetta connessioni; riprova quando avrà finito",
         ],
     ),
     (
@@ -1016,6 +1106,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "o perfil {} está aberto em outra compilação do dail (versão {}; esta é a {}) cujos dados esta não consegue ler; feche-a (para o `dail serve`: pare-o e inicie-o de novo com esta compilação) e tente de novo",
             "o perfil {} está aberto noutra compilação do dail (versão {}; esta é a {}) cujos dados esta não consegue ler; feche-a (para o `dail serve`: pare-o e inicie-o novamente com esta compilação) e tente novamente",
             "profilum {} in alia aedificatione dail apertum est (versio {}; haec est {}) cuius data haec legere non potest; eam claude (pro `dail serve`: siste et iterum cum hac aedificatione incipe), deinde iterum conare",
+            "il profilo {} è aperto in un’altra build di dail (versione {}; questa è la {}) di cui questa non può leggere i dati; chiudila (per `dail serve`: arrestalo e riavvialo con questa build), poi riprova",
         ],
     ),
     (
@@ -1027,6 +1118,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "o perfil {} está em uso",
             "o perfil {} está em uso",
             "profilum {} in usu est",
+            "il profilo {} è in uso",
         ],
     ),
     (
@@ -1038,6 +1130,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "o back-end {} não está nesta versão",
             "o motor {} não está nesta versão",
             "machina {} in hac versione non est",
+            "il backend {} non è incluso in questa build",
         ],
     ),
     (
@@ -1049,6 +1142,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "demonstração: {}",
             "demonstração: {}",
             "demonstratio: {}",
+            "demo: {}",
         ],
     ),
     (
@@ -1060,6 +1154,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "segredos: {}",
             "segredos: {}",
             "secreta: {}",
+            "segreti: {}",
         ],
     ),
     (
@@ -1071,6 +1166,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "nenhum host com o identificador {}",
             "nenhum anfitrião com o identificador {}",
             "nullus hospes cum signo {}",
+            "nessun host con l’identificatore {}",
         ],
     ),
     (
@@ -1082,6 +1178,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "ponte de depuração: {}",
             "ponte de depuração: {}",
             "pons purgandi: {}",
+            "ponte di debug: {}",
         ],
     ),
     (
@@ -1093,6 +1190,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "o back-end `{}` não suporta {}",
             "o motor `{}` não suporta {}",
             "machina `{}` {} non sustinet",
+            "il backend `{}` non supporta {}",
         ],
     ),
     (
@@ -1104,6 +1202,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "chaveiro: {}",
             "porta-chaves: {}",
             "clavarium: {}",
+            "portachiavi: {}",
         ],
     ),
     (
@@ -1115,6 +1214,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "falha na configuração do TLS: {}",
             "falha na configuração do TLS: {}",
             "constitutio TLS defecit: {}",
+            "configurazione TLS non riuscita: {}",
         ],
     ),
     (
@@ -1126,6 +1226,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "comunicação entre processos: {}",
             "comunicação entre processos: {}",
             "communicatio inter processus: {}",
+            "comunicazione tra processi: {}",
         ],
     ),
     (
@@ -1137,6 +1238,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "a assinatura do manifesto está malformada: {}",
             "a assinatura do manifesto está mal formada: {}",
             "signum manifesti male formatum est: {}",
+            "la firma del manifesto non è in un formato valido: {}",
         ],
     ),
     (
@@ -1148,6 +1250,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "o manifesto está malformado: {}",
             "o manifesto está mal formado: {}",
             "manifestum male formatum est: {}",
+            "il manifesto non è in un formato valido: {}",
         ],
     ),
     (
@@ -1159,6 +1262,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "a assinatura é para {}, o manifesto diz {}",
             "a assinatura é para {}, o manifesto diz {}",
             "signum pro {} est, manifestum dicit {}",
+            "la firma è per {}, il manifesto indica {}",
         ],
     ),
     (
@@ -1170,6 +1274,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "a versão {} do manifesto não é mais recente que {}",
             "a versão {} do manifesto não é mais recente que {}",
             "versio manifesti {} recentior non est quam {}",
+            "la versione {} del manifesto non è più recente di {}",
         ],
     ),
     (
@@ -1181,6 +1286,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "o download tem {} bytes, o manifesto diz {}",
             "a transferência tem {} bytes, o manifesto diz {}",
             "depressio {} octetos habet, manifestum dicit {}",
+            "il download ha {} byte, il manifesto ne indica {}",
         ],
     ),
     (
@@ -1192,6 +1298,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "armazenamento indisponível: {}",
             "armazenamento indisponível: {}",
             "repositorium non praesto: {}",
+            "archivio non disponibile: {}",
         ],
     ),
     (
@@ -1203,6 +1310,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "configuração {} inválida: {}",
             "configuração {} inválida: {}",
             "configuratio {} invalida: {}",
+            "configurazione {} non valida: {}",
         ],
     ),
     (
@@ -1214,6 +1322,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "nome de perfil `{}` inválido: use só letras, dígitos, `-` e `_`",
             "nome de perfil `{}` inválido: use só letras, dígitos, `-` e `_`",
             "nomen profili `{}` invalidum: solum litteris, numeris, `-` et `_` utere",
+            "nome di profilo `{}` non valido: usa solo lettere, cifre, `-` e `_`",
         ],
     ),
     (
@@ -1225,6 +1334,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "{}: a versão de esquema {} é mais recente que a suportada por este dail ({})",
             "{}: a versão de esquema {} é mais recente que a suportada por este dail ({})",
             "{}: versio schematis {} recentior est quam quam hic dail sustinet ({})",
+            "{}: la versione dello schema {} è più recente di quella supportata da questo dail ({})",
         ],
     ),
     (
@@ -1236,6 +1346,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "identificador de blob `{}` inválido",
             "identificador de blob `{}` inválido",
             "signum blob `{}` invalidum",
+            "identificatore di blob `{}` non valido",
         ],
     ),
     (
@@ -1247,6 +1358,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "o PDF tem mais de {} bytes",
             "o PDF tem mais de {} bytes",
             "PDF maius est quam {} octeti",
+            "il PDF supera i {} byte",
         ],
     ),
     (
@@ -1258,6 +1370,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "o PDF tem mais de {} páginas",
             "o PDF tem mais de {} páginas",
             "PDF plus quam {} paginas habet",
+            "il PDF ha più di {} pagine",
         ],
     ),
     (
@@ -1269,6 +1382,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "PDF ilegível: {}",
             "PDF ilegível: {}",
             "PDF illegibile: {}",
+            "PDF illeggibile: {}",
         ],
     ),
     (
@@ -1280,6 +1394,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "não há página {}",
             "não há página {}",
             "nulla pagina {}",
+            "nessuna pagina {}",
         ],
     ),
     (
@@ -1291,6 +1406,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "a sessão não foi encerrada em menos de {}",
             "a sessão não terminou em menos de {}",
             "sessio intra {} non clausa est",
+            "la sessione non si è chiusa entro {}",
         ],
     ),
     (
@@ -1302,6 +1418,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "na coluna {}: {}",
             "na coluna {}: {}",
             "in columna {}: {}",
+            "alla colonna {}: {}",
         ],
     ),
     (
@@ -1313,6 +1430,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "{} já existe",
             "{} já existe",
             "{} iam exstat",
+            "{} esiste già",
         ],
     ),
     (
@@ -1324,6 +1442,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "a mensagem {} não está na conversa aberta",
             "a mensagem {} não está na conversa aberta",
             "epistula {} in colloquio aperto non est",
+            "il messaggio {} non è nella conversazione aperta",
         ],
     ),
     (
@@ -1335,6 +1454,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "a conta {} não tem a pasta {}",
             "a conta {} não tem a pasta {}",
             "ratio {} capsam {} non habet",
+            "l’account {} non ha la cartella {}",
         ],
     ),
     (
@@ -1346,6 +1466,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "deve estar entre 1 e {}",
             "deve estar entre 1 e {}",
             "inter 1 et {} esse debet",
+            "deve essere compreso tra 1 e {}",
         ],
     ),
     (
@@ -1357,6 +1478,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "deve estar entre 0 e {} (o número de anexos)",
             "deve estar entre 0 e {} (o número de anexos)",
             "inter 0 et {} esse debet (numerus adiunctorum)",
+            "deve essere compreso tra 0 e {} (il numero di allegati)",
         ],
     ),
     (
@@ -1368,6 +1490,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "o rascunho tem {} anexo(s)",
             "o rascunho tem {} anexo(s)",
             "adumbratio {} adiunctum(a) habet",
+            "la bozza ha {} allegato/i",
         ],
     ),
     (
@@ -1379,6 +1502,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "esperava-se um caminho de pasta como {}",
             "esperava-se um caminho de pasta como {}",
             "via capsae exspectabatur ut {}",
+            "era previsto un percorso di cartella come {}",
         ],
     ),
     (
@@ -1390,6 +1514,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "obrigatório para a predefinição {}",
             "obrigatório para a predefinição {}",
             "necessarium pro praeformato {}",
+            "obbligatorio per la preimpostazione {}",
         ],
     ),
     (
@@ -1401,6 +1526,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "esta instalação não pode baixar a atualização; abra {}",
             "esta instalação não pode transferir a atualização; abra {}",
             "haec institutio renovationem deprimere non potest; aperi {}",
+            "questa installazione non può scaricare l’aggiornamento; apri {}",
         ],
     ),
     (
@@ -1412,6 +1538,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "{} ainda está sendo verificado; tente de novo",
             "{} ainda está a ser verificado; tente novamente",
             "{} adhuc inspicitur; iterum conare",
+            "{} è ancora in fase di verifica; riprova",
         ],
     ),
     (
@@ -1423,6 +1550,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "`{}:` precisa de um valor",
             "`{}:` precisa de um valor",
             "`{}:` valorem requirit",
+            "`{}:` richiede un valore",
         ],
     ),
     (
@@ -1434,6 +1562,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "`is:{}` desconhecido; use is:unread, is:read ou is:starred",
             "`is:{}` desconhecido; use is:unread, is:read ou is:starred",
             "`is:{}` ignotum; utere is:unread, is:read aut is:starred",
+            "`is:{}` sconosciuto; usa is:unread, is:read o is:starred",
         ],
     ),
     (
@@ -1445,6 +1574,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "`has:{}` desconhecido; use has:attachment",
             "`has:{}` desconhecido; use has:attachment",
             "`has:{}` ignotum; utere has:attachment",
+            "`has:{}` sconosciuto; usa has:attachment",
         ],
     ),
     (
@@ -1456,6 +1586,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "data `{}` inválida; escreva AAAA-MM-DD",
             "data `{}` inválida; escreva AAAA-MM-DD",
             "dies `{}` invalidus; scribe AAAA-MM-DD",
+            "data `{}` non valida; scrivi AAAA-MM-GG",
         ],
     ),
     (
@@ -1467,6 +1598,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "`{}` não é uma data do calendário",
             "`{}` não é uma data do calendário",
             "`{}` dies calendarii non est",
+            "`{}` non è una data del calendario",
         ],
     ),
     // Last: it matches any text with these words.
@@ -1479,6 +1611,7 @@ const PATTERNS: &[(&str, Tr)] = &[
             "{} falhou: {}",
             "{} falhou: {}",
             "{} defecit: {}",
+            "{} non riuscito: {}",
         ],
     ),
 ];
@@ -1512,6 +1645,7 @@ const LABELS: &[(&str, Tr)] = &[
             "Responder",
             "Responder",
             "Responsum",
+            "Rispondi",
         ],
     ),
     (
@@ -1523,6 +1657,7 @@ const LABELS: &[(&str, Tr)] = &[
             "Responder a todos",
             "Responder a todos",
             "Responsum omnibus",
+            "Rispondi a tutti",
         ],
     ),
     (
@@ -1534,6 +1669,7 @@ const LABELS: &[(&str, Tr)] = &[
             "Encaminhar",
             "Reencaminhar",
             "Transmissio",
+            "Inoltra",
         ],
     ),
     (
@@ -1545,6 +1681,7 @@ const LABELS: &[(&str, Tr)] = &[
             "Oferecer de novo todas as versões",
             "Voltar a oferecer todas as versões",
             "Omnes versiones iterum offerre",
+            "Proponi di nuovo tutte le versioni",
         ],
     ),
     (
@@ -1556,6 +1693,7 @@ const LABELS: &[(&str, Tr)] = &[
             "Alterar a verificação de atualizações",
             "Alterar a verificação de atualizações",
             "Inspectionem renovationum mutare",
+            "Cambia la ricerca di aggiornamenti",
         ],
     ),
     (
@@ -1567,6 +1705,7 @@ const LABELS: &[(&str, Tr)] = &[
             "Criar o rascunho",
             "Criar o rascunho",
             "Adumbrationem creare",
+            "Crea la bozza",
         ],
     ),
     (
@@ -1578,6 +1717,7 @@ const LABELS: &[(&str, Tr)] = &[
             "Editar o rascunho",
             "Editar o rascunho",
             "Adumbrationem recensere",
+            "Modifica la bozza",
         ],
     ),
     (
@@ -1589,6 +1729,7 @@ const LABELS: &[(&str, Tr)] = &[
             "Descartar o rascunho",
             "Rejeitar o rascunho",
             "Adumbrationem abicere",
+            "Elimina la bozza",
         ],
     ),
     (
@@ -1600,6 +1741,7 @@ const LABELS: &[(&str, Tr)] = &[
             "Restaurar o rascunho",
             "Restaurar o rascunho",
             "Adumbrationem restituere",
+            "Ripristina la bozza",
         ],
     ),
     (
@@ -1611,6 +1753,7 @@ const LABELS: &[(&str, Tr)] = &[
             "Anexar o arquivo",
             "Anexar o ficheiro",
             "Documentum adiungere",
+            "Allega il file",
         ],
     ),
     (
@@ -1622,11 +1765,20 @@ const LABELS: &[(&str, Tr)] = &[
             "Remover o anexo",
             "Remover o anexo",
             "Adiunctum removere",
+            "Rimuovi l’allegato",
         ],
     ),
     (
         "Send",
-        ["Envoi", "Envío", "Trimitere", "Envio", "Envio", "Missio"],
+        [
+            "Envoi",
+            "Envío",
+            "Trimitere",
+            "Envio",
+            "Envio",
+            "Missio",
+            "Invio",
+        ],
     ),
     (
         "Cancel send",
@@ -1637,6 +1789,7 @@ const LABELS: &[(&str, Tr)] = &[
             "Cancelamento do envio",
             "Cancelamento do envio",
             "Rescissio missionis",
+            "Annullamento dell’invio",
         ],
     ),
     (
@@ -1648,6 +1801,7 @@ const LABELS: &[(&str, Tr)] = &[
             "Alterar o endereço da pasta",
             "Alterar o endereço da pasta",
             "Inscriptionem capsae mutare",
+            "Cambia l’indirizzo della cartella",
         ],
     ),
     (
@@ -1659,6 +1813,7 @@ const LABELS: &[(&str, Tr)] = &[
             "Alterar o remetente",
             "Alterar o remetente",
             "Missorem mutare",
+            "Cambia il mittente",
         ],
     ),
     (
@@ -1670,9 +1825,13 @@ const LABELS: &[(&str, Tr)] = &[
             "Predefinição de atalhos",
             "Predefinição de atalhos",
             "Praeformatum compendiorum",
+            "Preimpostazione dei tasti",
         ],
     ),
-    ("Theme", ["Thème", "Tema", "Temă", "Tema", "Tema", "Thema"]),
+    (
+        "Theme",
+        ["Thème", "Tema", "Temă", "Tema", "Tema", "Thema", "Tema"],
+    ),
     (
         "Trust the certificate",
         [
@@ -1682,6 +1841,7 @@ const LABELS: &[(&str, Tr)] = &[
             "Confiar no certificado",
             "Confiar no certificado",
             "Testimonio confidere",
+            "Considera attendibile il certificato",
         ],
     ),
     (
@@ -1693,6 +1853,7 @@ const LABELS: &[(&str, Tr)] = &[
             "Esquecer o certificado",
             "Esquecer o certificado",
             "Testimonii oblivisci",
+            "Dimentica il certificato",
         ],
     ),
 ];
@@ -1708,6 +1869,7 @@ const PREFIXES: &[(&str, Tr)] = &[
             "Marcar tudo como lido ",
             "Marcar tudo como lido ",
             "Omnia ut lecta notare ",
+            "Segna tutto come letto ",
         ],
     ),
     (
@@ -1719,6 +1881,7 @@ const PREFIXES: &[(&str, Tr)] = &[
             "Marcar como não lida ",
             "Marcar como não lida ",
             "Ut non lectum notare ",
+            "Segna come non letto ",
         ],
     ),
     (
@@ -1730,6 +1893,7 @@ const PREFIXES: &[(&str, Tr)] = &[
             "Marcar como lida ",
             "Marcar como lida ",
             "Ut lectum notare ",
+            "Segna come letto ",
         ],
     ),
     (
@@ -1741,6 +1905,7 @@ const PREFIXES: &[(&str, Tr)] = &[
             "Mover para a lixeira ",
             "Mover para o lixo ",
             "In quisquilias movere ",
+            "Sposta nel cestino ",
         ],
     ),
     (
@@ -1752,6 +1917,7 @@ const PREFIXES: &[(&str, Tr)] = &[
             "Marcar como spam ",
             "Marcar como spam ",
             "Ut purgamentum notare ",
+            "Segna come spam ",
         ],
     ),
     (
@@ -1763,6 +1929,7 @@ const PREFIXES: &[(&str, Tr)] = &[
             "Não é spam ",
             "Não é spam ",
             "Non purgamentum ",
+            "Non è spam ",
         ],
     ),
     (
@@ -1774,6 +1941,7 @@ const PREFIXES: &[(&str, Tr)] = &[
             "Arquivar ",
             "Arquivar ",
             "In archivum condere ",
+            "Archivia ",
         ],
     ),
     (
@@ -1785,6 +1953,7 @@ const PREFIXES: &[(&str, Tr)] = &[
             "Mover ",
             "Mover ",
             "Movere ",
+            "Sposta ",
         ],
     ),
     (
@@ -1796,6 +1965,7 @@ const PREFIXES: &[(&str, Tr)] = &[
             "Remover estrela ",
             "Remover estrela ",
             "Stellam removere ",
+            "Rimuovi da Speciali ",
         ],
     ),
     (
@@ -1807,6 +1977,7 @@ const PREFIXES: &[(&str, Tr)] = &[
             "Adicionar estrela ",
             "Adicionar estrela ",
             "Stella notare ",
+            "Aggiungi a Speciali ",
         ],
     ),
     (
@@ -1818,6 +1989,7 @@ const PREFIXES: &[(&str, Tr)] = &[
             "Adicionar a conta ",
             "Adicionar a conta ",
             "Rationem addere ",
+            "Aggiungi l’account ",
         ],
     ),
     (
@@ -1829,6 +2001,7 @@ const PREFIXES: &[(&str, Tr)] = &[
             "Editar a conta ",
             "Editar a conta ",
             "Rationem recensere ",
+            "Modifica l’account ",
         ],
     ),
     (
@@ -1840,6 +2013,7 @@ const PREFIXES: &[(&str, Tr)] = &[
             "Mostrar as imagens de ",
             "Mostrar as imagens de ",
             "Imagines monstrare a ",
+            "Mostra le immagini di ",
         ],
     ),
     (
@@ -1851,6 +2025,7 @@ const PREFIXES: &[(&str, Tr)] = &[
             "Ocultar as imagens de ",
             "Ocultar as imagens de ",
             "Imagines celare a ",
+            "Nascondi le immagini di ",
         ],
     ),
     (
@@ -1862,6 +2037,7 @@ const PREFIXES: &[(&str, Tr)] = &[
             "Pular a versão ",
             "Ignorar a versão ",
             "Versionem praetermittere ",
+            "Salta la versione ",
         ],
     ),
     (
@@ -1873,6 +2049,7 @@ const PREFIXES: &[(&str, Tr)] = &[
             "Cópia offline padrão para ",
             "Cópia offline predefinida para ",
             "Exemplar sine conexione praesumptum pro ",
+            "Copia offline predefinita per ",
         ],
     ),
     (
@@ -1884,6 +2061,7 @@ const PREFIXES: &[(&str, Tr)] = &[
             "Manter tudo offline: ",
             "Manter tudo offline: ",
             "Omnia sine conexione servare: ",
+            "Tieni tutto offline: ",
         ],
     ),
     (
@@ -1895,6 +2073,7 @@ const PREFIXES: &[(&str, Tr)] = &[
             "Teclas de ",
             "Teclas de ",
             "Claves ",
+            "Tasti di ",
         ],
     ),
     (
@@ -1906,6 +2085,7 @@ const PREFIXES: &[(&str, Tr)] = &[
             "Renomear ",
             "Mudar o nome de ",
             "Renominare ",
+            "Rinomina ",
         ],
     ),
     (
@@ -1917,6 +2097,7 @@ const PREFIXES: &[(&str, Tr)] = &[
             "Remover ",
             "Remover ",
             "Removere ",
+            "Rimuovi ",
         ],
     ),
     (
@@ -1928,6 +2109,7 @@ const PREFIXES: &[(&str, Tr)] = &[
             "Desafixar ",
             "Desafixar ",
             "Refigere ",
+            "Non fissare più ",
         ],
     ),
     (
@@ -1939,6 +2121,7 @@ const PREFIXES: &[(&str, Tr)] = &[
             "Fixar ",
             "Fixar ",
             "Figere ",
+            "Fissa ",
         ],
     ),
     (
@@ -1950,6 +2133,7 @@ const PREFIXES: &[(&str, Tr)] = &[
             "Ocultar ",
             "Ocultar ",
             "Celare ",
+            "Nascondi ",
         ],
     ),
     (
@@ -1961,6 +2145,7 @@ const PREFIXES: &[(&str, Tr)] = &[
             "Mostrar ",
             "Mostrar ",
             "Monstrare ",
+            "Mostra ",
         ],
     ),
     (
@@ -1972,6 +2157,7 @@ const PREFIXES: &[(&str, Tr)] = &[
             "Definir ",
             "Definir ",
             "Constituere ",
+            "Imposta ",
         ],
     ),
 ];
@@ -1984,6 +2170,7 @@ const KEEP_NEWEST: Tr = [
     "Manter offline as {n} mais recentes de {path}",
     "Manter offline as {n} mais recentes de {path}",
     "{n} recentissimas ex {path} sine conexione servare",
+    "Tieni offline i {n} più recenti di {path}",
 ];
 
 /// The column of `lang` in a [`Tr`]; `None` for English and the pseudo-locale.
@@ -1995,6 +2182,7 @@ const fn column(lang: Lang) -> Option<usize> {
         Lang::PortugueseBrazil => Some(3),
         Lang::PortuguesePortugal => Some(4),
         Lang::Latin => Some(5),
+        Lang::Italian => Some(6),
         Lang::English | Lang::Pseudo => None,
     }
 }
@@ -2035,6 +2223,7 @@ fn role(col: usize, role: &str) -> String {
             "de entrada",
             "de entrada",
             "acceptorum",
+            "della posta in arrivo",
         ]),
         "Sent" => Some([
             "des messages envoyés",
@@ -2043,6 +2232,7 @@ fn role(col: usize, role: &str) -> String {
             "de enviados",
             "de enviados",
             "missorum",
+            "della posta inviata",
         ]),
         "Drafts" => Some([
             "de brouillons",
@@ -2051,6 +2241,7 @@ fn role(col: usize, role: &str) -> String {
             "de rascunhos",
             "de rascunhos",
             "adumbrationum",
+            "delle bozze",
         ]),
         "Trash" => Some([
             "corbeille",
@@ -2059,6 +2250,7 @@ fn role(col: usize, role: &str) -> String {
             "de lixeira",
             "de lixo",
             "quisquiliarum",
+            "del cestino",
         ]),
         "Archive" => Some([
             "d’archives",
@@ -2067,6 +2259,7 @@ fn role(col: usize, role: &str) -> String {
             "de arquivo",
             "de arquivo",
             "archivi",
+            "di archivio",
         ]),
         "Junk" => Some([
             "de courrier indésirable",
@@ -2075,6 +2268,7 @@ fn role(col: usize, role: &str) -> String {
             "de spam",
             "de spam",
             "purgamenti",
+            "dello spam",
         ]),
         "All" => Some([
             "de tout le courrier",
@@ -2083,6 +2277,7 @@ fn role(col: usize, role: &str) -> String {
             "de todos os e-mails",
             "de todo o correio",
             "omnis cursus",
+            "di tutti i messaggi",
         ]),
         "Flagged" => Some([
             "de messages suivis",
@@ -2091,6 +2286,7 @@ fn role(col: usize, role: &str) -> String {
             "com estrela",
             "com estrela",
             "stellatorum",
+            "dei messaggi speciali",
         ]),
         _ => None,
     };
@@ -2099,7 +2295,9 @@ fn role(col: usize, role: &str) -> String {
 
 fn entity(col: usize, entity: &str) -> String {
     let tr: Option<Tr> = match entity {
-        "account" => Some(["compte", "cuenta", "contul", "conta", "conta", "ratio"]),
+        "account" => Some([
+            "compte", "cuenta", "contul", "conta", "conta", "ratio", "account",
+        ]),
         "attachment" => Some([
             "pièce jointe",
             "adjunto",
@@ -2107,6 +2305,7 @@ fn entity(col: usize, entity: &str) -> String {
             "anexo",
             "anexo",
             "adiunctum",
+            "allegato",
         ]),
         "draft" => Some([
             "brouillon",
@@ -2115,10 +2314,19 @@ fn entity(col: usize, entity: &str) -> String {
             "rascunho",
             "rascunho",
             "adumbratio",
+            "bozza",
         ]),
-        "mailbox" => Some(["dossier", "carpeta", "dosarul", "pasta", "pasta", "capsa"]),
+        "mailbox" => Some([
+            "dossier", "carpeta", "dosarul", "pasta", "pasta", "capsa", "cartella",
+        ]),
         "message" => Some([
-            "message", "mensaje", "mesajul", "mensagem", "mensagem", "epistula",
+            "message",
+            "mensaje",
+            "mesajul",
+            "mensagem",
+            "mensagem",
+            "epistula",
+            "messaggio",
         ]),
         "thread" => Some([
             "discussion",
@@ -2127,6 +2335,7 @@ fn entity(col: usize, entity: &str) -> String {
             "conversa",
             "conversa",
             "colloquium",
+            "conversazione",
         ]),
         "certificate offer" => Some([
             "certificat proposé",
@@ -2135,6 +2344,7 @@ fn entity(col: usize, entity: &str) -> String {
             "certificado oferecido",
             "certificado oferecido",
             "testimonium oblatum",
+            "certificato offerto",
         ]),
         "trusted certificate" => Some([
             "certificat de confiance",
@@ -2143,6 +2353,7 @@ fn entity(col: usize, entity: &str) -> String {
             "certificado confiável",
             "certificado aceite",
             "testimonium acceptum",
+            "certificato attendibile",
         ]),
         "device" => Some([
             "appareil",
@@ -2151,6 +2362,7 @@ fn entity(col: usize, entity: &str) -> String {
             "dispositivo",
             "dispositivo",
             "instrumentum",
+            "dispositivo",
         ]),
         "offline rejection" => Some([
             "modification hors ligne refusée",
@@ -2159,6 +2371,7 @@ fn entity(col: usize, entity: &str) -> String {
             "alteração offline recusada",
             "alteração offline recusada",
             "mutatio sine conexione recusata",
+            "modifica offline rifiutata",
         ]),
         "server link" => Some([
             "liaison au serveur",
@@ -2167,6 +2380,7 @@ fn entity(col: usize, entity: &str) -> String {
             "vínculo com o servidor",
             "ligação ao servidor",
             "nexus cum servitore",
+            "collegamento al server",
         ]),
         "identity" => Some([
             "adresse d’envoi",
@@ -2175,6 +2389,7 @@ fn entity(col: usize, entity: &str) -> String {
             "endereço de envio",
             "endereço de envio",
             "inscriptio missionis",
+            "indirizzo di invio",
         ]),
         _ => None,
     };
@@ -2236,6 +2451,7 @@ fn translated_error(col: usize, err: &CoreError) -> String {
                 "comando inválido: {}",
                 "comando inválido: {}",
                 "mandatum invalidum: {}",
+                "comando non valido: {}",
             ],
             &[&reason_in(col, reason)],
         ),
@@ -2247,6 +2463,7 @@ fn translated_error(col: usize, err: &CoreError) -> String {
                 "argumento `{}` inválido: {}",
                 "argumento `{}` inválido: {}",
                 "argumentum `{}` invalidum: {}",
+                "argomento `{}` non valido: {}",
             ],
             &[field, &reason_in(col, reason)],
         ),
@@ -2258,6 +2475,7 @@ fn translated_error(col: usize, err: &CoreError) -> String {
                 "registro inválido na linha {}: {}",
                 "registo inválido na linha {}: {}",
                 "inscriptio invalida in versu {}: {}",
+                "registrazione non valida alla riga {}: {}",
             ],
             &[&line.to_string(), reason],
         ),
@@ -2269,6 +2487,7 @@ fn translated_error(col: usize, err: &CoreError) -> String {
                 "{} {}: não encontrado",
                 "{} {}: não encontrado",
                 "{} {}: non inventum",
+                "{} {}: elemento non trovato",
             ],
             &[&entity(col, what), id],
         ),
@@ -2280,6 +2499,7 @@ fn translated_error(col: usize, err: &CoreError) -> String {
                 "{} {}: já existe",
                 "{} {}: já existe",
                 "{} {}: iam exstat",
+                "{} {}: esiste già",
             ],
             &[&entity(col, what), key],
         ),
@@ -2291,6 +2511,7 @@ fn translated_error(col: usize, err: &CoreError) -> String {
                 "{} é irreversível; repita com `confirm: true`",
                 "{} é irreversível; repita com `confirm: true`",
                 "{} irrevocabile est; repete cum `confirm: true`",
+                "{} è irreversibile; ripetilo con `confirm: true`",
             ],
             &[command],
         ),
@@ -2305,6 +2526,7 @@ fn translated_error(col: usize, err: &CoreError) -> String {
                 "a conta {} não tem pasta {}",
                 "a conta {} não tem pasta {}",
                 "ratio {} capsam {} non habet",
+                "l’account {} non ha una cartella {}",
             ],
             &[&account.to_string(), &role(col, &format!("{which:?}"))],
         ),
@@ -2316,6 +2538,7 @@ fn translated_error(col: usize, err: &CoreError) -> String {
                 "{} não pode ser executado a partir de {}; o usuário deve fazê-lo na interface gráfica ou na linha de comando",
                 "{} não pode ser executado a partir de {}; o utilizador tem de o fazer na interface gráfica ou na linha de comandos",
                 "{} ex {} exsequi non potest; usor id in interfacie graphica aut in linea mandatorum facere debet",
+                "{} non può essere eseguito da {}; l’utente deve farlo nell’interfaccia grafica o dalla riga di comando",
             ],
             &[command, &origin.to_string()],
         ),
@@ -2327,6 +2550,7 @@ fn translated_error(col: usize, err: &CoreError) -> String {
                 "o rascunho {} não pode ser enviado: {}",
                 "o rascunho {} não pode ser enviado: {}",
                 "adumbratio {} mitti non potest: {}",
+                "impossibile inviare la bozza {}: {}",
             ],
             &[&draft.to_string(), &reason_in(col, reason)],
         ),
@@ -2340,6 +2564,7 @@ fn translated_error(col: usize, err: &CoreError) -> String {
                 "este perfil não está vinculado a um servidor dail; execute connect_server primeiro",
                 "este perfil não está associado a um servidor dail; execute primeiro connect_server",
                 "haec profilis cum nullo servitore dail coniuncta est; prius connect_server exsequere",
+                "questo profilo non è collegato a nessun server dail; esegui prima connect_server",
             ],
             &[],
         ),
@@ -2351,6 +2576,7 @@ fn translated_error(col: usize, err: &CoreError) -> String {
                 "este perfil tem {} conta(s) de e-mail; um perfil vinculado a um servidor dail não tem nenhuma, então use um perfil novo",
                 "este perfil tem {} conta(s) de correio; um perfil associado a um servidor dail não tem nenhuma, por isso use um perfil novo",
                 "haec profilis {} rationem/rationes epistularum habet; profilis cum servitore dail coniuncta nullam habet, ergo novam profilem adhibe",
+                "questo profilo ha {} account di posta; un profilo collegato a un server dail non ne ha nessuno, quindi usa un profilo nuovo",
             ],
             &[&accounts.to_string()],
         ),
@@ -2362,6 +2588,7 @@ fn translated_error(col: usize, err: &CoreError) -> String {
                 "{} não é colocado na fila enquanto o servidor dail não está conectado; nada foi alterado, execute-o de novo quando o vínculo estiver online",
                 "{} não é colocado na fila enquanto o servidor dail não estiver ligado; nada foi alterado, execute-o de novo quando a ligação estiver em linha",
                 "{} in ordinem non ponitur dum servitor dail coniunctus non est; nihil mutatum est, iterum exsequere cum nexus in linea erit",
+                "{} non viene messo in coda finché il server dail non è connesso; non è stato modificato nulla, eseguilo di nuovo quando il collegamento sarà online",
             ],
             &[command],
         ),
@@ -2373,6 +2600,7 @@ fn translated_error(col: usize, err: &CoreError) -> String {
                 "{} envolve uma conta que este dispositivo não tem; nada foi alterado",
                 "{} abrange uma conta que este dispositivo não tem; nada foi alterado",
                 "{} rationem attingit quam hoc instrumentum non habet; nihil mutatum est",
+                "{} riguarda un account che questo dispositivo non ha; non è stato modificato nulla",
             ],
             &[command],
         ),
@@ -2419,6 +2647,7 @@ pub fn help_in(lang: Lang, name: CommandName) -> String {
         Lang::PortugueseBrazil => commands::portuguese_brazil_help(name).to_owned(),
         Lang::PortuguesePortugal => commands::portuguese_portugal_help(name).to_owned(),
         Lang::Latin => commands::latin_help(name).to_owned(),
+        Lang::Italian => commands::italian_help(name).to_owned(),
         Lang::Pseudo => pseudo(&first_sentence(name)),
     }
 }
