@@ -401,14 +401,15 @@ fn drain(mut reader: impl Read, into: &mut Vec<u8>) {
     }
 }
 
-/// Handshakes, checks what was negotiated (with X25519), and sends 1 MiB each way.
+/// Handshakes, checks what was negotiated, and sends 1 MiB each way. With every group on offer, a rustls server
+/// (0.23.49 on) ranks P-384 above X25519 and P-256; `every_suite_and_group_connects` pins each group.
 fn connect_and_exchange(
     client: ClientConnection,
     server: ServerConnection,
     version: ProtocolVersion,
     suite: CipherSuite,
 ) {
-    connect_with(client, server, version, suite, NamedGroup::X25519);
+    connect_with(client, server, version, suite, NamedGroup::secp384r1);
 }
 
 /// [`connect_and_exchange`] with `group` as the expected key exchange group.

@@ -168,7 +168,8 @@ fn diff_restores_entry_order() {
     let m = mailbox();
     let a = m.engine.state().clone();
     let mut b = a.clone();
-    b.messages.reverse();
+    let reversed = b.messages.iter().rev();
+    b.messages = reversed.map(|(id, m)| (*id, m.clone())).collect();
     let diff = StateDiff::diff(&a, &b);
     assert!(diff.messages.upsert.is_empty());
     assert!(diff.messages.order.is_some());

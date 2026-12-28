@@ -389,7 +389,8 @@ fn bodies_load_for_the_open_thread() {
     let frame = phone.frame();
     let reader = frame.reader.unwrap();
     let expanded = reader.messages.iter().find(|m| m.expanded).unwrap();
-    assert!(expanded.body.is_some() || expanded.status.is_some());
+    // FLOW-16: a body not read yet holds its place, and says nothing for its first 300 ms.
+    assert!(expanded.body.is_some() || expanded.placeholder);
 }
 
 #[test]

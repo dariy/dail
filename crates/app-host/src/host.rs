@@ -26,6 +26,7 @@ use crate::config::{BackendChoice, BlobRequest, Config, DebugTask, Task};
 pub type Alert = Arc<dyn Fn(String) + Send + Sync>;
 use crate::error::HostError;
 use crate::platform::Platform;
+use crate::trace::TimeToBody;
 
 /// The most a `background` task waits (a short service's 3 minutes).
 pub const BACKGROUND_LIMIT: Duration = Duration::from_secs(180);
@@ -51,6 +52,8 @@ pub struct Host {
     /// The backend the session runs over (`live` resolved to `remote` for a device).
     backend: BackendChoice,
     mobile: Mutex<Mobile>,
+    /// The open whose body is awaited (debug builds, FLOW-21).
+    opening: Mutex<TimeToBody>,
     task: Mutex<Option<JoinHandle<()>>>,
     /// The alert watcher (`watch_alerts`).
     alerts: JoinHandle<()>,
@@ -183,6 +186,7 @@ impl Host {
             conn,
             backend: BackendChoice::Live,
             mobile: Mutex::new(Mobile::default().with_zone(app_sync::clock::local_offset_ms)),
+            opening: Mutex::default(),
             task: Mutex::new(Some(task)),
             alerts,
             alert,
@@ -237,9 +241,12 @@ impl Host {
         }
         let bridge = lock(&self.bridge);
         let mut mobile = lock(&self.mobile);
-        let requests = mobile.event(event, &bridge.state());
+        let state = bridge.state();
+        let requests = mobile.event(event, &state);
+        lock(&self.opening).asked(&requests, &state);
         submit(&bridge, requests);
         let output = next(&bridge, &mut mobile);
+        lock(&self.opening).drawn(&bridge.state(), &output.frame);
         self.forget_pdf(&output);
         output
     }
@@ -260,6 +267,7 @@ impl Host {
         let bridge = lock(&self.bridge);
         let mut mobile = lock(&self.mobile);
         let output = next(&bridge, &mut mobile);
+        lock(&self.opening).drawn(&bridge.state(), &output.frame);
         self.forget_pdf(&output);
         output
     }

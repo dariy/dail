@@ -9,6 +9,7 @@
 //! scrolling it is presentation, kept per open thread; before the first message it goes away.
 
 use crate::text::{f, s};
+use app_core::document::Document;
 use app_core::{AppState, BodyState, Envelope, MailboxRole, MessageId, ThreadId, listing};
 use app_front::body::{Bodies, Body, links};
 use app_front::i18n::Key;
@@ -167,7 +168,10 @@ fn wrapped(
             }
             out.insert(
                 start + 1,
-                Row::plain(actions_line(state, message.id), bold()),
+                Row::plain(
+                    actions_line(state, message.id, bodies.get(message.id)),
+                    bold(),
+                ),
             );
         }
     }
@@ -197,27 +201,28 @@ fn wrapped(
 }
 
 /// `  r Reply · a Reply all · …`: the cursor message's actions with the keys that run them.
-fn actions_line(state: &AppState, message: MessageId) -> String {
+fn actions_line(state: &AppState, message: MessageId, body: Option<&Body>) -> String {
     use app_front::message_actions::{MessageAction, message_actions};
-    let items: Vec<String> = message_actions(state, message)
-        .into_iter()
-        // *Make a rule…* has no key on a message (TCH-8): the palette offers it, not this line.
-        .filter(|item| item.action.key_command().is_some())
-        .map(|item| {
-            let key = match item.action {
-                MessageAction::Edit => Some("Enter".to_owned()),
-                // Unstar has no key of its own: the star key toggles.
-                MessageAction::Unstar => {
-                    crate::keys::hint(&state.settings, app_core::CommandName::Star)
-                }
-                action => action
-                    .key_command()
-                    .and_then(|name| crate::keys::hint(&state.settings, name)),
-            };
-            let label = s(item.action.label());
-            key.map_or_else(|| label.to_owned(), |key| format!("{key} {label}"))
-        })
-        .collect();
+    let items: Vec<String> =
+        message_actions(state, message, body.is_some_and(|b| b.plain.is_some()))
+            .into_iter()
+            // *Make a rule…* has no key on a message (TCH-8): the palette offers it, not this line.
+            .filter(|item| item.action.key_command().is_some())
+            .map(|item| {
+                let key = match item.action {
+                    MessageAction::Edit => Some("Enter".to_owned()),
+                    // Unstar has no key of its own: the star key toggles.
+                    MessageAction::Unstar => {
+                        crate::keys::hint(&state.settings, app_core::CommandName::Star)
+                    }
+                    action => action
+                        .key_command()
+                        .and_then(|name| crate::keys::hint(&state.settings, name)),
+                };
+                let label = s(item.action.label());
+                key.map_or_else(|| label.to_owned(), |key| format!("{key} {label}"))
+            })
+            .collect();
     format!("  {}", items.join(" · "))
 }
 
@@ -280,7 +285,7 @@ fn message_lines(
     }
     out.push(Row::plain(String::new(), Style::default()));
     match (&message.body, body) {
-        (_, Some(body)) => body_lines(body, out),
+        (_, Some(body)) => body_lines(body, body.shown(state, message.id), out),
         (BodyState::Failed { error }, None) => out.push(Row::plain(
             f(Key::BodyFailed, &[("error", &clean(error))]),
             bold(),
@@ -289,10 +294,10 @@ fn message_lines(
     }
 }
 
-fn body_lines(body: &Body, out: &mut Vec<Row>) {
-    match &body.document {
+fn body_lines(body: &Body, document: Option<&Document>, out: &mut Vec<Row>) {
+    match document {
         // A body read as a document (MISC-28b): reflowed blocks, links numbered `[n]`.
-        Some(doc) if !doc.blocks.is_empty() => out.extend(document::rows(doc)),
+        Some(doc) => out.extend(document::rows(doc)),
         _ if body.text.trim().is_empty() => out.push(Row::plain(s(Key::NoText).to_owned(), dim())),
         _ => {
             let lines = clean_lines(body.text.trim_end());
@@ -320,7 +325,7 @@ fn body_lines(body: &Body, out: &mut Vec<Row>) {
             ));
         }
     }
-    let links = link_rows(body);
+    let links = link_rows(body, document);
     if !links.is_empty() {
         out.push(Row::plain(String::new(), Style::default()));
         out.push(Row::plain(
@@ -333,12 +338,8 @@ fn body_lines(body: &Body, out: &mut Vec<Row>) {
 
 /// The *Links* rows: a document's numbered links as `[n] url — title`, else the targets found
 /// in the text. The full target, wrapped rather than cut: what you see is where it goes.
-fn link_rows(body: &Body) -> Vec<Row> {
-    let notes = body
-        .document
-        .as_ref()
-        .map(app_core::document::Document::notes)
-        .unwrap_or_default();
+fn link_rows(body: &Body, document: Option<&Document>) -> Vec<Row> {
+    let notes = document.map(Document::notes).unwrap_or_default();
     if notes.is_empty() {
         return links(&body.text)
             .into_iter()

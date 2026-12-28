@@ -73,11 +73,7 @@ pub fn scope_state(state: &AppState, scope: &AccountScope) -> AppState {
         .filter(|(_, mailbox)| has(&mailbox.account))
         .map(|(id, mailbox)| (*id, mailbox.clone()))
         .collect();
-    let messages: indexmap::IndexMap<_, _> = messages
-        .iter()
-        .filter(|(_, message)| has(&message.account))
-        .map(|(id, message)| (*id, message.clone()))
-        .collect();
+    let messages = messages.filtered(|message| has(&message.account));
     let drafts: indexmap::IndexMap<_, _> = drafts
         .iter()
         .filter(|(_, draft)| has(&draft.account))
@@ -103,11 +99,7 @@ pub fn scope_state(state: &AppState, scope: &AccountScope) -> AppState {
             .filter(|(id, _)| has(id))
             .map(|(id, account)| (*id, account.clone()))
             .collect(),
-        threads: threads
-            .iter()
-            .filter(|(_, thread)| has(&thread.account))
-            .map(|(id, thread)| (*id, thread.clone()))
-            .collect(),
+        threads: threads.filtered(|thread| has(&thread.account)),
         outbox: outbox
             .iter()
             .filter(|(_, op)| has(&op.account))
@@ -436,6 +428,7 @@ impl Command {
                 }
             }
             Self::GetMessage { id, .. }
+            | Self::ShowBodyAs { message: id, .. }
             | Self::SaveAttachments { message: id, .. }
             | Self::Reply { message: id, .. }
             | Self::ReplyAll { message: id, .. }

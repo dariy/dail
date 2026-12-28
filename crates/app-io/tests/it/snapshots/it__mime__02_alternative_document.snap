@@ -8,7 +8,14 @@ expression: document
       "type": "paragraph",
       "spans": [
         {
-          "text": "The plain version wins."
+          "text": "The "
+        },
+        {
+          "text": "HTML",
+          "bold": true
+        },
+        {
+          "text": " version loses."
         }
       ]
     }

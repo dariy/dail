@@ -683,6 +683,21 @@ fn preset_profiles_are_data() {
     assert!(hostinger.create_archive);
     let custom = ProviderPreset::Custom.profile();
     assert!(custom.imap.is_none() && custom.smtp.is_none());
+    // Connection limits (FLOW-18): Gmail documents 15; Hostinger publishes none (checked
+    // 2026-12-26); a custom server is unknown.
+    assert_eq!(gmail.imap_connections, Some(15));
+    assert_eq!(hostinger.imap_connections, None);
+    assert_eq!(custom.imap_connections, None);
+    // The runtime finds a server's preset by its IMAP host.
+    assert_eq!(
+        ProviderPreset::of_imap_host("IMAP.gmail.com"),
+        Some(ProviderPreset::Gmail)
+    );
+    assert_eq!(
+        ProviderPreset::of_imap_host("imap.hostinger.com"),
+        Some(ProviderPreset::Hostinger)
+    );
+    assert_eq!(ProviderPreset::of_imap_host("imap.example.com"), None);
 }
 
 #[test]

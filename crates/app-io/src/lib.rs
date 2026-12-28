@@ -2,11 +2,13 @@
 
 pub mod autoconfig;
 pub mod breaker;
+pub mod calendar;
 pub mod compose;
 pub mod config;
 pub mod document;
 pub mod fulltext;
 pub mod images;
+pub mod markdown;
 pub mod mime;
 pub mod original;
 pub mod pdf;

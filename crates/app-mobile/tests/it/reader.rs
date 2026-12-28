@@ -358,3 +358,47 @@ fn a_short_pull_reloads_the_message() {
         "{again:?}"
     );
 }
+
+#[test]
+fn a_message_in_two_versions_switches_between_them() {
+    let document = |text: &str| Document {
+        blocks: vec![Block::Paragraph {
+            spans: vec![span(text)],
+        }],
+    };
+    let mut body = html_body("Total 5", &document("Total $5.00"));
+    let labels = |frame: &Frame| -> Vec<String> {
+        let actions = &reader(frame).messages[0].actions;
+        actions.iter().map(|b| b.label.clone()).collect()
+    };
+    let (mut phone, _) = open(0, vec![body.clone()]);
+    let frame = phone.frame();
+    assert!(
+        !labels(&frame).iter().any(|l| l.contains("plain text")),
+        "one version, no switch"
+    );
+    body["plain_document"] = serde_json::to_value(document("Total 5")).unwrap();
+    let (mut phone, _) = open(0, vec![body]);
+    for (shown, label) in [
+        ("Total $5.00", "Show plain text"),
+        ("Total 5", "Show HTML version"),
+        ("Total $5.00", "Show plain text"),
+    ] {
+        let frame = phone.frame();
+        let message = &reader(&frame).messages[0];
+        // A switch changes the body's key; blocks the app already holds are not sent again.
+        if let Some(blocks) = &message.body {
+            assert!(
+                matches!(&blocks[0], DocBlock::Paragraph { spans } if text(spans) == shown),
+                "{blocks:?}"
+            );
+        }
+        let button = message
+            .actions
+            .iter()
+            .find(|b| b.label == label)
+            .unwrap_or_else(|| panic!("no {label} in {:?}", message.actions));
+        let sent = phone.tap(button.action);
+        assert!(matches!(sent[..], [Command::ShowBodyAs { .. }]), "{sent:?}");
+    }
+}

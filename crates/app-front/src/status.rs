@@ -478,6 +478,19 @@ pub enum AccountState {
     },
 }
 
+/// Whether `account` waits for the connection (FLOW-16): its changes wait for the server after
+/// failed attempts ([`AccountState::Offline`]), or its last sync step could not reach the server
+/// ([`Cause::Network`]). An open message whose body has not come says so instead of *Loading…*.
+pub fn waiting_for_connection(state: &AppState, account: AccountId) -> bool {
+    let unreachable = state
+        .status
+        .sync
+        .get(&account)
+        .and_then(|s| s.last_error.as_ref())
+        .is_some_and(|issue| cause(&issue.error) == Cause::Network);
+    unreachable || matches!(account_state(state, account), AccountState::Offline { .. })
+}
+
 /// The sync state of `account`: a failure first, then syncing, then waiting changes.
 pub fn account_state(state: &AppState, account: AccountId) -> AccountState {
     if let Some(AccountStatus::Failed { error, .. }) =

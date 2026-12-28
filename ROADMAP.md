@@ -1132,6 +1132,20 @@ English and French.
   while the sync runs); beyond 140 dp, when there is a conversation above, its peek shows and a release turns to it,
   as MISC-18 did from 80 dp. The pull past the end (next conversation) is unchanged. TalkBack and VoiceOver offer
   *Refresh* as a custom action *(requested 2026-12-20)*
+- [x] MISC-58 [io]: a message body as safe Markdown (`app_io::markdown`), and HTML bodies read without losing vital
+  facts: receipt rows stay rows, `$39<sup>99</sup>` reads `$39.99`, links survive deep nesting, wrapped targets and
+  images without alt text, struck-out prices stay struck out, calendar-only messages say what and when. Checked on 414
+  real messages. No control or command: the readers get the better documents, the Markdown is a library function
+  *(requested 2026-12-28)*
+- [x] MISC-59 [core][io][front][gui][tui][mobile]: the readers show a message's HTML version by default (it was the plain
+  text whenever there was one), and `show_body_as` switches a message between the two to compare them: an icon button on
+  the GUI's card, the TUI's message actions, touch's long press on the card, `Shift+H`, the palette (reach table: a
+  control on all three). HTML split around attachments (Apple Mail) is read whole *(requested 2026-12-28)*
+- [x] MISC-60 [gui]: a right click on a message's body keeps the selected text selected and highlighted while the copy
+  menu is open (egui collapsed it on any press) *(requested 2026-12-28)*
+- [x] MISC-61 [gui]: the subject, sender, date and recipients of an open message are selected and copied as its body is
+  (drag, Ctrl+C, a right click for *Copy* and *Copy all text*), also in a conversation, where the header's click to
+  collapse now takes the space beside the texts *(requested 2026-12-28)*
 
 ---
 
@@ -1519,33 +1533,81 @@ the desktop and the TUI share the session and gain too. All new text ships in th
   fetch of a large mailbox in batches only if FLOW-22 shows it holding the lane
 - [x] FLOW-14 (M) [sync]: a paired phone opens what it holds without the server: `get_thread` and `get_message` with
   `include_body` are answered from the mirror when every body is `fetched` there; ADR 0017's routing gets the exception
-- [ ] FLOW-15 (M) [mobile][kt][ios]: bodies cross once: an expanded body's blocks travel only when they change (keyed
+- [x] FLOW-15 (M) [mobile][kt][ios]: bodies cross once: an expanded body's blocks travel only when they change (keyed
   by blob and fold state); Kotlin draws them as lazy items and marks the frame types `@Immutable` (after FLOW-6),
   SwiftUI uses `Equatable` views. A frame contract change
-- [ ] FLOW-16 (S) [front][mobile][kt][ios]: the open message while its body loads: the card keeps its place, shows
+- [x] FLOW-16 (S) [front][mobile][kt][ios]: the open message while its body loads: the card keeps its place, shows
   *Loading…* only after 300 ms and then for at least 400 ms, says *Waiting for the connection* while its account is
   offline, and a failure says that a pull down tries again. No new control
 
 ### C — Architecture (each ADR accepted before its code)
-- [ ] FLOW-17 (M) [docs][core][sync]: an ADR and its first step: every `Effect` has a class (interactive, soon,
+- [x] FLOW-17 (M) [docs][core][sync]: an ADR and its first step: every `Effect` has a class (interactive, soon,
   maintenance, bulk) chosen by the engine; only read-only effects pass others; ageing for bulk work; pre-loads the user
   moved away from are dropped before they start. The class replaces `FetchBody.background`
-- [ ] FLOW-18 (M) [sync][core]: an IMAP connection of its own for an account's interactive effects, opened on first use
+- [x] FLOW-18 (M) [sync][core]: an IMAP connection of its own for an account's interactive effects, opened on first use
   and closed after 5 idle minutes, with each server's connection limit as preset data (Gmail's 15 and Hostinger's
-  limit checked first)
-- [ ] FLOW-19 (L) [docs][core][sync]: an ADR and its change: a state published without a copy: the engine knows whether
-  an input changed anything, and the published state shares what did not change (`Arc` with copy-on-write). Today:
-  10.9 ms of copy and 6.0 ms of compare per change at 20k messages
-- [ ] FLOW-20 (S) [core]: the engine's listing kept between navigations: `preload_around` lists every thread on each
+  limit checked first); the opened mailbox's envelope fetch already queued by a round is raised to interactive (ADR 0018,
+  *Consequences*)
+- [x] FLOW-19 (L) [docs][core][sync]: an ADR and its change (ADR 0019): a state published without a copy: `messages`
+  and `threads` share what did not change (`SharedMap`, copy-on-write), and their pointers say whether an input wrote
+  them. A body's input and its publication at 20k messages: 14.2 ms before, 0.8 ms after
+- [x] FLOW-20 (S) [core]: the engine's listing kept between navigations: `preload_around` lists every thread on each
   open (4.1 ms at 20k threads)
 
 ### D — Proof
-- [ ] FLOW-21 (S) [sync][core][mobile]: budgets as tests: lane order and promotion, no tap lost while ten frames are
+- [x] FLOW-21 (S) [sync][core][mobile]: budgets as tests: lane order and promotion, no tap lost while ten frames are
   built, no tick from a quiet screen, the frame of an unchanged open message under 30 KB, and `publish` and
-  `open_thread` under a budget at 20k messages; a `time_to_body` trace in debug builds
+  `open_thread` under a budget at 20k messages (ARCHITECTURE §11, *user first*); a `time_to_body` trace in debug builds
 - [ ] FLOW-22 [user]: the device check, with QA-3, before stage A and after stage B: on 4G, open the newest unread
   message during a full round, scroll the list while it syncs, read a long newsletter for a minute. The numbers go into
   ARCHITECTURE §7.5
+
+---
+
+## Wave 20 — Server blackout: "the mail goes on without the server"
+
+A linked device keeps its one profile. Per account, the user may also keep the username and password on the device,
+typed there and never sent to the server. While the server is unreachable, those accounts go direct: the device
+syncs, runs the server's rules and sends by itself, starting from its mirror, and goes back to the server on its own
+when it answers. The server never hands a device a password or a username. Design notes in
+[`docs/requests/2026-12-26-server-blackout.md`](docs/requests/2026-12-26-server-blackout.md); ADR 0017 *Amendment 3*
+is accepted before any code. All new text ships in the 7 languages.
+
+**Exit criteria**
+- With the server stopped, a linked desktop and a linked phone that hold credentials go direct without a question,
+  fetch new mail, triage and send. When the server is back they return on their own and show the server's state.
+- A device without credentials, or after *Remove from this device*, behaves as today: cached mail, queued triage.
+- While the server answers, no device talks to the mail servers, even with credentials.
+- With the server running but out of this device's reach, both sync without conflict: rules do no harm twice, and no
+  message leaves twice.
+- No device state holds a password or a username (a test pins it): devices store the e-mail address, the display name
+  and the dail account ID.
+
+- [ ] RES-0 (S) [docs]: ADR 0017 *Amendment 3*: device credentials and direct mode, the situations of the design notes,
+  the return, and the revoked-device caveat
+- [ ] RES-1 (M) [core][io]: `Account.login` (the username; missing means the e-mail address), kept on the server and
+  left out of every device's state by `scope_state`; a golden profile and its migration (STORE-6); a test that device
+  state carries no username and no secret
+- [ ] RES-2 (M) [core][sync][front]: `set_device_credentials` and `forget_device_credentials` (`UserOnly`,
+  `Placement::Client`, never on the wire: a test), stored in the device's `SecretStore`, one test login on entry;
+  `set_password` from a device offers to keep the new password too; a revoked device or an account leaving its scope
+  deletes them; agent access, reach, actions; a replay fixture
+- [ ] RES-3 (M) [core]: direct mode per account: lifted from mirror mode when the device holds credentials and the link
+  has been offline for the grace period; sync from the mirrored cursors; rules on fetch; the offline queue's entries of
+  direct accounts run directly and leave it; rule, account and device commands queued or refused as offline; *send
+  later* refused with a reason; the server's scheduled sends never sent; replay fixtures
+- [ ] RES-4 (M) [sync][host]: the direct connections from the mirrored endpoints, the device credentials and the
+  account's trusted certificates; the server probed meanwhile; the return without asking after `hello` and a full
+  resync: finish direct ops and sends, take the server's state, switch
+- [ ] RES-5 (M) [front][gui][tui][mobile][kt][ios]: per account *On the server only* / *Also on this device* and
+  *Remove from this device*; the credentials dialog (username and password; host, port and security shown; an endpoint
+  changed since last time flagged; inherited certificate pins listed); the link chip and account rows say *Direct*;
+  *Password needed on this device*
+- [ ] RES-6 (M) [sync][tk]: scripted tests of the design notes' situations: server down with and without
+  credentials, split brain with rules and sends on both sides, a flapping link, a wrong password, credentials removed
+  while direct, the return
+- [ ] RES-7 [user]: live check with `ai@darii.net`: stop `dail serve` on the home server, the desktop and the phone go
+  direct, read, triage and send, start the server, both return
 
 ---
 

@@ -3,7 +3,7 @@
 // reason: helpers outside `#[test]` fns may panic; clippy.toml only exempts `#[test]` bodies.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use app_core::{AppState, Command, CommandName, DraftId, MessageId};
+use app_core::{AppState, BodyFormat, Command, CommandName, DraftId, MessageId};
 use app_front::actions::Run;
 use app_front::message_actions::{MessageAction, for_key, message_actions};
 use app_front::palette::{self, AskKind, Choice, Flow, Target};
@@ -15,14 +15,14 @@ fn first_message(state: &AppState) -> MessageId {
 }
 
 fn actions(state: &AppState, message: MessageId) -> Vec<MessageAction> {
-    message_actions(state, message)
+    message_actions(state, message, false)
         .into_iter()
         .map(|i| i.action)
         .collect()
 }
 
 fn command(state: &AppState, message: MessageId, action: MessageAction) -> Command {
-    message_actions(state, message)
+    message_actions(state, message, false)
         .into_iter()
         .find(|i| i.action == action)
         .and_then(|i| match i.run {
@@ -209,7 +209,7 @@ fn a_server_only_draft_is_edited_or_trashed() {
 fn an_unknown_message_has_no_actions() {
     let state = synced_state();
     let id: MessageId = serde_json::from_str("\"00000000-0000-0000-0000-00000000beef\"").unwrap();
-    assert!(message_actions(&state, id).is_empty());
+    assert!(message_actions(&state, id, false).is_empty());
 }
 
 /// Follows a flow, answering every step with its first choice.
@@ -240,7 +240,7 @@ fn a_message_makes_a_rule_from_itself() {
     let mut state = synced_state();
     let m = first_message(&state);
     state.messages.get_mut(&m).unwrap().from[0].email = "only-this@example.net".to_owned();
-    let item = message_actions(&state, m)
+    let item = message_actions(&state, m, false)
         .into_iter()
         .find(|i| i.action == MessageAction::MakeRule)
         .unwrap();
@@ -254,4 +254,35 @@ fn a_message_makes_a_rule_from_itself() {
     // A draft does not offer it.
     make_draft(&mut state, m);
     assert!(!actions(&state, m).contains(&MessageAction::MakeRule));
+}
+
+#[test]
+fn a_message_in_two_versions_offers_the_other_one() {
+    let mut state = synced_state();
+    let m = first_message(&state);
+    let show = |format| Command::ShowBodyAs { message: m, format };
+    let offered = |state: &AppState, both| -> Vec<(MessageAction, Command)> {
+        message_actions(state, m, both)
+            .into_iter()
+            .filter(|i| i.action.answers(CommandName::ShowBodyAs))
+            .map(|i| match i.run {
+                Run::Command(cmd) => (i.action, cmd),
+                other => panic!("{other:?}"),
+            })
+            .collect()
+    };
+    assert!(offered(&state, false).is_empty());
+    assert_eq!(
+        offered(&state, true),
+        [(MessageAction::ShowPlainText, show(BodyFormat::Plain))]
+    );
+    state.view.plain_text.insert(m);
+    assert_eq!(
+        offered(&state, true),
+        [(MessageAction::ShowHtml, show(BodyFormat::Html))]
+    );
+    assert_eq!(
+        for_key(&state, m, CommandName::ShowBodyAs),
+        Some(show(BodyFormat::Html))
+    );
 }

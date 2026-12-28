@@ -56,6 +56,7 @@ pub(super) const fn french(name: CommandName) -> &'static str {
         CommandName::ExpandMessages => "Développer tous les messages",
         CommandName::CollapseMessages => "Réduire tous les messages",
         CommandName::GetThread => "Afficher la discussion",
+        CommandName::ShowBodyAs => "Afficher en HTML ou en texte brut",
         CommandName::GetMessage => "Afficher le message",
         CommandName::ShowImagesFrom => "Afficher les images de l’expéditeur",
         CommandName::HideImagesFrom => "Masquer les images de l’expéditeur",
@@ -227,6 +228,7 @@ pub(super) const fn french_help(name: CommandName) -> &'static str {
         CommandName::GetThread => {
             "Afficher une discussion et tous ses messages, les plus anciens d’abord."
         }
+        CommandName::ShowBodyAs => "Afficher la version HTML ou la version texte d’un message.",
         CommandName::GetMessage => "Afficher un message.",
         CommandName::ShowImagesFrom => {
             "Afficher les images intégrées aux messages de cet expéditeur."
@@ -416,6 +418,7 @@ pub(super) const fn spanish(name: CommandName) -> &'static str {
         CommandName::ExpandMessages => "Expandir todos los mensajes",
         CommandName::CollapseMessages => "Contraer todos los mensajes",
         CommandName::GetThread => "Mostrar la conversación",
+        CommandName::ShowBodyAs => "Mostrar en HTML o texto sin formato",
         CommandName::GetMessage => "Mostrar el mensaje",
         CommandName::ShowImagesFrom => "Mostrar las imágenes del remitente",
         CommandName::HideImagesFrom => "Ocultar las imágenes del remitente",
@@ -539,6 +542,7 @@ pub(super) const fn romanian(name: CommandName) -> &'static str {
         CommandName::ExpandMessages => "Extindeți toate mesajele",
         CommandName::CollapseMessages => "Restrângeți toate mesajele",
         CommandName::GetThread => "Afișați conversația",
+        CommandName::ShowBodyAs => "Afișați în HTML sau text simplu",
         CommandName::GetMessage => "Afișați mesajul",
         CommandName::ShowImagesFrom => "Afișați imaginile expeditorului",
         CommandName::HideImagesFrom => "Ascundeți imaginile expeditorului",
@@ -716,6 +720,7 @@ pub(super) const fn spanish_help(name: CommandName) -> &'static str {
         CommandName::GetThread => {
             "Mostrar una conversación y todos sus mensajes, los más antiguos primero."
         }
+        CommandName::ShowBodyAs => "Mostrar la versión HTML o la de texto de un mensaje.",
         CommandName::GetMessage => "Mostrar un mensaje.",
         CommandName::ShowImagesFrom => {
             "Mostrar las imágenes incluidas en los mensajes de este remitente."
@@ -941,6 +946,7 @@ pub(super) const fn romanian_help(name: CommandName) -> &'static str {
         CommandName::GetThread => {
             "Afișați o conversație și toate mesajele ei, cele mai vechi primele."
         }
+        CommandName::ShowBodyAs => "Afișați versiunea HTML sau cea text a unui mesaj.",
         CommandName::GetMessage => "Afișați un mesaj.",
         CommandName::ShowImagesFrom => "Afișați imaginile incluse în mesajele acestui expeditor.",
         CommandName::HideImagesFrom => {
@@ -1116,6 +1122,7 @@ pub(super) const fn portuguese_brazil(name: CommandName) -> &'static str {
         CommandName::ExpandMessages => "Expandir todas as mensagens",
         CommandName::CollapseMessages => "Recolher todas as mensagens",
         CommandName::GetThread => "Mostrar a conversa",
+        CommandName::ShowBodyAs => "Mostrar em HTML ou texto simples",
         CommandName::GetMessage => "Mostrar a mensagem",
         CommandName::ShowImagesFrom => "Mostrar as imagens do remetente",
         CommandName::HideImagesFrom => "Ocultar as imagens do remetente",
@@ -1239,6 +1246,7 @@ pub(super) const fn portuguese_portugal(name: CommandName) -> &'static str {
         CommandName::ExpandMessages => "Expandir todas as mensagens",
         CommandName::CollapseMessages => "Recolher todas as mensagens",
         CommandName::GetThread => "Mostrar a conversa",
+        CommandName::ShowBodyAs => "Mostrar em HTML ou texto simples",
         CommandName::GetMessage => "Mostrar a mensagem",
         CommandName::ShowImagesFrom => "Mostrar as imagens do remetente",
         CommandName::HideImagesFrom => "Ocultar as imagens do remetente",
@@ -1362,6 +1370,7 @@ pub(super) const fn latin(name: CommandName) -> &'static str {
         CommandName::ExpandMessages => "Omnes epistulas expande",
         CommandName::CollapseMessages => "Omnes epistulas contrahe",
         CommandName::GetThread => "Colloquium monstra",
+        CommandName::ShowBodyAs => "In HTML vel textu simplici monstra",
         CommandName::GetMessage => "Epistulam monstra",
         CommandName::ShowImagesFrom => "Imagines missoris monstra",
         CommandName::HideImagesFrom => "Imagines missoris cela",
@@ -1525,6 +1534,7 @@ pub(super) const fn portuguese_brazil_help(name: CommandName) -> &'static str {
         CommandName::GetThread => {
             "Mostrar uma conversa e todas as suas mensagens, as mais antigas primeiro."
         }
+        CommandName::ShowBodyAs => "Mostrar a versão HTML ou a de texto de uma mensagem.",
         CommandName::GetMessage => "Mostrar uma mensagem.",
         CommandName::ShowImagesFrom => {
             "Mostrar as imagens incluídas nas mensagens deste remetente."
@@ -1740,6 +1750,7 @@ pub(super) const fn portuguese_portugal_help(name: CommandName) -> &'static str 
         CommandName::GetThread => {
             "Mostrar uma conversa e todas as suas mensagens, as mais antigas primeiro."
         }
+        CommandName::ShowBodyAs => "Mostrar a versão HTML ou a de texto de uma mensagem.",
         CommandName::GetMessage => "Mostrar uma mensagem.",
         CommandName::ShowImagesFrom => {
             "Mostrar as imagens incluídas nas mensagens deste remetente."
@@ -1937,6 +1948,7 @@ pub(super) const fn latin_help(name: CommandName) -> &'static str {
         CommandName::GetThread => {
             "Colloquium et omnes eius epistulas monstra, antiquissimas primas."
         }
+        CommandName::ShowBodyAs => "Versionem HTML vel textum epistulae monstra.",
         CommandName::GetMessage => "Epistulam monstra.",
         CommandName::ShowImagesFrom => "Imagines in epistulis huius missoris inclusas monstra.",
         CommandName::HideImagesFrom => {

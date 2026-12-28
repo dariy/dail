@@ -159,6 +159,10 @@ pub enum UiEvent {
     },
     /// The clock moved on: sent once the newest frame's `next_tick_ms` has passed.
     Tick,
+    /// A frame named a reader message's `body_key` without its blocks, and the app does not hold
+    /// them (it lost a frame, or started again): the next frame carries the blocks of every body
+    /// on screen (FLOW-15).
+    MissingBodies,
     /// Another app opened a `mailto:` link or shared text or files with dail: a new draft from
     /// the current account opens in the composer. It is never sent. Only `content://` files of
     /// other apps are attached (copied first); `file://` URIs and dail's own are refused.

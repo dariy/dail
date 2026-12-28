@@ -412,12 +412,17 @@ impl Engine {
     /// `message` was moved to `to` on the server: it is a placeholder there now (shown where it
     /// was shown before, if that differs).
     fn landed(&mut self, message: MessageId, to: MailboxId, changes: &mut CacheChanges) {
+        if self
+            .state
+            .messages
+            .get(&message)
+            .is_none_or(|m| m.mailbox == to || m.is_placeholder())
+        {
+            return;
+        }
         let Some(envelope) = self.state.messages.get_mut(&message) else {
             return;
         };
-        if envelope.mailbox == to || envelope.is_placeholder() {
-            return;
-        }
         let shown = envelope.location();
         envelope.mailbox = to;
         envelope.uid = 0;

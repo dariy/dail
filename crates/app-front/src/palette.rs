@@ -1835,6 +1835,14 @@ pub fn flow(name: CommandName, state: &AppState) -> Flow {
         CommandName::CloseThread => Flow::Run(Command::CloseThread {}),
         CommandName::ExpandMessages => Flow::Run(Command::ExpandMessages { ids: Vec::new() }),
         CommandName::CollapseMessages => Flow::Run(Command::CollapseMessages { ids: Vec::new() }),
+        CommandName::ShowBodyAs => match state
+            .view
+            .thread
+            .and_then(|thread| newest_message(state, thread))
+        {
+            Some(message) => Flow::Run(crate::message_actions::other_format(state, message)),
+            None => Flow::Hidden,
+        },
         CommandName::GetThread => match state.view.thread {
             Some(id) => Flow::Run(Command::GetThread {
                 id,

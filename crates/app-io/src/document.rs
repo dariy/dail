@@ -6,7 +6,9 @@
 //! styles, forms, frames, media and hidden elements are dropped. Images become their alt text,
 //! links keep only `http`, `https` and `mailto` targets, and nothing is fetched. Layout tables
 //! (cells holding more than one paragraph, nested tables, one column, `role="presentation"`)
-//! are flattened into their cells' blocks. Quoted earlier messages and signatures, as mail
+//! are flattened into their cells' blocks, but their rows of short cells (`Total | $5.00`) stay rows. What only
+//! CSS or position says is kept where it changes the meaning: struck-out prices, raised cents (`$39<sup>99</sup>`
+//! is `$39.99`), the target of a linked image without alt text, a phone number behind `Call us`. Quoted earlier messages and signatures, as mail
 //! clients mark them, become [`Block::Fold`]s.
 
 use std::borrow::Cow;
@@ -18,12 +20,18 @@ use html5ever::interface::tree_builder::{ElementFlags, NodeOrText, QuirksMode, T
 use html5ever::tendril::{StrTendril, TendrilSink};
 use html5ever::{Attribute, QualName, local_name, ns, parse_document};
 
-/// Elements nested deeper than this are reduced to their text (the walk is recursive).
-const MAX_DEPTH: usize = 48;
+/// Elements nested deeper than this are reduced to their text (the walk is recursive), which loses their links.
+/// Newsletters built from layout tables reach 100 levels.
+const MAX_DEPTH: usize = 144;
+/// What a list or a quote counts for in that depth: they nest in the document too, which has to stay within the
+/// depth JSON readers accept (`serde_json`: 128).
+const NESTING: usize = 4;
 /// Tables with more columns than this are flattened: they don't fit the reader.
 const MAX_COLUMNS: usize = 8;
 /// A `-- ` signature longer than this many lines is not folded (it is probably not one).
 const MAX_SIGNATURE_LINES: usize = 15;
+/// A row of a layout table stays a row if none of its cells is longer than this many characters.
+const MAX_ROW_CELL: usize = 120;
 
 /// Parses an HTML body into the blocks the reader shows.
 pub fn html_document(html: &str) -> Document {
@@ -473,6 +481,21 @@ impl Flow {
 
     fn block(&mut self, block: Block) {
         self.flush();
+        // Receipts are often one table per line: a one-row table continues the table before it.
+        if let (Some(Block::Table { rows: before }), Block::Table { rows }) =
+            (self.blocks.last_mut(), &block)
+        {
+            let columns = |row: Option<&Vec<Cell>>| row.map(Vec::len);
+            let header = |rows: &[Vec<Cell>]| rows.iter().take(1).flatten().any(|c| c.header);
+            if (before.len() == 1 || rows.len() == 1)
+                && columns(before.last()) == columns(rows.first())
+                && !header(before)
+                && !header(rows)
+            {
+                before.extend(rows.iter().cloned());
+                return;
+            }
+        }
         self.blocks.push(block);
     }
 
@@ -534,7 +557,7 @@ fn walk_one(child: &Handle, flow: &mut Flow, style: &Span, depth: usize) {
         Data::Element { name, attrs, .. } => {
             if depth >= MAX_DEPTH {
                 flow.text(&text_content(child), style);
-            } else if !is_hidden(&attrs.borrow()) {
+            } else if !hidden_node(child) {
                 element(child, &name.local, &attrs.borrow(), flow, style, depth + 1);
             }
         }
@@ -556,13 +579,14 @@ fn element(
     style: &Span,
     depth: usize,
 ) {
+    let style = &css_style(attrs, style);
     let styled = |change: fn(&mut Span)| {
         let mut style = style.clone();
         change(&mut style);
         style
     };
     if let Some(kind) = fold_kind(name, attrs) {
-        let blocks = blocks_of(node, style, depth);
+        let blocks = blocks_of(node, style, depth + NESTING);
         if blocks.is_empty() {
             flow.flush();
         } else {
@@ -594,8 +618,29 @@ fn element(
         "a" => {
             let mut linked = style.clone();
             linked.link = attr(attrs, "href").and_then(safe_link);
+            // Buttons side by side are kept apart by CSS only.
+            let boxed = is_boxed(attrs);
+            if boxed && !flow.ends_in_space() {
+                flow.push(" ".to_owned(), style);
+            }
             walk(node, flow, &linked, depth);
+            if linked.link.is_some()
+                && let Some(name) = unnamed_link(node, attrs)
+            {
+                linked.italic = true;
+                flow.text(&format!("[{name}]"), &linked);
+            }
+            if let Some(number) = attr(attrs, "href").and_then(unseen_number(node)) {
+                flow.text(&format!(" ({number})"), style);
+            }
+            if boxed && !flow.ends_in_space() {
+                flow.push(" ".to_owned(), style);
+            }
         }
+        "sup" => match raised_digits(node, flow) {
+            Some(text) => flow.text(&text, style),
+            None => walk(node, flow, style, depth),
+        },
         "b" | "strong" => walk(node, flow, &styled(|s| s.bold = true), depth),
         "i" | "em" | "cite" | "var" | "dfn" => {
             walk(node, flow, &styled(|s| s.italic = true), depth)
@@ -616,7 +661,7 @@ fn element(
             let start = attr(attrs, "start")
                 .and_then(|s| s.trim().parse().ok())
                 .unwrap_or(1);
-            let items = list_items(node, style, depth);
+            let items = list_items(node, style, depth + NESTING);
             if items.is_empty() {
                 flow.flush();
             } else {
@@ -628,7 +673,7 @@ fn element(
             }
         }
         "blockquote" => {
-            let blocks = blocks_of(node, style, depth);
+            let blocks = blocks_of(node, style, depth + NESTING);
             if blocks.is_empty() {
                 flow.flush();
             } else {
@@ -673,7 +718,7 @@ fn list_items(node: &Handle, style: &Span, depth: usize) -> Vec<Vec<Block>> {
     let children = node.children.borrow().clone();
     for child in &children {
         match &child.data {
-            Data::Element { name, attrs, .. } if !is_hidden(&attrs.borrow()) => {
+            Data::Element { name, attrs, .. } if !hidden_node(child) => {
                 if &*name.local == "li" {
                     let blocks = blocks_of(child, style, depth + 1);
                     if !blocks.is_empty() {
@@ -711,7 +756,7 @@ fn list_items(node: &Handle, style: &Span, depth: usize) -> Vec<Vec<Block>> {
 
 fn table(node: &Handle, attrs: &[Attribute], flow: &mut Flow, style: &Span, depth: usize) {
     let mut caption = Vec::new();
-    let mut rows: Vec<Vec<(bool, Vec<Block>)>> = Vec::new();
+    let mut rows: Vec<RowCells> = Vec::new();
     let children = node.children.borrow().clone();
     for child in children.iter().filter(|c| !hidden_node(c)) {
         match element_name(child) {
@@ -721,44 +766,85 @@ fn table(node: &Handle, attrs: &[Attribute], flow: &mut Flow, style: &Span, dept
             _ => {}
         }
     }
+    drop_empty_columns(&mut rows);
     let columns = rows.iter().map(Vec::len).max().unwrap_or(0);
     let layout = attr(attrs, "role").is_some_and(|r| r.eq_ignore_ascii_case("presentation"))
         || !(2..=MAX_COLUMNS).contains(&columns)
-        || rows.iter().flatten().any(|(_, blocks)| {
-            blocks.len() > 1 || blocks.iter().any(|b| !matches!(b, Block::Paragraph { .. }))
-        });
+        || rows.iter().flatten().any(|(_, blocks)| !is_simple(blocks));
     for block in caption {
         flow.block(block);
     }
-    if layout {
-        for (_, blocks) in rows.into_iter().flatten() {
-            for block in blocks {
+    let mut kept: Vec<Vec<Cell>> = Vec::new();
+    for row in rows {
+        if layout && !is_data_row(&row) {
+            if !kept.is_empty() {
+                flow.block(Block::Table {
+                    rows: std::mem::take(&mut kept),
+                });
+            }
+            for block in row.into_iter().flat_map(|(_, blocks)| blocks) {
                 flow.block(block);
             }
+            continue;
         }
-        flow.flush();
-        return;
+        let cells: Vec<Cell> = row
+            .into_iter()
+            .map(|(header, blocks)| Cell {
+                header,
+                spans: inline(&blocks),
+            })
+            .collect();
+        if cells.iter().any(|cell| !cell.spans.is_empty()) {
+            kept.push(cells);
+        }
     }
-    let rows: Vec<Vec<Cell>> = rows
-        .into_iter()
-        .map(|row| {
-            row.into_iter()
-                .map(|(header, blocks)| Cell {
-                    header,
-                    spans: inline(&blocks),
-                })
-                .collect::<Vec<_>>()
-        })
-        .filter(|row| row.iter().any(|cell| !cell.spans.is_empty()))
-        .collect();
-    if rows.is_empty() {
+    if kept.is_empty() {
         flow.flush();
     } else {
-        flow.block(Block::Table { rows });
+        flow.block(Block::Table { rows: kept });
     }
 }
 
-fn table_rows(group: &Handle, style: &Span, depth: usize) -> Vec<Vec<(bool, Vec<Block>)>> {
+type RowCells = Vec<(bool, Vec<Block>)>;
+
+/// Removes the columns with nothing in them: spacers, and icons without alt text.
+fn drop_empty_columns(rows: &mut [RowCells]) {
+    let columns = rows.iter().map(Vec::len).max().unwrap_or(0);
+    let used: Vec<bool> = (0..columns)
+        .map(|i| {
+            rows.iter()
+                .any(|row| row.get(i).is_some_and(|(_, blocks)| !blocks.is_empty()))
+        })
+        .collect();
+    for row in rows {
+        let mut i = 0;
+        row.retain(|_| {
+            i += 1;
+            used.get(i - 1).copied().unwrap_or(true)
+        });
+    }
+}
+
+/// Whether a cell holds at most one paragraph.
+fn is_simple(blocks: &[Block]) -> bool {
+    matches!(blocks, [] | [Block::Paragraph { .. }])
+}
+
+/// Whether a row of a layout table reads as a row (`Total | $5.00`): two or more short cells.
+fn is_data_row(row: &RowCells) -> bool {
+    let short = |blocks: &[Block]| match blocks {
+        [Block::Paragraph { spans }] => {
+            spans.iter().map(|s| s.text.chars().count()).sum::<usize>() <= MAX_ROW_CELL
+        }
+        _ => blocks.is_empty(),
+    };
+    let filled = row.iter().filter(|(_, blocks)| !blocks.is_empty()).count();
+    (2..=MAX_COLUMNS).contains(&filled)
+        && row.len() <= MAX_COLUMNS
+        && row.iter().all(|(_, blocks)| short(blocks))
+}
+
+fn table_rows(group: &Handle, style: &Span, depth: usize) -> Vec<RowCells> {
     let children = group.children.borrow().clone();
     children
         .iter()
@@ -767,7 +853,7 @@ fn table_rows(group: &Handle, style: &Span, depth: usize) -> Vec<Vec<(bool, Vec<
         .collect()
 }
 
-fn row_cells(row: &Handle, style: &Span, depth: usize) -> Vec<(bool, Vec<Block>)> {
+fn row_cells(row: &Handle, style: &Span, depth: usize) -> RowCells {
     let children = row.children.borrow().clone();
     children
         .iter()
@@ -860,9 +946,188 @@ fn element_name(node: &Handle) -> Option<&str> {
 
 fn hidden_node(node: &Handle) -> bool {
     match &node.data {
-        Data::Element { attrs, .. } => is_hidden(&attrs.borrow()),
+        Data::Element { attrs, .. } => {
+            let attrs = attrs.borrow();
+            is_hidden(&attrs) || (has_no_size(&attrs) && !resizes_content(node))
+        }
         _ => false,
     }
+}
+
+/// The declarations of an inline style, lower case, without white space and `!important`.
+fn declarations(attrs: &[Attribute]) -> Vec<(String, String)> {
+    attr(attrs, "style")
+        .unwrap_or_default()
+        .split(';')
+        .filter_map(|decl| {
+            let (name, value) = decl.split_once(':')?;
+            let value: String = value.chars().filter(|c| !c.is_whitespace()).collect();
+            let value = value.to_ascii_lowercase();
+            Some((
+                name.trim().to_ascii_lowercase(),
+                value.trim_end_matches("!important").to_owned(),
+            ))
+        })
+        .collect()
+}
+
+fn is_zero(value: &str) -> bool {
+    let number = value.trim_end_matches(|c: char| c.is_ascii_alphabetic() || c == '%');
+    number.parse::<f32>().is_ok_and(|n| n == 0.0)
+}
+
+/// The font size of an inline style is zero: its text is there for filters, not for the reader.
+fn has_no_size(attrs: &[Attribute]) -> bool {
+    declarations(attrs)
+        .iter()
+        .rfind(|(name, _)| name == "font-size")
+        .is_some_and(|(_, value)| is_zero(value))
+}
+
+/// Whether anything inside an element without a font size may still show: an image, or an element with a size
+/// (or a class, which can set one) of its own. Layouts set `font-size: 0` on containers to close gaps.
+fn resizes_content(node: &Handle) -> bool {
+    let mut stack: Vec<Handle> = node.children.borrow().clone();
+    while let Some(next) = stack.pop() {
+        if let Data::Element { name, attrs, .. } = &next.data {
+            let attrs = attrs.borrow();
+            let sized = declarations(&attrs)
+                .iter()
+                .any(|(name, value)| (name == "font-size" || name == "font") && !is_zero(value));
+            if sized
+                || attr(&attrs, "class").is_some()
+                || attr(&attrs, "size").is_some()
+                || &*name.local == "img"
+            {
+                return true;
+            }
+            stack.extend(next.children.borrow().iter().cloned());
+        }
+    }
+    false
+}
+
+/// `style` with what an element's inline CSS says about weight and strike-through.
+fn css_style(attrs: &[Attribute], style: &Span) -> Span {
+    let mut style = style.clone();
+    for (name, value) in declarations(attrs) {
+        match name.as_str() {
+            "font-weight" => match value.as_str() {
+                "bold" | "bolder" | "600" | "700" | "800" | "900" => style.bold = true,
+                "normal" | "lighter" | "100" | "200" | "300" | "400" | "500" => style.bold = false,
+                _ => {}
+            },
+            "text-decoration" | "text-decoration-line" if value.contains("line-through") => {
+                style.strike = true;
+            }
+            _ => {}
+        }
+    }
+    style
+}
+
+/// Whether CSS puts space around an inline element.
+fn is_boxed(attrs: &[Attribute]) -> bool {
+    declarations(attrs).iter().any(|(name, value)| {
+        (name.starts_with("padding") || name.starts_with("margin"))
+            && value.contains(|c: char| ('1'..='9').contains(&c))
+    })
+}
+
+/// A name for a link that shows only images without alt text (or nothing, but names itself), which would be lost.
+fn unnamed_link(node: &Handle, attrs: &[Attribute]) -> Option<String> {
+    let mut image = false;
+    let mut stack: Vec<Handle> = node.children.borrow().clone();
+    while let Some(next) = stack.pop() {
+        match &next.data {
+            Data::Text(text) if is_visible(&text.borrow()) => return None,
+            Data::Element { name, attrs, .. } if !hidden_node(&next) => {
+                let attrs = attrs.borrow();
+                if &*name.local == "img" {
+                    let cid = attr(&attrs, "src").and_then(content_id).is_some();
+                    if cid || attr(&attrs, "alt").is_some_and(is_visible) {
+                        return None;
+                    }
+                    // Not a spacer or a tracking pixel.
+                    let tiny = |side| {
+                        attr(&attrs, side)
+                            .and_then(|v| v.trim().trim_end_matches("px").parse::<f32>().ok())
+                            .is_some_and(|n| n <= 3.0)
+                    };
+                    image |= !tiny("width") && !tiny("height");
+                }
+                stack.extend(next.children.borrow().iter().cloned());
+            }
+            _ => {}
+        }
+    }
+    ["aria-label", "title"]
+        .iter()
+        .filter_map(|name| attr(attrs, name))
+        .map(str::trim)
+        .find(|name| is_visible(name))
+        .map(str::to_owned)
+        .or_else(|| image.then(|| "image".to_owned()))
+}
+
+/// The number of a `tel:` or `sms:` target, if the link's text doesn't show it.
+fn unseen_number(node: &Handle) -> impl FnOnce(&str) -> Option<String> + '_ {
+    |href| {
+        let (scheme, number) = href.trim().split_once(':')?;
+        if !["tel", "sms"]
+            .iter()
+            .any(|s| scheme.eq_ignore_ascii_case(s))
+        {
+            return None;
+        }
+        let digits = |text: &str| -> String { text.chars().filter(char::is_ascii_digit).collect() };
+        let number = number.split(['?', ';']).next()?.trim();
+        let valid = number.len() <= 32
+            && number
+                .chars()
+                .all(|c| c.is_ascii_digit() || "+-.() *#".contains(c));
+        let wanted = digits(number);
+        // The text may leave out the country code, or spell the last digits (`1-844-323-EBOX`).
+        let shown = digits(&text_content(node));
+        let known = shown.len() >= 6 && (wanted.contains(&shown) || shown.contains(&wanted));
+        (valid && !wanted.is_empty() && !known && !shown.contains(&wanted))
+            .then(|| number.to_owned())
+    }
+}
+
+/// Raised digits, which would run into the number before them: the cents of a price after a point, others as
+/// superscript characters. `None` for anything else.
+fn raised_digits(node: &Handle, flow: &Flow) -> Option<String> {
+    let text = text_content(node);
+    let text = text.trim();
+    let linked = node
+        .children
+        .borrow()
+        .iter()
+        .any(|child| element_name(child) == Some("a"));
+    if linked || text.is_empty() || text.len() > 3 || !text.chars().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    let mut before: Vec<char> = flow
+        .spans
+        .iter()
+        .rev()
+        .flat_map(|s| s.text.chars().rev())
+        .take(16)
+        .collect();
+    before.reverse();
+    let before: String = before.into_iter().collect();
+    let amount = before.trim_end_matches(|c: char| c.is_ascii_digit() || c == ',');
+    let is_price = amount.len() < before.len()
+        && before.ends_with(|c: char| c.is_ascii_digit())
+        && amount.trim_end().ends_with(['$', '€', '£', '¥']);
+    if is_price && text.len() == 2 {
+        return Some(format!(".{text}"));
+    }
+    const RAISED: [char; 10] = ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
+    text.chars()
+        .map(|c| RAISED.get(usize::try_from(c.to_digit(10)?).ok()?).copied())
+        .collect()
 }
 
 fn attr<'a>(attrs: &'a [Attribute], name: &str) -> Option<&'a str> {
@@ -873,22 +1138,23 @@ fn attr<'a>(attrs: &'a [Attribute], name: &str) -> Option<&'a str> {
 }
 
 /// `hidden`, or an inline style that hides the element (`display: none`, `visibility: hidden`,
-/// Outlook's `mso-hide: all`).
+/// Outlook's `mso-hide: all`, `opacity: 0`, a clipped height of 0).
 fn is_hidden(attrs: &[Attribute]) -> bool {
     if attr(attrs, "hidden").is_some() {
         return true;
     }
-    attr(attrs, "style").is_some_and(|style| {
-        let style: String = style
-            .chars()
-            .filter(|c| !c.is_whitespace())
-            .collect::<String>()
-            .to_ascii_lowercase();
-        style.split(';').any(|decl| {
-            let decl = decl.trim_end_matches("!important");
-            matches!(decl, "display:none" | "visibility:hidden" | "mso-hide:all")
+    let declarations = declarations(attrs);
+    let clipped = declarations
+        .iter()
+        .any(|(name, value)| name == "overflow" && value == "hidden");
+    declarations
+        .iter()
+        .any(|(name, value)| match (name.as_str(), value.as_str()) {
+            ("display", "none") | ("visibility", "hidden") | ("mso-hide", "all") => true,
+            ("opacity", value) => is_zero(value),
+            ("max-height" | "height", value) => clipped && is_zero(value),
+            _ => false,
         })
-    })
 }
 
 /// The `Content-ID` an image source names (`cid:…`, without angle brackets).
@@ -903,8 +1169,9 @@ fn content_id(src: &str) -> Option<String> {
 }
 
 /// The link target if it is one dail opens: `http`, `https` or `mailto`, without control
-/// characters.
-fn safe_link(href: &str) -> Option<String> {
+/// characters. Line breaks and tabs are removed first, as browsers do: senders wrap long targets.
+pub(crate) fn safe_link(href: &str) -> Option<String> {
+    let href = href.replace(['\n', '\r', '\t'], "");
     let href = href.trim();
     let lower = href.get(..8).unwrap_or(href).to_ascii_lowercase();
     let allowed = ["https://", "http://", "mailto:"]
@@ -1032,9 +1299,17 @@ mod tests {
         // The outer table of the second one holds a table and a paragraph in one cell: layout.
         // The inner one is a data table.
         let all: Vec<String> = layout.blocks.iter().map(para).collect();
-        assert_eq!(all[..2], ["Hi", "there"]);
-        assert!(matches!(&layout.blocks[2], Block::Table { rows } if rows[0].len() == 2));
-        assert_eq!(all[3..], ["c", "only column"]);
+        // Two one-row tables one after the other are one table.
+        assert!(
+            matches!(&layout.blocks[0], Block::Table { rows } if rows.len() == 2 && rows[0].len() == 2)
+        );
+        assert_eq!(all[1..], ["c", "only column"]);
+        // A layout row of long cells is two columns of text.
+        let long = "word ".repeat(40);
+        let columns = html_document(&format!(
+            "<table role=presentation><tr><td>{long}</td><td>{long}</td></tr></table>"
+        ));
+        assert_eq!(columns.blocks.len(), 2);
     }
 
     #[test]
@@ -1105,6 +1380,61 @@ mod tests {
     }
 
     #[test]
+    fn meaning_that_only_css_or_position_carries_is_kept() {
+        let one = |html: &str| match html_document(html).blocks.as_slice() {
+            [Block::Paragraph { spans }] => spans.clone(),
+            other => unreachable!("{other:?}"),
+        };
+        assert_eq!(
+            text(&one("<sup>$</sup>39<sup><span>99</span></sup>")),
+            "$39.99"
+        );
+        assert_eq!(text(&one("CA$1,299<sup>00</sup>")), "CA$1,299.00");
+        assert_eq!(text(&one("10 m<sup>2</sup>, 5<sup>th</sup>")), "10 m², 5th");
+        let price = one(
+            "<span style='text-decoration: line-through'>$9</span> <b style='font-weight:400'>$5</b>",
+        );
+        assert!(price[0].strike && !price[1].bold, "{price:?}");
+        // Buttons, unnamed images, phone numbers, wrapped targets.
+        assert_eq!(
+            text(&one(
+                "Change?<a href='https://a.example' style='padding:0 4px'>Move</a>or"
+            )),
+            "Change? Move or"
+        );
+        let image = one("<a href='https://a.exa\nmple/b'><img src=x></a>");
+        assert_eq!(
+            (text(&image).as_str(), image[0].link.as_deref()),
+            ("[image]", Some("https://a.example/b"))
+        );
+        assert_eq!(
+            text(&one(
+                "a<a href='https://t.example'><img src=x width=1 height=1></a>"
+            )),
+            "a"
+        );
+        assert_eq!(
+            text(&one("<a href='tel:+15145550100'>Call us</a>")),
+            "Call us (+15145550100)"
+        );
+        assert_eq!(
+            text(&one("<a href='tel:+15145550100'>514-555-0100</a>")),
+            "514-555-0100"
+        );
+        // Text of no size is for filters; a container of no size only closes gaps.
+        assert_eq!(
+            text(&one("99<span style='font-size:0'>x</span> Bank")),
+            "99 Bank"
+        );
+        assert_eq!(
+            text(&one(
+                "<div style='font-size:0px'><p style='font-size:14px'>y</p></div>"
+            )),
+            "y"
+        );
+    }
+
+    #[test]
     fn deep_nesting_is_reduced_to_text() {
         let html = format!(
             "{}deep{}",
@@ -1113,6 +1443,26 @@ mod tests {
         );
         let doc = html_document(&html);
         assert_eq!(doc.blocks.iter().map(para).collect::<Vec<_>>(), ["deep"]);
+        // On a test thread's 2 MB stack, and shallow enough for JSON readers.
+        for (open, close) in [
+            ("<table><tr><td>", "</td></tr></table>"),
+            ("<ul><li>", "</li></ul>"),
+            ("<blockquote>", "</blockquote>"),
+            ("<div class=gmail_quote>", "</div>"),
+        ] {
+            let html = format!("{}deep{}", open.repeat(1000), close.repeat(1000));
+            let doc = html_document(&html);
+            let json = serde_json::to_string(&doc).unwrap();
+            assert!(json.contains("deep"), "{open}");
+            assert_eq!(serde_json::from_str::<Document>(&json).unwrap(), doc);
+            assert!(crate::markdown::document_markdown(&doc).contains("deep"));
+        }
+        // Links in newsletters nest this deep.
+        let html = format!(
+            "{}<a href='https://a.example'>x</a>",
+            "<table><tr><td>".repeat(24)
+        );
+        assert_eq!(html_document(&html).links(), ["https://a.example"]);
     }
 
     #[test]

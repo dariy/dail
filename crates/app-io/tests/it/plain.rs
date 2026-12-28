@@ -179,7 +179,7 @@ fn signatures_and_quotes_fold() {
 #[test]
 fn html_links_are_numbered_too() {
     let raw = b"Content-Type: text/html\r\n\r\n<p><a href=\"https://example.org/x\">Check activity</a> or <a href=\"https://example.org/y\">https://example.org/y</a></p>";
-    let (_, doc) = app_io::mime::parse_message_with_document(raw);
+    let doc = app_io::mime::parse_message_with_documents(raw).1.shown;
     let notes = doc.unwrap().notes();
     assert_eq!(notes.len(), 2);
     assert_eq!(notes[0].title, "Check activity");

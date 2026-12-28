@@ -21,6 +21,7 @@ use crate::link::Device;
 use crate::mailbox::Mailbox;
 use crate::message::{Envelope, Thread};
 use crate::ops::PendingOp;
+use crate::shared::SharedMap;
 use crate::state::{AppState, Settings, StatusState};
 use crate::synced::SyncedState;
 
@@ -57,24 +58,60 @@ impl<K: Hash + Eq, V> Default for MapDiff<K, V> {
 impl<K: Hash + Eq + Clone, V: PartialEq + Clone> MapDiff<K, V> {
     /// The change from `old` to `new`.
     pub fn diff(old: &IndexMap<K, V>, new: &IndexMap<K, V>) -> Self {
-        let remove: Vec<K> = old
-            .keys()
-            .filter(|key| !new.contains_key(*key))
+        Self::between(
+            old.keys(),
+            new.iter(),
+            |key| old.contains_key(key),
+            |key| new.contains_key(key),
+            |key| old.get(key) == new.get(key),
+        )
+    }
+
+    /// [`MapDiff::diff`] of two shared maps: nothing is walked when they are one table, and an
+    /// entry they share is not compared (ADR 0019).
+    pub fn diff_shared(old: &SharedMap<K, V>, new: &SharedMap<K, V>) -> Self {
+        if old.ptr_eq(new) {
+            return Self::default();
+        }
+        Self::between(
+            old.keys(),
+            new.iter(),
+            |key| old.contains_key(key),
+            |key| new.contains_key(key),
+            |key| old.same_entry(new, key),
+        )
+    }
+
+    fn between<'a>(
+        old_keys: impl Iterator<Item = &'a K> + Clone,
+        new: impl Iterator<Item = (&'a K, &'a V)> + Clone,
+        in_old: impl Fn(&K) -> bool,
+        in_new: impl Fn(&K) -> bool,
+        same: impl Fn(&K) -> bool,
+    ) -> Self
+    where
+        K: 'a,
+        V: 'a,
+    {
+        let remove: Vec<K> = old_keys
+            .clone()
+            .filter(|key| !in_new(key))
             .cloned()
             .collect();
         let upsert: IndexMap<K, V> = new
-            .iter()
-            .filter(|(key, value)| old.get(*key) != Some(*value))
+            .clone()
+            .filter(|(key, _)| !same(key))
             .map(|(key, value)| (key.clone(), value.clone()))
             .collect();
         // The order `apply` gives without `order`: the kept keys in their old order, then the
         // new keys in their new order.
-        let kept = old.keys().filter(|key| new.contains_key(*key));
-        let added = new.keys().filter(|key| !old.contains_key(*key));
-        let order = if kept.chain(added).eq(new.keys()) {
+        let new_keys = new.map(|(key, _)| key);
+        let kept = old_keys.filter(|key| in_new(key));
+        let added = new_keys.clone().filter(|key| !in_old(key));
+        let order = if kept.chain(added).eq(new_keys.clone()) {
             None
         } else {
-            Some(new.keys().cloned().collect())
+            Some(new_keys.cloned().collect())
         };
         Self {
             upsert,
@@ -106,6 +143,19 @@ impl<K: Hash + Eq + Clone, V: PartialEq + Clone> MapDiff<K, V> {
             // Keys the order does not name (none, for a diff of this map) stay at the end.
             reordered.extend(map.drain(..));
             *map = reordered;
+        }
+    }
+
+    /// [`MapDiff::apply`] to a shared map. An empty change copies nothing.
+    pub fn apply_shared(&self, map: &mut SharedMap<K, V>) {
+        for key in &self.remove {
+            map.shift_remove(key);
+        }
+        for (key, value) in &self.upsert {
+            map.insert(key.clone(), value.clone());
+        }
+        if let Some(order) = &self.order {
+            map.reorder(order);
         }
     }
 }
@@ -181,8 +231,8 @@ impl StateDiff {
         Self {
             accounts: MapDiff::diff(&old.accounts, accounts),
             mailboxes: MapDiff::diff(&old.mailboxes, mailboxes),
-            messages: MapDiff::diff(&old.messages, messages),
-            threads: MapDiff::diff(&old.threads, threads),
+            messages: MapDiff::diff_shared(&old.messages, messages),
+            threads: MapDiff::diff_shared(&old.threads, threads),
             drafts: MapDiff::diff(&old.drafts, drafts),
             outbox: MapDiff::diff(&old.outbox, outbox),
             approvals: MapDiff::diff(&old.approvals, approvals),
@@ -230,8 +280,8 @@ impl StateDiff {
     pub fn apply(&self, state: &mut AppState) {
         self.accounts.apply(&mut state.accounts);
         self.mailboxes.apply(&mut state.mailboxes);
-        self.messages.apply(&mut state.messages);
-        self.threads.apply(&mut state.threads);
+        self.messages.apply_shared(&mut state.messages);
+        self.threads.apply_shared(&mut state.threads);
         self.drafts.apply(&mut state.drafts);
         self.outbox.apply(&mut state.outbox);
         self.approvals.apply(&mut state.approvals);

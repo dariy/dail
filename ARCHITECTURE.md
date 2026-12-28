@@ -196,8 +196,8 @@ AccountId, MailboxId, MessageId, ThreadId, DraftId, OpId, ApprovalId, RuleId, Re
 pub struct AppState {
     pub accounts:  IndexMap<AccountId, Account>,
     pub mailboxes: IndexMap<MailboxId, Mailbox>,
-    pub messages:  IndexMap<MessageId, Envelope>,     // metadata only; bodies via Store
-    pub threads:   IndexMap<ThreadId, Thread>,
+    pub messages:  SharedMap<MessageId, Envelope>,    // metadata only; bodies via Store. SharedMap (shared.rs, ADR 0019):
+    pub threads:   SharedMap<ThreadId, Thread>,        // an ordered map; a clone shares what did not change; JSON as IndexMap
     pub drafts:    IndexMap<DraftId, Draft>,
     pub outbox:    IndexMap<OpId, PendingOp>,          // remote ops not yet confirmed
     pub approvals: IndexMap<ApprovalId, ApprovalRequest>, // agent sends awaiting the user
@@ -426,9 +426,9 @@ messages shown in a mailbox as one undo step; redo plans again over the restored
   `SearchResults{account, mailbox, uid_validity, search, started_ms, mailboxes, envelopes}`, `SearchFailed{account, mailbox, search, started_ms, mailboxes, error}`,
   `KeywordsRefused{account, path}` (MISC-4), `SettingsRead{account, copy?, document?}`, `SettingsWritten{account}`, `SettingsFailed{account, write, error}` (SET-2), `FolderManaged{account, action}`, `FolderFailed{account, action, error}` (both list the account's folders again; a
   failure stays in `SyncStatus.folder_error` until a folder change succeeds — listings don't clear it), `Persisted`, `PersistFailed{error}`. JSON form: `{"event": "<name>", "args": {…}}`.
-- **`Effect`** — a request to the world: `VerifyAccount{account, login, imap, smtp, secret}`, `ListMailboxes{account, imap: ImapLogin}`, `FetchEnvelopes{account, mailbox, path, imap, uid_validity?, since_uid?, limit}`,
+- **`Effect`** — a request to the world: `VerifyAccount{account, login, imap, smtp, secret}`, `ListMailboxes{account, imap: ImapLogin}`, `FetchEnvelopes{account, mailbox, path, imap, uid_validity?, since_uid?, limit, class?}`,
   `ResyncFlags{account, mailbox, path, imap, uid_validity, from_uid, to_uid, changed_since?}`,
-  `FetchBody{account, message, path, imap, uid_validity, uid}`, `RunRemoteOp{op, account, imap, steps: Vec<RemoteStep>}`, `InspectAttachment{draft, path}`, `ReadDraft{draft, message, blob}` (MISC-44: the stored draft's text and `Bcc`, `app_io::mime::draft_text`; MISC-44d: its attachments, inline `cid:` parts included, `app_io::mime::draft_attachments`, written with safe names under the profile's `draft-files/<draft>/` by `app_sync::draft_files` (the fake: `/draft-files/<draft>/` in its file system); only their paths, names, sizes and types reach the core; a write failure, or attachments without a `draft-files` folder, reports `DraftReadFailed`; folders no draft names are swept when `dail` or the mobile host opens a profile), `SaveAttachments{message, blob, parts, dir}`, `SaveDraft{draft, account, imap, path, revision, message: OutgoingMessage}`,
+  `FetchBody{account, message, path, imap, uid_validity, uid, class?}` (`class` ADR 0018: `interactive` left out; `FetchEnvelopes`' default is `maintenance`), `DropPreloads{account, messages}` (ADR 0018: handled by the account's lane when queued, never on a server), `PromoteEnvelopes{account, mailbox}` (FLOW-18: the same, raises the mailbox's queued `FetchEnvelopes` to `interactive`), `RunRemoteOp{op, account, imap, steps: Vec<RemoteStep>}`, `InspectAttachment{draft, path}`, `ReadDraft{draft, message, blob}` (MISC-44: the stored draft's text and `Bcc`, `app_io::mime::draft_text`; MISC-44d: its attachments, inline `cid:` parts included, `app_io::mime::draft_attachments`, written with safe names under the profile's `draft-files/<draft>/` by `app_sync::draft_files` (the fake: `/draft-files/<draft>/` in its file system); only their paths, names, sizes and types reach the core; a write failure, or attachments without a `draft-files` folder, reports `DraftReadFailed`; folders no draft names are swept when `dail` or the mobile host opens a profile), `SaveAttachments{message, blob, parts, dir}`, `SaveDraft{draft, account, imap, path, revision, message: OutgoingMessage}`,
   `DeleteDraft{draft, account, imap, path, message_id}`, `SearchMailbox{account, mailbox, path, imap, search, started_ms, mailboxes, query: Query, gmail_raw, limit}`,
   `SmtpSend{draft, account, smtp: SmtpLogin, message: OutgoingMessage,
   sent_copy?: SentCopy{imap, path}}`, `StoreSecret{account, secret, value: Secret}`,
@@ -654,8 +654,8 @@ session wraps one in `RemoteBackend` (`Session::open_remote`, §5.6). Besides `e
 `load_state()` it offers `get_blob(id)`: the core can't read blobs, so `Session::submit` resolves the body references
 (`body: {state: "fetched", blob}`) of a `get_thread`/`get_message` receipt with `include_body` itself (`app_sync::bodies`): it
 parses each blob with `app_io::mime::parse_message` and puts `{text, text_source, attachments}` into the message's
-`untrusted_content.body`, dropping the blob ID. A `get_thread` with `rich_body` also gets the `document` of each HTML body
-(`parse_message_with_document`, §6); agents don't ask for it, `text` holds the same content. The bodies are attached
+`untrusted_content.body`, dropping the blob ID. A `get_thread` with `rich_body` also gets the `document` of each body, and the
+`plain_document` of a message sent in both versions (`parse_message_with_documents`, §6); agents don't ask for it, `text` holds the same content. The bodies are attached
 after the engine answered, in the caller's task, so the engine loop never waits for them; each parse runs on a blocking
 thread (`spawn_blocking`), never on an async worker, and its result is kept in the session's `BodyCache` (shared by
 every `SessionClient`) by blob ID and `rich` (FLOW-11). Blobs are content-addressed, so an entry never goes stale, and
@@ -699,6 +699,19 @@ same UIDVALIDITY (`CachedSession::examined`, set only by `imap::fetch_body`, cle
 the session and with every new session). Only `FetchBody` may skip them: its empty answer is an error, so a dead
 connection fails it and the retry on a fresh session (with `EXAMINE`) fetches the body, and a message that is gone is
 still reported as gone.
+*The connection for the user* (FLOW-18): beside the shared session and the IDLE watch, `LiveBackend` keeps a third
+session per account (`LiveBackend.user`) for the effects the user waits on, so a step that runs on the shared one (a
+backfill batch, a round's fetch) never delays an open. It runs exactly the effects that are interactive and pass
+(`Effect::class`, `Effect::passes`: today an interactive `FetchBody` or `FetchEnvelopes`, and `SearchMailbox`), one at a
+time; writes and everything else stay on the shared session in the lane's order. It is opened on first use like the
+shared one (login, then QRESYNC if offered, the 30 s `NOOP` skip and the retry once on a fresh session), and logged out
+and dropped after `live::INTERACTIVE_IDLE` (5 min) without use (`close_idle`, a task per open connection that sleeps on
+tokio's time, so paused-time tests drive it). It is not opened where the server's documented limit
+(`PresetProfile::imap_connections`, §5.3) is below 3, the most dail opens per account. If the server refuses it, the
+effect runs on the shared session instead (next, before the result of a shared step it overlapped; else back in the
+lane's queue, first); the account then gets no connection for the user
+until `INTERACTIVE_IDLE` has passed since the refusal. Other backends have none (`Backend::runs_beside` is `false` by
+default).
 Mail-effect failures are reported as `SyncFailed` events, never with the password in the message. A string in a
 command line is either a mailbox name (async-imap refuses CR/LF in those) or quoted with `imap::quoted` (`"` and `\`
 escaped, control characters replaced by spaces), so neither a search query nor a Message-ID can end the line and inject
@@ -716,21 +729,41 @@ shutdown waits for all of them. `ScheduleTick` and `WatchMailbox` effects run co
 watches wait for the world). A failed
 effect becomes `Effect::failure_event(error)` and is ingested like any other event. So does an effect whose backend
 panics (STORE-4): `run_effect` catches the unwind, logs the panic's text and reports `ERR201` with a fixed reason, and
-the lane's worker keeps running. Within a lane only `FetchBody` changes place (`session::LaneQueue`, three tiers,
-each first in, first out): a body the user waits on (`background: false`, FLOW-1) runs before everything else queued,
-a pre-load (`background: true`, MISC-29) after it. A body fetch is read-only (`BODY.PEEK[]`, UIDVALIDITY checked) and
-its result merges the same in any order; every other effect keeps the lane's order, which draft deletes, the op queue
-and the modseq rule (§5.2 step 3) rely on. A lane keeps one `FetchBody` per message (FLOW-2; the same account, message,
-path, UIDVALIDITY and UID), queued or running, in the higher tier: a foreground fetch replaces a queued pre-load of its
-message, and a fetch of a message already queued in the foreground or running is dropped, as that one's `BodyFetched`
-answers both. The worker takes new effects while one runs, so it sees a duplicate of the running fetch. Every effect a
-lane takes reports to the engine loop once, a dropped one with no events, so the loop's count of effects in flight
+the lane's worker keeps running. Within a lane the order is chosen by class (ADR 0018, `session::LaneQueue`). Every
+effect has a class chosen by the engine (`Effect::class`: `interactive`, `soon`, `maintenance`, `bulk`; `FetchBody`
+and `FetchEnvelopes` carry theirs by cause) and may or may not pass earlier effects (`Effect::passes`: only the
+read-only ones whose results merge in any order: `FetchBody`, `SearchMailbox`, `SearchIndex`, and an interactive
+`FetchEnvelopes`). A pick looks at the oldest queued effect that does not pass and at every effect that passes, and
+takes the highest class, the oldest among equals: so an open thread's body or the mailbox just opened runs before a
+round's fetches, and every other effect keeps the lane's order, which draft deletes, the op queue and the modseq rule
+(§5.2 step 3) rely on. After 8 picks in a row that passed over the oldest candidate (`FAIR_TURN`), the next pick takes
+it, so bulk and maintenance work waits at most 8 steps. A lane keeps one `FetchBody` per message (FLOW-2; the same
+account, message, path, UIDVALIDITY and UID), queued or running: a new fetch of a queued message keeps the queued one
+and its place, raises its class to the higher of the two and is dropped; a fetch of the running message is dropped, as
+that one's `BodyFetched` answers both. A `DropPreloads` is never queued: it removes the queued fetches of its messages
+of class `soon` or lower (a running one is not stopped, a promoted one stays) and is dropped itself; the backends
+treat one they receive as a no-op. A `PromoteEnvelopes{account, mailbox}` (FLOW-18) is not queued either: it raises the
+queued `FetchEnvelopes` of the mailbox to `interactive` (class and `passes` both), leaves a running one alone, and is
+dropped itself. Beside the effect picked for the shared session, the worker gives the oldest queued effect that is
+interactive and passes to the connection for the user when the backend has one (`LaneQueue::pop_beside`,
+`Backend::execute_beside`); such an effect may run before every other, so no order breaks, and its result reports when
+it ends. Ordering is kept by one rule: a shared result that is ready while an effect runs beside is held, and the next
+shared effect waits, until that effect has reported; a beside result is never held. A read declined while a shared
+step runs or its result is held runs next on the shared session and reports before that result. So every read
+that overlapped a shared step reports before that step, as if it had run first: the modseq rule (§5.2 step 3), the
+pending flags a search's result is overlaid with until its op reports (`with_pending_flags`), and FLOW-9's early fetch
+before the listing hold. A body fetch running there counts as running for FLOW-2's rule. The worker takes new effects while one runs, so it sees a duplicate of the running
+fetch. Every effect a lane takes reports to the engine loop once, a dropped one with no events, so the loop's count of
+effects in flight
 stays right. `Session::flush()` waits until all
 effects but timers and watches (and the effects they cause) have been ingested; `shutdown()` ingests `Closing` (unsaved drafts are saved
 now), flushes, then stops the engine task.
 `Ctx` is built from injected `Clock` (`SystemClock`, `VirtualClock` on tokio's paused time for tests) and `SeedSource`
 (`RandomSeeds`, deterministic `CounterSeeds`). State changes are published on a `watch` channel (`Session::subscribe`); its
 first value is the engine's state after `Engine::new` (which re-queues running ops and cancels sends from before a restart).
+Publishing copies no mail (ADR 0019): the published state shares `messages` and `threads` with the engine's until the next
+write, which copies the table of pointers and the entry it writes. `AppState::changed_since` decides whether an input
+is published: those two by pointer, the other fields by value. An input that changes nothing wakes no subscriber.
 
 ### 5.2 Sync model (MVP)
 1. `LIST` with SPECIAL-USE gives mailboxes and roles. Roles fall back to the preset mapping and then to name heuristics.
@@ -762,32 +795,58 @@ first value is the engine's state after `Engine::new` (which re-queues running o
    commands), collects `VANISHED` with or without `(EARLIER)`, clipped to the range and merged, and reports them as
    `vanished` ranges (never walked: a server may send `1:4294967295`); if the queue is full after the fetch, a response may
    be lost, and it searches as with CONDSTORE. The modseq is stored only from a successful resync that covered every
-   cached message of the mailbox: an account's effects run in order, so a message outside the range was fetched before
-   the resync's `SELECT` and merged after the resync was emitted, and a change in between would lie below the new modseq
+   cached message of the mailbox: the lane reports each result before the next effect starts, a fetch queued before the
+   resync still runs before it (the resync and every effect that does not pass keep their order, ADR 0018), and a
+   fetch that passes the resync also runs before its `SELECT`, or beside it on the connection for the user (FLOW-18),
+   whose result then reports first: the lane holds the resync's result until it has; so a message outside the range was fetched before the
+   resync's `SELECT` and merged after the resync was emitted, and a change in between would lie below the new modseq
    forever (a stale flag, with QRESYNC a message that never goes). Then the old modseq stays; a failed resync never skips
    changes; a new UIDVALIDITY forgets it.
 4. Bodies are lazy: `FetchBody` runs when a thread is opened (`open_thread`, which records it in `status.bodies_in_flight`;
    FLOW-3: what shows first is fetched first, by the reader's own rule, `listing::is_expanded`: the expanded messages'
-   missing bodies newest first in the foreground, asked again while in flight (FLOW-2), then the collapsed ones newest
-   first as background pre-loads, which skip a body in flight), when `expand_messages` shows a message without a body
-   (a foreground fetch, also while in flight), for
-   `get_thread`/`get_message` with `include_body` (a Query: the download is not recorded, but one already in flight is not
-   repeated) and as a prefetch of the newest 20 unread INBOX messages
+   missing bodies newest first as `interactive`, asked again while in flight (FLOW-2), then the collapsed ones newest
+   first as `soon` pre-loads, which skip a body in flight), when `expand_messages` shows a message without a body
+   (an interactive fetch, also while in flight), for
+   `get_thread`/`get_message` with `include_body` (a Query: the download is not recorded; one already in flight is asked
+   again as `interactive`, ADR 0018) and as a prefetch of the newest 20 unread INBOX messages
    without a body after each INBOX `EnvelopesFetched`. Navigation pre-loads too (MISC-29, `engine/preload.rs`): after
    `select_threads` and `open_thread`, the selected thread, the 3 rows ahead in the direction of travel and the 1 row
    behind; after `open_mailbox` and `open_unified_inbox`, the first 3 rows; at most 8 messages per navigation, newest
-   message of a thread first. Prefetch and pre-load effects carry `background: true`: each account's worker in
-   `app-sync` runs them only when nothing else is queued on its lane. A body the user waits on (`background: false`)
-   goes the other way (FLOW-1): the worker runs it before every other effect queued on the lane, behind only the one
-   already running, so an open thread's body never waits for a sync's fetches and ops (§5.1, *Effect execution*). An
-   open of a message whose pre-load still waits promotes it (FLOW-2): `open_thread` (for an expanded message) and
-   `expand_messages` emit the foreground fetch even
-   while the body is in flight, and the lane keeps one fetch per message, the foreground one. A second answer for a
+   message of a thread first. The rows it walks (`listing::visible_threads`, ~4 ms at 20k threads) are kept between
+   navigations (FLOW-20, `engine/preload.rs` `KeptListing`, derived and never serialized), keyed by the view's `mailbox`,
+   `unified`, `search` and `filter` and by an epoch that `dispatch` and `ingest` bump before and after every input but
+   opening a list and the navigation inside it (`open_mailbox`, `open_unified_inbox`, `select_threads`,
+   `check_threads`, `uncheck_threads`, `open_thread`, `close_thread`, `expand_messages`, `collapse_messages`,
+   `show_body_as`, `focus_pane`), a body that arrives or fails while no row can depend on it (no search, no attachments filter), and
+   the bookkeeping that cannot change a row (`persisted`, `persist_failed`, `network_changed`, `device_seen`); debug
+   builds check every reuse against a fresh listing, and `Engine::listing_builds` counts the listings. The engine
+   gives each `FetchBody` its class by cause (ADR 0018): `interactive` for the bodies the reader shows (`open_thread`'s
+   expanded messages, `expand_messages`), `get_thread`/`get_message` with `include_body` and `edit_draft`'s load;
+   `soon` for navigation pre-loads, the collapsed messages of the open thread and a reply's original; `maintenance`
+   for the unread INBOX pre-load. The lane runs higher classes first (§5.1, *Effect execution*), so an open thread's
+   body never waits for a sync's fetches and ops, and pre-loads around the selection go before maintenance. An open of
+   a message whose pre-load still waits promotes it (FLOW-2): `open_thread` (for an expanded message) and
+   `expand_messages` emit the interactive fetch even while the body is in flight, and the lane raises the queued one.
+   *Dropping pre-loads* (FLOW-17): the engine keeps the messages the last navigation pre-loaded (`Engine::preloaded`,
+   derived, never serialized; not the unread pre-load). Each navigation (`open_mailbox`, `open_unified_inbox`,
+   `select_threads`, `open_thread`) keeps those it pre-loads again and still in flight, and for the rest that are in
+   flight and not in the open thread emits one `DropPreloads{account, messages}` per account and takes them out of
+   `status.bodies_in_flight` at once; a later navigation asks again, and a fetch that ran anyway reports a
+   `BodyFetched` the engine accepts. A message the reader shows, a reply quotes or a draft loads leaves the set
+   (`tests/replay/drop_preloads.jsonl`). The mailbox just opened is fetched as `interactive` (`open_mailbox`'s refresh,
+   `sync_now`'s early fetch, `tests/replay/open_during_round.jsonl`); polls, rounds and resyncs stay `maintenance`.
+   An `open_mailbox` of a stale mailbox whose fetch is in flight already (a round's, after `MailboxesListed`) emits no
+   second fetch but `PromoteEnvelopes{account, mailbox}` (FLOW-18, `tests/replay/promote_envelopes.jsonl`), and the lane
+   raises the queued fetch to `interactive`, which then passes the round's work and runs on the connection for the user
+   (§5.1); state does not change. Bodies are: `edit_draft`
+   and `get_thread`/`get_message` with `include_body` ask again as `interactive` while the body is in flight, a
+   navigation asks again as `soon` for a body the unread pre-load queued (`Engine::prefetched`), and the lane raises
+   the queued fetch in place; a body someone waits for leaves the pre-load set. A second answer for a
    body is harmless: the same blob (content-addressed) and the index entry replaced, and a failure after the body
    arrived leaves the body as it is. The prefetch skips bodies over 1 MiB (`PREFETCH_MAX_BYTES`, by
    `RFC822.SIZE`), and neither it nor history backfill runs while `status.metered` (STORE-8): Android reports the
    default network's metered state as `UiEvent::Network`, which the host ingests as `Event::NetworkChanged`, and
-   before each background job; the next fetch after the network is unmetered catches up. `status.bodies_in_flight` prevents duplicate requests from the prefetch, pre-loads, replies and queries; the lane drops the duplicates of `open_thread` and `expand_messages`. The runtime
+   before each background job; the next fetch after the network is unmetered catches up. `status.bodies_in_flight` prevents duplicate requests from the prefetch, pre-loads and replies; the lane drops the duplicates of `open_thread`, `expand_messages`, `edit_draft`, queries and re-classed pre-loads. The runtime
    fetches `BODY.PEEK[]` (stays unread), checks UIDVALIDITY, stores the raw RFC 822 with `Store::put_blob`, parses it
    once (`app_io::mime::digest`, FLOW-10) and reports `BodyFetched` (the envelope's `body` becomes `fetched{blob}` and
    `has_attachments` is corrected from the full parse, and `snippet` set from it; the engine cleans it again with
@@ -921,7 +980,10 @@ first value is the engine's state after `Engine::new` (which re-queues running o
   the account's `ListMailboxes`, so on the account's lane it runs first. It is the same `FetchEnvelopes` the round
   emits (counted in `SyncStatus.pending`, resynced after it as step 3 says). A mailbox never fetched (no UIDVALIDITY),
   one already in `status.fetching`, or one of another account gets none. The lane runs an account's effects in order
-  and reports each result before the next starts, so the early fetch has ended when `MailboxesListed` arrives: the
+  and reports each result before the next starts; the early fetch is interactive and may run beside the listing on the
+  connection for the user (FLOW-18), and then the lane holds the listing's result until the fetch has reported (run on the shared session next if that
+  connection is refused). So the
+  early fetch has ended when `MailboxesListed` arrives: the
   mailboxes fetched early are recorded in `SyncStatus.early` (runtime state, not stored), which the listing skips and
   clears. A failed early fetch (`SyncFailed{mailbox}`) takes its mailbox out, so the round fetches it; a failed step
   without a mailbox (the listing) clears the list. The listing also skips a shown mailbox whose fetch is in
@@ -936,11 +998,20 @@ first value is the engine's state after `Engine::new` (which re-queues running o
 
 ### 5.3 Provider presets
 
-| Preset | IMAP | SMTP | Archive | Sent copy | Notes |
-|---|---|---|---|---|---|
-| `hostinger` | imap.hostinger.com:993 TLS | smtp.hostinger.com:465 TLS | move → `archive` role, else `Archive` (created on first use, inside `INBOX<delim>` if the account's folders live there) | APPEND to Sent | |
-| `gmail` | imap.gmail.com:993 TLS | smtp.gmail.com:465 TLS | move INBOX → `[Gmail]/All Mail` (`archive_to_all`: the `all` role) | SMTP saves it automatically, so skip APPEND | App Password (2FA required); trash = `trash` role, else `[Gmail]/Trash`; server search via `X-GM-RAW` (`raw_search`) |
-| `custom` | user-supplied | user-supplied | SPECIAL-USE `\Archive` or `Archive` | APPEND | STARTTLS on 143/587 supported |
+| Preset | IMAP | SMTP | Archive | Sent copy | IMAP connections | Notes |
+|---|---|---|---|---|---|---|
+| `hostinger` | imap.hostinger.com:993 TLS | smtp.hostinger.com:465 TLS | move → `archive` role, else `Archive` (created on first use, inside `INBOX<delim>` if the account's folders live there) | APPEND to Sent | not published | |
+| `gmail` | imap.gmail.com:993 TLS | smtp.gmail.com:465 TLS | move INBOX → `[Gmail]/All Mail` (`archive_to_all`: the `all` role) | SMTP saves it automatically, so skip APPEND | 15 | App Password (2FA required); trash = `trash` role, else `[Gmail]/Trash`; server search via `X-GM-RAW` (`raw_search`) |
+| `custom` | user-supplied | user-supplied | SPECIAL-USE `\Archive` or `Archive` | APPEND | unknown | STARTTLS on 143/587 supported |
+
+IMAP connections (FLOW-18): `PresetProfile::imap_connections` is the most connections the server allows one account at
+a time, `None` where it is not documented. Gmail: 15 (Google's help, support.google.com/mail/answer/97150, as cited by
+Atlassian's KB; older sources said 10). Hostinger: none published (checked 2026-12-26: "Parameters and limits of
+Hostinger Mail" lists storage and sending limits only). dail opens at most 3 per account (the shared session, the IDLE
+watch, the connection for the user, §5.1), and none for the user where the limit is known and below 3; an unknown limit
+is tried, and a refusal falls back to the shared session. Effects carry an `ImapLogin`, not a preset, so the runtime
+finds the server's preset by its IMAP host (`ProviderPreset::of_imap_host`, ASCII case ignored): the limit belongs to
+the server, so a `custom` account on `imap.gmail.com` gets Gmail's. Nothing is added to effects, state or config.
 
 ManageSieve (RFC 5804, SET-8): `PresetProfile::managesieve` is the preset's default server and is `None` for all three
 (probed 2026-11-04: Hostinger resets ports 4190 and 2000 after IMAP login; Gmail has none). An account sets its own in
@@ -982,8 +1053,12 @@ domains). The mobile setup stops such an address at the address step with "{prov
 dail does not support yet", and Gmail's password step offers *Create an App Password*, which opens Google's page
 (`External::OpenUrl`, STORE-12).
 
-**Reading bodies** (MISC-28a). Every body with text has a `Document` for the readers that ask (`rich_body`): the HTML's
-(`app_io::document`), or the plain text read by `app_io::plain`, which reflows lines the sender's mailer wrapped (60
+**Reading bodies** (MISC-28a, MISC-59). Every body with text has a `Document` for the readers that ask (`rich_body`): the
+HTML version's (`app_io::document`, all its parts joined) when it shows anything, else the plain text's. A message sent in
+both versions also has `plain_document`, and `show_body_as {message, format: html|plain}` (`Shift+H`, the message's *Show
+plain text* / *Show HTML version* action) picks the one the reader draws: `view.plain_text` holds the messages shown as
+plain text, HTML is the default, and it is cleared with `view.expanded`. `app_front::body::Body::shown` chooses, for
+every front end; *Copy all text* copies the version on screen. The plain text is read by `app_io::plain`, which reflows lines the sender's mailer wrapped (60
 characters or more) and keeps shorter breaks, collapses runs of blank lines into one gap, finds headings (Markdown `#`,
 setext underlines, a line in capitals, a short unpunctuated line before a long paragraph), reads safe Markdown (lists,
 quotes, fenced and indented code, rules, `**strong**`, `*em*`, `` `code` ``, `~~strike~~`, `[text](url)`), and folds
@@ -1500,7 +1575,7 @@ steps + final state with `insta` and checks that replaying twice is identical.
   (`body_text`: own text, then the reply's `> `-quoted original under its attribution line or the forward's header block and
   original), `multipart/mixed` with attachments, `Date` from `date_ms`, `User-Agent: dail`. `Bcc` is kept for Drafts/Sent
   copies and hidden from the copy given to SMTP. A reply whose original body isn't cached carries no quote.
-- Documents (`app_io::document::html_document`, `mime::parse_message_with_document`): the HTML part parsed by
+- Documents (`app_io::document::html_document`, `mime::parse_message_with_documents`): the HTML part parsed by
   `html5ever` into a small DOM (an `Rc` tree, taken apart without recursion) and walked once into `app_core::document`
   blocks — `paragraph`, `heading{level}`, `list{ordered, start, items}`, `quote`, `preformatted`, `table{rows: [[cell
   {header, spans}]]}`, `rule` — of spans `{text, bold?, italic?, code?, strike?, link?}`. White space collapses as in a
@@ -1510,10 +1585,22 @@ steps + final state with `insta` and checks that replaying twice is identical.
   `divRplyFwdMsg`/`appendonsend` and every sibling after it) and of signatures (`gmail_signature`, `moz-signature`, a
   top-level paragraph starting with a `--` line, at most 15 lines) become `fold{kind: quote|signature, blocks}`; a fold
   inside a fold is a plain quote. A table is kept only as a data table (2–8 columns, every cell one paragraph, no `role="presentation"`);
-  layout tables are flattened into their cells' blocks. Below 48 levels of nesting an element is reduced to its text.
+  layout tables are flattened into their cells' blocks, except rows of two or more short cells (`Total | $5.00`), which
+  stay rows; empty columns go, and a one-row table joins the table before it (receipts are often one table per line).
+  Below 144 levels of nesting (a list or a quote counts 5) an element is reduced to its text. What only CSS or position
+  says is kept where it changes the meaning (MISC-58): bold and struck-out styles, raised cents (`$39<sup>99</sup>` is
+  `$39.99`), a linked image without alt text (`[image]`), the number behind a `tel:` link that doesn't show it. Text of
+  no size, no opacity or a clipped height of 0 is dropped as hidden.
   An `<img src="cid:…">` becomes a span with `image` (the `Content-ID`) and the text `[alt]` (or `[image]`);
   `mime::inline_part(raw, cid)` returns that part's type and bytes. Corpus snapshots:
   `crates/app-io/tests/it/snapshots/*_document.snap`.
+- Markdown (`app_io::markdown::message_markdown(raw)`, `document_markdown(&Document)`, MISC-58): the body as CommonMark
+  plus GitHub tables and `~~`, without HTML or CSS. It is made from the HTML part if that shows anything, else from the
+  plain text (`mime::readable_document`, what the readers show too; the `text` of `parse_message`, for the CLI, MCP and search, prefers the plain text). The sender's text
+  is escaped, so it can't add markup, tags, links or images; links are references with their real targets listed at the
+  end (`[1]: <https://…>`); images are only named, never `![…](…)`; zero-width and direction-changing characters go. A
+  `text/calendar` part that isn't an attachment comes first as its title, status, time, place and organizer
+  (`app_io::calendar`), since Outlook's cancellations have no other text. No command returns it yet.
 - "Open original" (`app_io::original::original_html(raw)`): the HTML part sanitized with `ammonia` (scripts, styles,
   event handlers, forms, frames and all media removed; links only `http`/`https`/`mailto` with
   `rel="noopener noreferrer nofollow"`), or the text in an escaped `<pre>`, below escaped From/To/Cc/Subject, in a page
@@ -1605,7 +1692,7 @@ and that every `Palette` entry is offered by the palette.
   (`Palette::help`, what agents read as the tool description) shows under the list, in the TUI too. `app-front/tests/it/palette.rs` walks every registry command
   through its flow (the palette half of the parity tests).
 - **Keys (defaults, Gmail-like):** `j/k` (or ↓/↑) next/prev · `Enter/o` open · `e` archive · `#` trash · `v` move ·
-  `s` star · `u` toggle read · `r/a/f` reply/all/forward · `c` compose · `/` search · `g i/s/d/a/t` go to
+  `s` star · `u` toggle read · `Shift+H` HTML/plain text · `r/a/f` reply/all/forward · `c` compose · `/` search · `g i/s/d/a/t` go to
   inbox/sent/drafts/archive/trash · `z` / Ctrl+Z undo · Ctrl+Shift+Z / `Shift+Z` redo · `Tab`/`Shift+Tab` next/previous
   pane · Ctrl+B / `[` sidebar · F5 / Ctrl+R sync · Ctrl+Enter / Ctrl+S send · Ctrl+K / Ctrl+Shift+P / `:` palette ·
   `Esc` back. The second keys are the ones a plain terminal delivers (the TUI, §7.4; the GUI takes them too): every
@@ -1769,9 +1856,15 @@ and that every `Palette` entry is offered by the palette.
   a sanitized HTML file to temp and opens the system browser.
   The body's text can be selected and copied (MISC-51): Ctrl+C copies the selection to the system clipboard (eframe's
   `clipboard` feature; without it egui keeps the text inside the app), and a right click on the body opens *Copy* (the
-  selection) and *Copy all text* (`app_gui::selection`, which keeps the text egui reports when a selection settles: a
-  right click collapses the selection itself). On Android the body is a `SelectionContainer`, on iOS its texts have
-  `textSelection(.enabled)`: a long press selects, the system's toolbar copies.
+  selection) and *Copy all text* (`app_gui::selection`, which keeps the text egui reports when a selection settles, and
+  takes right clicks on a body out of egui's input: egui would collapse the selection and its highlight). The subject
+  and the header (sender, date, recipients) are regions of their own with the same menu (MISC-61; the word "to" is not selectable, so a copy has the
+  addresses alone); in a conversation the
+  click that collapses the message is sensed under the header's texts, so they stay selectable. On Android each top-level block of the body is a `SelectionContainer`
+  of its own (the blocks are lazy items since FLOW-15), so a selection spans one block, not the whole body; one
+  container over the reader's list is a follow-up, to be checked on a device against the pull gesture and the
+  header's long press. On iOS each text has `textSelection(.enabled)`: a long press selects, the system's toolbar
+  copies.
   Below each body, *Links (N)* lists every `http(s)://` and `mailto:` target found in the text (`app_front::body::links`; HTML
   links arrive as numbered footnotes with their real targets), each shown in full and opened in the browser only when
   clicked. Each downloaded message has *Open original ↗*: `Session::open_original(blob)` renders the stored raw
@@ -2176,7 +2269,36 @@ with `Origin::Gui` and hands its frames to Compose as JSON.
   the first-run question about update checks, or a new version with *Open* = the release page and *Skip*), `snackbar` (a send counting down with Undo = `cancel_send`, a
   rejection, or the latest undoable action with Undo for 6 s), `theme`, `about`, `palette`, `result` (below), `menu`
   (below), `back` and `next_tick_ms`. Two frames over one state are equal but for `revision`: an action on screen keeps
-  its ID (FLOW-6, *Actions* below), and `theme` comes only with the first frame and after a change.
+  its ID (FLOW-6, *Actions* below), and `theme` comes only with the first frame and after a change, as a body's
+  blocks do (FLOW-15, below).
+- **Bodies cross once** (FLOW-15, `reader::Sent`). An expanded message with its body carries `body_key`, and its
+  blocks (`body`) only in the first frame that names the key: a frame without a change names the key only, so an
+  open 228 KB message's frame stays a few KB instead of 255 KB. The presenter still builds the blocks every frame
+  (which keeps their actions' IDs, FLOW-6) and compares them with those the message's key names: any difference
+  (the body, a fold opened, the sender's pictures shown, the search words, the language, a link's or a fold's action
+  ID) gets a new key, `<the presenter's first clock reading>-<n>`, never given again, not even by another presenter.
+  So the blocks an app holds under a key are exactly what the frame shows, and every action ID in them works while a
+  frame names the key. A message that leaves the screen (collapsed, another thread, the reader gone) loses its key;
+  back on screen its blocks cross again under a new one (their action IDs may be new). The apps keep the blocks by
+  key (`HeldBodies.kt`, `HeldBodies.swift`: the keys of the frame on screen and the 8 most recently used others) and
+  fill them in on dail-ui as they decode each frame, as they keep `theme`. Every frame built is decoded there, so a
+  key is missing only when a frame was lost (it did not decode) or the app's cache was not the presenter's: the app
+  then sends `missing_bodies`, and the answer to it carries the blocks of every body on screen, under the same keys.
+  Meanwhile the card shows no body for that one frame, never for good. Kotlin draws each top-level block as a lazy
+  item and marks the frame types `@Immutable`, and SwiftUI's cards and blocks are `Equatable` views, so a row or
+  block equal to the last frame's is skipped.
+- **A body that loads** (FLOW-16, `reader::Loading`). An expanded message whose body is not drawn carries
+  `placeholder: true` (omitted when false), and the apps draw at least one height under its header (120 dp, 120 pt;
+  a long `status` or a large font grows it) holding `status`, so the card keeps its place. `status` says, first match: a failed download, `The body could not
+  be downloaded: … Pull down to try again.` (the pull on the open message fetches it again, MISC-57; the GUI and the
+  TUI, which have no pull, keep `BodyFailed`); *Waiting for the connection* at once while the account cannot reach
+  its server (`app_front::status::waiting_for_connection`: changes wait after failed attempts, or the last sync step's
+  error is `Cause::Network`); else nothing for the first 300 ms since the frame that first showed the message without
+  its body, then *Loading…*, which stays at least 400 ms once shown: a body that comes meanwhile waits for the end
+  (its links, pictures bar and attachments too), and one that comes within the 300 ms shows without a flash. The presenter keeps
+  those moments per message (`Mobile::loading`, its clock: the state holds no time a fetch started) while the
+  message is expanded without its body, and drops them once it is drawn, failed, collapsed or off screen; both
+  moments are causes of `next_tick_ms`. No new control.
 - **Ticks** (FLOW-7). `next_tick_ms` (`Mobile::next_tick_ms`) is the milliseconds until something on screen changes
   with the clock alone, at least 50 (a due time already past never spins), or `null` when nothing does: a change of
   state comes with a frame of its own. The host waits that long, re-armed by each frame (the newer frame cancels the
@@ -2186,7 +2308,8 @@ with `Origin::Gui` and hands its frames to Compose as JSON.
   (`ConnectFlow::grace_ends`); the open message's mark-as-read timer (a probe of a copy of `AutoRead`; none once it
   fired, or while hidden); the top bar's `synced 2m ago · next in 45s` when its age or its countdown moves on
   (`status::sync_text_changes_at`: the next whole minute, hour or day since the sync, `format::age_changes_at`; the
-  poll's next second, minute or hour, `format::until_changes_at`); the pull spinner's 15 s cap (FLOW-8); and the
+  poll's next second, minute or hour, `format::until_changes_at`); the pull spinner's 15 s cap (FLOW-8); a missing
+  body's *Loading…* at 300 ms and its end 400 ms after it showed (FLOW-16); and the
   list's dates and date groups at local midnight (`format::next_local_midnight`, early rather than late when the
   offset changes that night). One fallback has no due time of its own: while the settings or a query's result is open, the next minute of the clock (the
   synced settings' and the devices' ages, *checked 5m ago*, the Appearance preview's times). A quiet inbox so makes
@@ -2429,7 +2552,7 @@ with `Origin::Gui` and hands its frames to Compose as JSON.
   reply as icons, and junk, the read, star and pin toggles and *Make a rule…* in the ⋯ menu.
   - **Card actions** (MISC-44): every `ReaderMessage` carries `actions`, the buttons of
     `app_front::message_actions` for that message alone (reply, reply all, forward, read or unread, star or unstar,
-    *Make a rule…* from that message, which opens the palette at the rule step (TCH-8), then trash; a draft's edit and discard, the conversation staying open), each a `tap` of its action ID. There is no
+    *Make a rule…* from that message, which opens the palette at the rule step (TCH-8), *Show plain text* or *Show HTML version* (MISC-59), then trash; a draft's edit and discard, the conversation staying open), each a `tap` of its action ID. There is no
     button row (MISC-44e): a long press on the card's header opens a menu of `actions`, and TalkBack gets them as
     custom actions. The presenter adds *Archive* (this message alone, `archive_threads{messages}`) before *Trash*. A
     card has no swipes: in the reader a horizontal drag closes the message page (below) or scrolls a wide block.
@@ -2626,6 +2749,11 @@ or shows the banner (STORE-15, MISC-55, ADR 0011 amended), and neither does the 
   Any `{"error"}` answer becomes `Screen.Failed`, drawn by Kotlin alone with Android string resources (Rust may be
   dead): *Restart* starts a new process, and *Copy diagnostics* copies the version, the device, the error and the last
   40 lines of `android.log` to the clipboard. Nothing is sent automatically (STORE-5).
+- **`time_to_body`** (FLOW-21, debug builds only; IDs and times, never content). An open logs three lines at `info`: the
+  effect lane's `left the lane` (`waited_ms` since the body was asked for) and `fetch ended` (`took_ms`), by message, and
+  the host's `on screen` (`app-host/src/trace.rs`), by thread: `fetched_ms` from the tap to a state with a body,
+  `parsed_and_drawn_ms` from there to the first frame that shows one, and `total_ms`. A body already stored logs only the
+  last. `grep time_to_body` on `android.log` or logcat; FLOW-22 takes its numbers from it.
 - **The lint exception.** The crate's `[lints]` is the workspace's with `unsafe_code = "deny"`; only `src/jni.rs`
   allows unsafe code. `tests/it/lints.rs` pins both.
 - **Tests** (`app-host/tests/it`; `app-android/tests/it` keeps the lints and the Keystore round trip): a live profile with no accounts (the lock, the background tasks), a synced
@@ -2653,7 +2781,11 @@ lifecycle that Dependabot keeps current. compileSdk 37.2 (Compose 1.12 needs it)
   `MainActivity` draws it edge to edge, sends `configure` on every configuration change, `visible` on start and stop,
   one `tick` after each frame's `next_tick_ms` (a `LaunchedEffect` keyed on the frame's revision and the wait, so a
   newer frame cancels it), and Back through `BackHandler(frame.back)` (predictive back is on in the
-  manifest). `ui/Frame.kt` holds the frame types (kotlinx.serialization), `ui/UiEvent.kt` the events, `ui/DrawerScreen.kt`
+  manifest). `Host.take` fills in each frame's held bodies (`HeldBodies`, FLOW-15) before it publishes it, and the
+  debug bridge's `frame` is that filled frame. `ui/Frame.kt` holds the frame types (kotlinx.serialization, every one
+  `@Immutable`: a decoded frame never changes, FLOW-15), `ui/UiEvent.kt` the events, `ui/ReaderScreen.kt` the reader
+  (a card is lazy items: its head, each top-level block of its body, its foot with the attachments and *Links*; a
+  block's text is selectable within that block only: MISC-51 in §7.1), `ui/DrawerScreen.kt`
   the drawer (Material's `ModalNavigationDrawer` while `modal`, whose swipe or scrim closes it by sending Back; a
   `PermanentDrawerSheet` pane, or a `NavigationRail` while `rail`; an item with `long_press` sends `LongPress`,
   detected in the Initial pass so its release does not also open the folder, and offers it to TalkBack as long click
@@ -2778,14 +2910,17 @@ credential store and the logs. It builds and is tested on every host; the iOS-on
   before it; `Newest` posts only the newest screen to the main queue (a screen put while one waits replaces it), and
   `blob` and the picked files' `import` read the handle from a `Locked` value, not through dail-ui. Each frame `take`s
   on dail-ui arms one `tick` after its `next_tick_ms` (a `DispatchWorkItem` on dail-ui, `asyncAfter`) and cancels the
-  one the last frame armed (FLOW-7); before, iOS never ticked.
+  one the last frame armed (FLOW-7); before, iOS never ticked. `take` also fills in the frame's held bodies
+  (`HeldBodies.swift`, FLOW-15) and sends `missing_bodies` on a miss, as Kotlin's.
   `RootView` sends `configure` (points as dp; the Dynamic Type size as the font scale) on every size or look change,
   and the app `visible` on scene changes. `FrameView` draws the top or bulk bar, the banner, the layout's panes in a
   row (drawer, list, reader, composer: `ComposerView.swift`, MISC-30, whose fields reload only on a new `version`,
   settings with the Appearance preview), the snackbar (undo) and the floating button; the drawer of compact windows is a sheet
   whose dismissal is Back. `ListPane` keeps Android's window (`total` rows, placeholders outside `offset…`), reports
   `scrolled` from the rows on screen, and maps tap, long press, both swipes and pull to refresh to their events.
-  `ReaderPane` draws `DocBlock`s as text: untrusted text is always verbatim (never Markdown), a link span is a
+  `ReaderPane` draws `DocBlock`s as text (`MessageView` and `BlockView` are `Equatable` views over `Equatable` frame
+  types, so a card or block equal to the last frame's is not drawn again, FLOW-15; the pane stays a `VStack`, whose
+  pull geometry reads the whole content's frame): untrusted text is always verbatim (never Markdown), a link span is a
   `dail-action:<id>` link the view turns into a tap (so the link sheet shows the target first), and inline images
   are placeholders. `PreviewView` draws an attachment preview (MISC-19): Close, the name and Save, then a picture or
   PDF pages in `DocumentView` (a `UIScrollView` zooming 1–5×, double tap fit ↔ 2.5×, unanimated under Reduce Motion;
@@ -2886,7 +3021,8 @@ credential store and the logs. It builds and is tested on every host; the iOS-on
 | `set_mailbox_identity` | Mutation | `mailbox, email?`: the From of new drafts written from it | Wave 2 |
 | `set_draft_from` | Mutation | `id, email` (an identity of any connected account, the draft's own account first; the own address clears `draft.from`; another account's address moves the draft there with its threading and quote, and its server copy moves too, MISC-36); an agent's change withdraws its send request | Wave 2 |
 | `check_threads` / `uncheck_threads` | View | `ids?` (none: every thread the list shows / all) → `{checked}`; `view.checked`, cleared when the list shows another mailbox or search; triage from the GUI and the TUI acts on it when not empty (`palette::targets`) | Wave 2 |
-| `expand_messages` / `collapse_messages` | View | `ids?: [MessageId]` of the open thread (none: all) → `{messages, expanded}`; sets `view.expanded`, cleared when another thread opens or the reader closes; `expand_messages` fetches a missing body it shows in the foreground (FLOW-3); error without an open thread | Wave 2 |
+| `show_body_as` | View | `message` of the open thread, `format: html\|plain` → `{message, format}`; sets `view.plain_text`, cleared as `view.expanded`; a message sent in one version ignores it. `Shift+H` switches the newest message, or the one under the TUI's cursor; agents allowed | MISC-59 |
+| `expand_messages` / `collapse_messages` | View | `ids?: [MessageId]` of the open thread (none: all) → `{messages, expanded}`; sets `view.expanded`, cleared when another thread opens or the reader closes; `expand_messages` fetches a missing body it shows as `interactive` (FLOW-3, ADR 0018); error without an open thread | Wave 2 |
 | `search` (Wave 2 additions) | Query | `order = newest | relevance` (full-text hits first, best first) | Wave 2 |
 | `set_sync_window` | Mutation | `mailbox, window?` (newest messages to keep cached; 0 = all; none = `initial_window`) → `{mailbox, window, previous}`; starts the history backfill (§5.2); undo restores the previous window | Wave 2 |
 | `compact_store` | Mutation (no history) | — → `{bodies_kept}`; emits `CompactStore` (§6); outcome in `status.compaction` | Wave 2 |
@@ -2896,7 +3032,7 @@ credential store and the logs. It builds and is tested on every host; the iOS-on
 | `skip_update_version` | Mutation | `version` (`x.y.z`, or null to offer every version again) → `settings.updates.skipped_version`; an `available` of that version becomes `idle`; undoable | Wave 7 |
 | `set_update_policy` | Mutation | `checks?: unset | on | off, interval_hours?` (1–720, default 24) → `settings.updates`; undoable. With `on`, a check is due `interval_hours` after `update.last_check_ms` (at once if none): it starts on `update_host_detected`, on a tick or on this command, otherwise a `ScheduleTick` is emitted once for the due time (`update.next_check_ms`) | Wave 7 |
 | `open_unified_inbox` | View | — (`g u`) → `{threads}`: `view.unified`, the list shows every account's inbox newest first (`listing::unified_threads`); `open_mailbox` leaves it, a search shows instead of it | Wave 2 |
-| `open_mailbox` / `select_threads` / `open_thread` / `close_thread` | View | `id` / `ids` / `id` / — (`open_mailbox` clears selection and reader; `open_thread` selects the thread unless it is already selected and downloads missing bodies: the expanded ones newest first in the foreground, the collapsed ones newest first in the background, FLOW-3; nothing is marked read) | M3 |
+| `open_mailbox` / `select_threads` / `open_thread` / `close_thread` | View | `id` / `ids` / `id` / — (`open_mailbox` clears selection and reader; `open_thread` selects the thread unless it is already selected and downloads missing bodies: the expanded ones newest first as `interactive`, the collapsed ones newest first as `soon` pre-loads, FLOW-3 and ADR 0018; a navigation drops the pre-loads it moved away from (`drop_preloads`); `open_mailbox` of a stale mailbox whose fetch is in flight raises it (`promote_envelopes`, FLOW-18); nothing is marked read) | M3 |
 | `mark_mailbox_read` | Mutation | `id` → the `mark_read` receipt for the cached unread messages located in the mailbox plus `mailbox`, `uncached_affected`; when the server counts more unread than are cached, a second op `flag_mailbox{mailbox, flag, value}` runs `RemoteStep::StoreAll` (`UID STORE 1:* +FLAGS.SILENT (\\Seen)`); the mailbox's `unread` drops to 0 until the next fetch; undo (*Mark all read (n messages)*) restores only the cached ones; no default key; the palette and the GUI toolbar ask first above 50 unread (`palette::MARK_ALL_CONFIRM_ABOVE`); agents allowed | UX-7 |
 | `set_list_filter` | View | `unread?, starred?, attachments?: bool` (given ones replace) → `{filter, threads}`; `view.filter`, saved in `[view]` as `list_filter`; `listing::visible_threads` keeps the threads passing every filter that is on (`list_threads`/`search` are not filtered); checked threads it hides are unchecked; the palette asks for words (`unread starred attachments`) | UX-7 |
 | `mark_read` / `mark_unread` | Mutation | `ids?: [ThreadId], messages?: [MessageId]` (at least one; a thread means all its messages, a message includes its copies in other folders) → `{changed, ops, cancelled}`; undo restores exactly `changed` | M3 |
@@ -2988,6 +3124,7 @@ dependencies again (a GUI one is ~0.2 GB), so a new test file is a module, never
 | app-core replay | JSONL fixtures + `insta` | replaying a log yields a snapshot-identical state and receipts |
 | app-io | `insta`, sample `.eml` corpus (`tests/corpus`) | MIME parsing (multipart, charsets, attachments), HTML→text, redb store + migrations, blobs |
 | scale | `app-core` `tests/it/scale.rs`, `app-gui` `tests/it/scale.rs` (`--release -- --ignored`) | 100k messages: first fetch, 250 backfill batches, list projection, an incremental fetch; one GUI frame. Budgets catch order-of-magnitude regressions |
+| user first (Wave 19, FLOW-21) | the crates' tests; the 20k ones `--release -- --ignored` | the budgets of an open and a tap: lane order and promotion (`app-sync` `session.rs` unit tests, `tests/it/{session,user_connection}.rs`); a tap ten frames later still opens (`app-mobile` `tests/it/events.rs`); a quiet screen ticks only when its age text changes (`ticks.rs`); an unchanged open message's frame is under 30 KB (`bodies.rs`); an input that changes nothing wakes no subscriber (`app-sync` `tests/it/session.rs`); at 20k messages `open_thread` and a body with its publication take at most 1 ms each (`app-core` `tests/it/scale.rs`) |
 | app-sync | `app-testkit` fake transport | effect execution, retries, reconciliation, UIDVALIDITY reset; compose & send (`app-testkit/tests/it/compose.rs`: draft saves, Sent copies, Gmail's own copy, failures); undo-send timing on the virtual clock (`app-testkit/tests/it/undo_send.rs`: undo inside the window cancels, after it the send is irreversible, the window follows `undo_send_ms`, closing inside the window never sends); search (`app-testkit/tests/it/search.rs`: hits outside the window and in bodies merged into the cache, rounds and offline failures in `status.searches`; the fake `UID SEARCH` and its translation in `app-sync/tests/it/live.rs`) |
 | app-tls | RFC 8439/7748/4231/5869 vectors, Wycheproof (`testdata/wycheproof/`), `proptest` | every primitive against published vectors (`valid` must pass, `invalid` and `acceptable` fail, except X25519 twist and non-canonical points, which RFC 7748 defines); cross-checks against RustCrypto (`chacha20poly1305`, `x25519-dalek`, `p256`, `p384`; dev-dependencies only); random input never panics a parser or verifier; the provider's algorithm set pinned (`src/tests.rs`); TLS 1.3 and 1.2 handshakes in memory between a rustls client and server on `provider()` with ECDSA and RSA test chains (`testdata/certs/`), 1 MiB each way, and refusals (unknown issuer, wrong name, expired, flipped bit, all-zero X25519 secret) |
 | parity | test in app-mcp/app-cli | registry ⇔ MCP tools ⇔ CLI ⇔ schema |

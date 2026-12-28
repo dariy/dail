@@ -1,8 +1,8 @@
 //! The reader: bodies through the shared body tracking, headers, attachments, links with their
 //! full targets, and scrolling.
 
-use app_core::Command;
-use ratatui::crossterm::event::KeyCode;
+use app_core::{BodyFormat, Command};
+use ratatui::crossterm::event::{KeyCode, KeyModifiers};
 
 use crate::support::{Term, inbox_of, synced_state};
 
@@ -241,4 +241,37 @@ fn the_cursor_yields_to_the_list_focus_and_to_checked_threads() {
         matches!(&cmds[..], [Command::Star { ids, messages }] if !ids.is_empty() && messages.is_empty()),
         "{cmds:?}"
     );
+}
+
+#[test]
+fn shift_h_switches_between_the_html_and_the_plain_text() {
+    let para = |text: &str| serde_json::json!({"blocks": [{"type": "paragraph", "spans": [{"text": text}]}]});
+    let mut t = opened(90, 20);
+    t.deliver(vec![serde_json::json!({
+        "text": "Total 5", "text_source": "plain", "attachments": [],
+        "document": para("Total $5.00"), "plain_document": para("Total 5"),
+    })]);
+    assert!(t.screen().contains("Total $5.00"), "HTML by default");
+    t.key(KeyCode::Tab);
+    t.pump();
+    t.chord(KeyModifiers::SHIFT, KeyCode::Char('H'));
+    let sent = t.pump();
+    assert!(
+        matches!(
+            sent[..],
+            [Command::ShowBodyAs {
+                format: BodyFormat::Plain,
+                ..
+            }]
+        ),
+        "{sent:?}"
+    );
+    let screen = t.screen();
+    assert!(
+        screen.contains("Total 5") && !screen.contains("Total $5.00"),
+        "{screen}"
+    );
+    t.chord(KeyModifiers::SHIFT, KeyCode::Char('H'));
+    t.pump();
+    assert!(t.screen().contains("Total $5.00"));
 }

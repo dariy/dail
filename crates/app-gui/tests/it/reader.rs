@@ -9,6 +9,7 @@ use app_gui::attachments::{PartKey, PreviewData};
 use app_gui::images::ImageKey;
 use app_gui::{Background, Bridge, External, Purpose, Reply};
 use egui::accesskit::Role;
+use egui_kittest::Harness;
 use egui_kittest::kittest::{By, Queryable};
 use serde_json::json;
 
@@ -550,4 +551,257 @@ fn a_right_click_on_the_body_offers_to_copy_its_text() {
         h.query_by_label("Copy all text").is_none(),
         "the menu closed"
     );
+}
+
+/// egui collapses a label selection on any press; a right click on the body must not.
+#[test]
+fn a_right_click_on_the_body_keeps_the_selection() {
+    use egui::text_selection::LabelSelectionState;
+    let state = synced_state();
+    let (inbox, threads) = inbox_of(&state);
+    let message = state.threads[&threads[0]].messages[0];
+    let mut h = gui(state);
+    apply(&mut h, Command::OpenMailbox { id: inbox });
+    apply(&mut h, Command::OpenThread { id: threads[0] });
+    h.state_mut().replies.push(Reply {
+        purpose: Purpose::Background(Background::ReaderBodies(threads[0])),
+        name: CommandName::GetThread,
+        result: Ok(Ok(CommandReceipt {
+            ok: true,
+            name: "get_thread".into(),
+            kind: Some(CommandKind::Query),
+            affected: Vec::new(),
+            data: json!({ "messages": [{
+                "id": message,
+                "untrusted_content": { "body": {
+                    "text": "See you at the usual place.",
+                    "text_source": "plain",
+                    "attachments": [],
+                }},
+            }]}),
+            undo_label: None,
+        })),
+    });
+    h.run();
+    let button = |h: &mut Harness<'_, _>, pos, button, pressed| {
+        h.event(egui::Event::PointerButton {
+            pos,
+            button,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.step();
+    };
+    let copied = |h: &Harness<'_, _>| {
+        let commands = &h.output().platform_output.commands;
+        commands.iter().find_map(|command| match command {
+            egui::OutputCommand::CopyText(text) => Some(text.clone()),
+            _ => None,
+        })
+    };
+    let rect = h
+        .get_by_label_contains("See you at the usual place.")
+        .rect();
+    // Drag over the first half of the line: egui copies a whole label when its selection is empty.
+    let (from, to) = (rect.left_center() + egui::vec2(1.0, 0.0), rect.center());
+    h.event(egui::Event::PointerMoved(from));
+    h.step();
+    button(&mut h, from, egui::PointerButton::Primary, true);
+    h.event(egui::Event::PointerMoved(to));
+    h.step();
+    button(&mut h, to, egui::PointerButton::Primary, false);
+    h.run();
+
+    let text = app_gui::selection::selected(&h.ctx);
+    assert!(text.starts_with("See you") && text.len() < 20, "{text}");
+
+    // Right click in the middle of the selection.
+    let at = rect.left_center() + egui::vec2(20.0, 0.0);
+    h.event(egui::Event::PointerMoved(at));
+    h.step();
+    button(&mut h, at, egui::PointerButton::Secondary, true);
+    h.run();
+    button(&mut h, at, egui::PointerButton::Secondary, false);
+    h.run();
+    h.get_by_label("Copy all text");
+
+    // The selection stands: Ctrl+C asks egui itself for the highlighted text.
+    h.event(egui::Event::Copy);
+    h.step();
+    assert_eq!(copied(&h).as_ref(), Some(&text));
+    h.get_by_label("Copy").click();
+    h.step();
+    assert_eq!(copied(&h).as_ref(), Some(&text));
+    h.run();
+    assert!(h.query_by_label("Copy all text").is_none());
+
+    // A selection whose text leaves the screen is dropped, and *Copy* with it.
+    button(&mut h, from, egui::PointerButton::Primary, true);
+    h.event(egui::Event::PointerMoved(to));
+    h.step();
+    button(&mut h, to, egui::PointerButton::Primary, false);
+    h.run();
+    assert_eq!(app_gui::selection::selected(&h.ctx), text);
+    apply(&mut h, Command::CloseThread {});
+    let standing = h
+        .ctx
+        .with_plugin(|labels: &mut LabelSelectionState| labels.has_selection());
+    assert_eq!(standing, Some(false));
+    assert_eq!(app_gui::selection::selected(&h.ctx), "");
+}
+
+/// Sender, date and recipients are selected and copied as the body is, also in a conversation,
+/// where a click beside them collapses the message (MISC-61).
+#[test]
+fn the_header_is_selected_and_copied_like_the_body() {
+    use egui_kittest::kittest::NodeT as _;
+    let mut state = synced_state();
+    let (inbox, threads) = inbox_of(&state);
+    let (lunch, q3) = (
+        state.threads[&threads[0]].messages[0],
+        state.threads[&threads[1]].messages[0],
+    );
+    state.threads.shift_remove(&threads[1]);
+    state.threads.get_mut(&threads[0]).unwrap().messages = vec![q3, lunch];
+    state.messages.get_mut(&q3).unwrap().thread = threads[0];
+    let subject = state.threads[&threads[0]].subject.clone();
+    let mut h = gui(state);
+    apply(&mut h, Command::OpenMailbox { id: inbox });
+    apply(&mut h, Command::OpenThread { id: threads[0] });
+    h.run();
+    h.state_mut().out.clear();
+    let button = |h: &mut Harness<'_, _>, pos, button, pressed| {
+        h.event(egui::Event::PointerMoved(pos));
+        h.step();
+        h.event(egui::Event::PointerButton {
+            pos,
+            button,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.step();
+    };
+    let copied = |h: &Harness<'_, _>| {
+        let commands = &h.output().platform_output.commands;
+        commands.iter().find_map(|command| match command {
+            egui::OutputCommand::CopyText(text) => Some(text.clone()),
+            _ => None,
+        })
+    };
+    let header = h
+        .get_by_label("Collapse message from Carol <carol@example.org>")
+        .rect();
+    let inside = |h: &Harness<'_, _>, text: &str| {
+        // Not by label: kittest skips a text that its parent's name repeats (the sender).
+        h.root()
+            .children_recursive()
+            .filter(|node| {
+                let node = node.accesskit_node();
+                node.role() == Role::Label && node.value().is_some_and(|v| v.contains(text))
+            })
+            .map(|node| node.rect())
+            .find(|rect| header.contains_rect(*rect))
+            .unwrap()
+    };
+    let sender = inside(&h, "Carol <carol@example.org>");
+    let to = inside(&h, "alice@example.com");
+    let date = inside(&h, "(");
+    let mut lines = Vec::new();
+    for rect in [sender, date, to] {
+        // Select the whole line, then right click on it: *Copy* has it.
+        let from = rect.left_center() + egui::vec2(1.0, 0.0);
+        button(&mut h, from, egui::PointerButton::Primary, true);
+        let end = rect.right_center() - egui::vec2(1.0, 0.0);
+        button(&mut h, end, egui::PointerButton::Primary, false);
+        h.run();
+        let text = app_gui::selection::selected(&h.ctx);
+        assert!(!text.is_empty());
+        button(&mut h, rect.center(), egui::PointerButton::Secondary, true);
+        button(&mut h, rect.center(), egui::PointerButton::Secondary, false);
+        h.run();
+        h.get_by_label("Copy").click();
+        h.step();
+        assert_eq!(copied(&h).as_ref(), Some(&text));
+        h.run();
+        lines.push(text);
+    }
+    assert_eq!(lines[0], "Carol <carol@example.org>");
+    assert_eq!(lines[2], "alice@example.com", "without the word before it");
+
+    // One selection from the sender to the recipients has the date between them.
+    let from = sender.left_center() + egui::vec2(1.0, 0.0);
+    button(&mut h, from, egui::PointerButton::Primary, true);
+    let end = to.right_center() - egui::vec2(1.0, 0.0);
+    button(&mut h, end, egui::PointerButton::Primary, false);
+    h.run();
+    let text = app_gui::selection::selected(&h.ctx);
+    assert!(lines.iter().all(|line| text.contains(line)), "{text}");
+    assert!(!text.contains("to alice"), "{text}");
+
+    // *Copy all text*: the three lines; on the subject, the subject.
+    let title = h.get_all_by_label(&subject).map(|node| node.rect());
+    let title = title
+        .max_by(|a, b| a.height().total_cmp(&b.height()))
+        .unwrap();
+    for (at, all) in [(to.center(), lines.join("\n")), (title.center(), subject)] {
+        button(&mut h, at, egui::PointerButton::Secondary, true);
+        button(&mut h, at, egui::PointerButton::Secondary, false);
+        h.run();
+        h.get_by_label("Copy all text").click();
+        h.step();
+        assert_eq!(copied(&h), Some(all));
+        h.run();
+    }
+    assert!(h.state_mut().take().is_empty(), "nothing collapsed");
+
+    // Beside the texts, a click still collapses the message.
+    let beside = egui::pos2(sender.right() + 20.0, sender.center().y);
+    button(&mut h, beside, egui::PointerButton::Primary, true);
+    button(&mut h, beside, egui::PointerButton::Primary, false);
+    h.run();
+    assert_eq!(
+        h.state_mut().take(),
+        [Command::CollapseMessages { ids: vec![lunch] }]
+    );
+}
+
+#[test]
+fn a_message_in_two_versions_switches_between_them() {
+    let para =
+        |text: &str| json!({ "blocks": [{ "type": "paragraph", "spans": [{ "text": text }] }] });
+    let state = synced_state();
+    let (inbox, threads) = inbox_of(&state);
+    let message = state.threads[&threads[0]].messages[0];
+    let mut h = gui(state);
+    apply(&mut h, Command::OpenMailbox { id: inbox });
+    apply(&mut h, Command::OpenThread { id: threads[0] });
+    h.state_mut().out.clear();
+    h.state_mut().replies.push(Reply {
+        purpose: Purpose::Background(Background::ReaderBodies(threads[0])),
+        name: CommandName::GetThread,
+        result: Ok(Ok(CommandReceipt {
+            ok: true,
+            name: "get_thread".into(),
+            kind: Some(CommandKind::Query),
+            affected: Vec::new(),
+            data: json!({ "messages": [{
+                "id": message,
+                "untrusted_content": { "body": {
+                    "text": "Total 5", "text_source": "plain", "attachments": [],
+                    "document": para("Total $5.00"), "plain_document": para("Total 5"),
+                }},
+            }]}),
+            undo_label: None,
+        })),
+    });
+    h.run();
+    h.get_by_label("Total $5.00");
+    h.get_by_label_contains("Show plain text").click();
+    h.run();
+    let show = |format| Command::ShowBodyAs { message, format };
+    assert_eq!(h.state_mut().take(), [show(app_core::BodyFormat::Plain)]);
+    apply(&mut h, show(app_core::BodyFormat::Plain));
+    h.get_by_label("Total 5");
+    assert!(h.query_by_label("Total $5.00").is_none());
+    h.get_by_label_contains("Show HTML version");
 }
