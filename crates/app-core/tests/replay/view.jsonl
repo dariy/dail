@@ -11,6 +11,9 @@
 {"t": 1700000006600, "origin": "gui", "input": {"command": {"cmd": "expand_messages", "args": {"ids": ["00000000-0000-0005-0000-000000000001"]}}}}
 {"t": 1700000006700, "origin": "mcp", "input": {"command": {"cmd": "collapse_messages", "args": {}}}}
 {"t": 1700000006800, "origin": "gui", "input": {"command": {"cmd": "expand_messages", "args": {"ids": ["00000000-0000-0000-0000-000000000063"]}}}}
+{"t": 1700000006810, "origin": "gui", "input": {"command": {"cmd": "show_body_as", "args": {"message": "00000000-0000-0005-0000-000000000001", "format": "plain"}}}}
+{"t": 1700000006810, "origin": "gui", "input": {"command": {"cmd": "show_body_as", "args": {"message": "00000000-0000-0005-0000-000000000001", "format": "html"}}}}
+{"t": 1700000006810, "origin": "gui", "input": {"command": {"cmd": "show_body_as", "args": {"message": "00000000-0000-0005-0000-000000000001", "format": "plain"}}}}
 {"t": 1700000006900, "origin": "mcp", "input": {"command": {"cmd": "get_view", "args": {}}}}
 {"t": 1700000007000, "origin": "cli", "input": {"command": {"cmd": "close_thread", "args": {}}}}
 {"t": 1700000008000, "origin": "mcp", "input": {"command": {"cmd": "get_message", "args": {"id": "00000000-0000-0005-0000-000000000002"}}}}

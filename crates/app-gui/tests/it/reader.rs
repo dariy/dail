@@ -551,3 +551,44 @@ fn a_right_click_on_the_body_offers_to_copy_its_text() {
         "the menu closed"
     );
 }
+
+#[test]
+fn a_message_in_two_versions_switches_between_them() {
+    let para =
+        |text: &str| json!({ "blocks": [{ "type": "paragraph", "spans": [{ "text": text }] }] });
+    let state = synced_state();
+    let (inbox, threads) = inbox_of(&state);
+    let message = state.threads[&threads[0]].messages[0];
+    let mut h = gui(state);
+    apply(&mut h, Command::OpenMailbox { id: inbox });
+    apply(&mut h, Command::OpenThread { id: threads[0] });
+    h.state_mut().out.clear();
+    h.state_mut().replies.push(Reply {
+        purpose: Purpose::Background(Background::ReaderBodies(threads[0])),
+        name: CommandName::GetThread,
+        result: Ok(Ok(CommandReceipt {
+            ok: true,
+            name: "get_thread".into(),
+            kind: Some(CommandKind::Query),
+            affected: Vec::new(),
+            data: json!({ "messages": [{
+                "id": message,
+                "untrusted_content": { "body": {
+                    "text": "Total 5", "text_source": "plain", "attachments": [],
+                    "document": para("Total $5.00"), "plain_document": para("Total 5"),
+                }},
+            }]}),
+            undo_label: None,
+        })),
+    });
+    h.run();
+    h.get_by_label("Total $5.00");
+    h.get_by_label_contains("Show plain text").click();
+    h.run();
+    let show = |format| Command::ShowBodyAs { message, format };
+    assert_eq!(h.state_mut().take(), [show(app_core::BodyFormat::Plain)]);
+    apply(&mut h, show(app_core::BodyFormat::Plain));
+    h.get_by_label("Total 5");
+    assert!(h.query_by_label("Total $5.00").is_none());
+    h.get_by_label_contains("Show HTML version");
+}

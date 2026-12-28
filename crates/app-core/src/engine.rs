@@ -983,6 +983,9 @@ impl Engine {
             Command::CollapseMessages { ids } => {
                 self.set_expanded(ids, false, receipt).map(Applied::plain)
             }
+            Command::ShowBodyAs { message, format } => self
+                .show_body_as(message, format, receipt)
+                .map(Applied::plain),
             Command::GetThread {
                 id, include_body, ..
             } => {

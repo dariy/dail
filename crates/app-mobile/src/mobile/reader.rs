@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 
-use app_core::document::{Block, FoldKind, Span};
+use app_core::document::{Block, Document, FoldKind, Span};
 use app_core::{AppState, BodyState, Command, MessageId, ThreadSummary, listing};
 use app_front::body::{self, Body};
 use app_front::i18n::{self, Key};
@@ -313,8 +313,8 @@ impl Doc<'_> {
 
 /// The *Links* entries of a body, label and target (MISC-28): a document's numbered links as `¹ url — title` (the
 /// marker repeated, then the full target, then the link's text if it has any), else the targets found in the text.
-fn link_entries(body: &Body) -> Vec<(String, String)> {
-    match body.document.as_ref().filter(|d| !d.notes().is_empty()) {
+fn link_entries(body: &Body, document: Option<&Document>) -> Vec<(String, String)> {
+    match document.filter(|d| !d.notes().is_empty()) {
         Some(document) => document
             .notes()
             .into_iter()
@@ -331,7 +331,7 @@ fn link_entries(body: &Body) -> Vec<(String, String)> {
                 (label, note.url)
             })
             .collect(),
-        None => link_targets(body)
+        None => link_targets(body, document)
             .into_iter()
             .map(|url| (clean(&url), url))
             .collect(),
@@ -339,8 +339,8 @@ fn link_entries(body: &Body) -> Vec<(String, String)> {
 }
 
 /// The link targets of a body: the document's, else those found in the text.
-fn link_targets(body: &Body) -> Vec<String> {
-    match body.document.as_ref().filter(|d| !d.blocks.is_empty()) {
+fn link_targets(body: &Body, document: Option<&Document>) -> Vec<String> {
+    match document {
         Some(document) => {
             let mut links: Vec<String> = document.links().into_iter().map(str::to_owned).collect();
             for url in body::links(&body.text) {
@@ -452,7 +452,7 @@ impl Mobile {
                 .unwrap_or_default();
             let pictures = loaded
                 .as_ref()
-                .and_then(|b| b.document.as_ref())
+                .and_then(|b| b.shown(state, message.id))
                 .is_some_and(|d| !d.images().is_empty());
             let shown = pictures && state.settings.shows_images_from(&sender);
             // FLOW-16: *Loading…*, once shown, stays its time even if the body has come.
@@ -474,7 +474,7 @@ impl Mobile {
                         words: &words,
                         images: blob.as_deref().filter(|_| shown),
                     };
-                    let blocks = match loaded.document.as_ref().filter(|d| !d.blocks.is_empty()) {
+                    let blocks = match loaded.shown(state, message.id) {
                         Some(document) => doc.blocks(&document.blocks),
                         None => doc.plain(loaded.text.trim_end()),
                     };
@@ -510,7 +510,7 @@ impl Mobile {
             };
             let placeholder = expanded && body_key.is_none();
             let links = match (&loaded, expanded && !held) {
-                (Some(loaded), true) => link_entries(loaded)
+                (Some(loaded), true) => link_entries(loaded, loaded.shown(state, message.id))
                     .into_iter()
                     .map(|(label, url)| Button {
                         icon: Some("link".to_owned()),
@@ -599,7 +599,11 @@ impl Mobile {
                 .chain(&message.cc)
                 .map(|a| clean(&format::full(a)))
                 .collect();
-            let actions = self.message_actions(state, message.id);
+            let actions = self.message_actions(
+                state,
+                message.id,
+                loaded.as_ref().is_some_and(|b| b.plain.is_some()),
+            );
             out.push(ReaderMessage {
                 message: message.id,
                 from: message.from.first().map_or_else(
@@ -650,8 +654,8 @@ impl Mobile {
 
     /// The buttons of one message card (MISC-44): `app_front::message_actions`, with icons, and
     /// *Archive* (this message alone) before *Trash*.
-    fn message_actions(&mut self, state: &AppState, message: MessageId) -> Vec<Button> {
-        let items = message_actions::message_actions(state, message);
+    fn message_actions(&mut self, state: &AppState, message: MessageId, both: bool) -> Vec<Button> {
+        let items = message_actions::message_actions(state, message, both);
         let mut actions = Vec::with_capacity(items.len() + 1);
         for item in items {
             let icon = match item.action {
@@ -662,6 +666,7 @@ impl Mobile {
                 MessageAction::MarkUnread => "mark_email_unread",
                 MessageAction::Star | MessageAction::Unstar => "star",
                 MessageAction::Trash | MessageAction::Discard => "delete",
+                MessageAction::ShowPlainText | MessageAction::ShowHtml => "description",
                 MessageAction::Edit | MessageAction::MakeRule => "edit",
             };
             if item.action == MessageAction::Trash {

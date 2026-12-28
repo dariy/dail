@@ -428,6 +428,7 @@ impl Command {
                 }
             }
             Self::GetMessage { id, .. }
+            | Self::ShowBodyAs { message: id, .. }
             | Self::SaveAttachments { message: id, .. }
             | Self::Reply { message: id, .. }
             | Self::ReplyAll { message: id, .. }

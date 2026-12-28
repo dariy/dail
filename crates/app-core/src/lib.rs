@@ -73,10 +73,10 @@ pub use scoping::{AccountReach, carries_blob, device_scope, scope_state};
 pub use search::{Query, SearchOrder};
 pub use shared::SharedMap;
 pub use state::{
-    AppState, AttachmentSave, CertOffer, Compaction, DiscoveredServers, Discovery, FocusTarget,
-    IndexSearch, KeyPreset, ListFilter, Pane, QuarantinedRow, Revision, SaveState, ServerSearch,
-    Settings, SettingsSection, StatusState, SyncIssue, SyncStatus, ViewPrefs, ViewState,
-    WatchState,
+    AppState, AttachmentSave, BodyFormat, CertOffer, Compaction, DiscoveredServers, Discovery,
+    FocusTarget, IndexSearch, KeyPreset, ListFilter, Pane, QuarantinedRow, Revision, SaveState,
+    ServerSearch, Settings, SettingsSection, StatusState, SyncIssue, SyncStatus, ViewPrefs,
+    ViewState, WatchState,
 };
 pub use synced::{
     Condition, LocalSettings, Rule, RuleAction, RuleEntry, SETTINGS_MAX_BYTES, SETTINGS_SCHEMA,

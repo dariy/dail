@@ -1045,6 +1045,22 @@ strings! {
         "1 MENSAGEM",
         "1 MENSAGEM",
         "1 EPISTULA";
+    ShowPlainText:
+        "Show plain text",
+        "Afficher le texte brut",
+        "Mostrar el texto sin formato",
+        "Afișați textul simplu",
+        "Mostrar o texto simples",
+        "Mostrar o texto simples",
+        "Textum simplicem monstra";
+    ShowHtml:
+        "Show HTML version",
+        "Afficher la version HTML",
+        "Mostrar la versión HTML",
+        "Afișați versiunea HTML",
+        "Mostrar a versão HTML",
+        "Mostrar a versão HTML",
+        "Versionem HTML monstra";
     OpenOriginal:
         "Open original",
         "Ouvrir l’original",

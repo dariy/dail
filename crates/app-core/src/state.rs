@@ -193,6 +193,10 @@ pub struct ViewState {
     /// thread opens.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub expanded: BTreeMap<MessageId, bool>,
+    /// Messages of the open thread the reader shows from their plain-text version
+    /// (`show_body_as`); the others show their HTML version. Cleared when another thread opens.
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub plain_text: BTreeSet<MessageId>,
     /// The search whose results the thread list shows instead of `mailbox` (`set_search`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub search: Option<String>,
@@ -254,6 +258,17 @@ impl SettingsSection {
         Self::Accounts,
         Self::About,
     ];
+}
+
+/// Which version of a message's body the reader shows (`show_body_as`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum BodyFormat {
+    /// The HTML version, as headings, lists, tables and links; never its styles or remote images.
+    #[default]
+    Html,
+    /// The plain-text version.
+    Plain,
 }
 
 /// A pane of the main window.
@@ -383,6 +398,7 @@ impl ViewState {
         if self.thread.is_some_and(|id| !thread_exists(&id)) {
             self.thread = None;
             self.expanded.clear();
+            self.plain_text.clear();
         }
         *self != before
     }

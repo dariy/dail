@@ -9,7 +9,7 @@ use crate::ids::{AccountId, DraftId, MailboxId, MessageId, ThreadId};
 use crate::mailbox::{FolderKey, MailboxRole};
 use crate::message::BodyState;
 use crate::receipt::{CommandReceipt, EntityRef, Outcome};
-use crate::state::{FocusTarget, Pane};
+use crate::state::{BodyFormat, FocusTarget, Pane};
 
 use super::{Engine, invalid, not_found};
 
@@ -174,6 +174,7 @@ impl Engine {
         let previous = view.thread.or_else(|| view.selected.first().copied());
         if view.thread != Some(id) {
             view.expanded.clear();
+            view.plain_text.clear();
         }
         view.thread = Some(id);
         if !view.selected.contains(&id) {
@@ -217,7 +218,41 @@ impl Engine {
     pub(super) fn close_thread(&mut self, receipt: CommandReceipt) -> Outcome {
         self.state.view.thread = None;
         self.state.view.expanded.clear();
+        self.state.view.plain_text.clear();
         Outcome::new(receipt.affecting(EntityRef::View))
+    }
+
+    pub(super) fn show_body_as(
+        &mut self,
+        message: MessageId,
+        format: BodyFormat,
+        receipt: CommandReceipt,
+    ) -> Result<Outcome, CoreError> {
+        let Some(thread) = self
+            .state
+            .view
+            .thread
+            .and_then(|id| self.state.threads.get(&id))
+        else {
+            return Err(invalid("message", "no conversation is open (open_thread)"));
+        };
+        if !thread.messages.contains(&message) {
+            return Err(invalid(
+                "message",
+                format!("message {message} is not in the open conversation"),
+            ));
+        }
+        let thread = thread.id;
+        match format {
+            BodyFormat::Html => self.state.view.plain_text.remove(&message),
+            BodyFormat::Plain => self.state.view.plain_text.insert(message),
+        };
+        Ok(Outcome::new(
+            receipt
+                .affecting(EntityRef::View)
+                .affecting(EntityRef::Thread(thread))
+                .with_data(serde_json::json!({ "message": message, "format": format })),
+        ))
     }
 
     pub(super) fn set_expanded(

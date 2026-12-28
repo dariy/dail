@@ -183,6 +183,9 @@ const fn row(name: CommandName) -> Row {
         | N::AttachFile
         | N::RemoveAttachment
         | N::CancelSend => Row(C, P, C),
+        // The message's action (`message_actions`): the GUI's card, the TUI's cursor line, touch's
+        // long press.
+        N::ShowBodyAs => Row(C, C, C),
         // Touch saves attachments through the host, and the command asks for a path (PAR-4).
         N::SaveAttachments => Row(C, P, P),
         // A drag to a folder on the GUI; *Move…* opens the folder picker on touch.

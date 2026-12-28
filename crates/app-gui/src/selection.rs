@@ -58,7 +58,13 @@ pub fn selected(ctx: &egui::Context) -> String {
 /// The context menu of a region of selectable text (a message's body): *Copy* the selection and
 /// *Copy all text* (`all`). A secondary click anywhere in `rect` opens it at the pointer. The
 /// labels keep their own clicks and drags: nothing is laid over them.
-pub fn context_menu(ui: &Ui, t: &Tokens, rect: Rect, message: app_core::MessageId, all: &str) {
+pub fn context_menu(
+    ui: &Ui,
+    t: &Tokens,
+    rect: Rect,
+    message: app_core::MessageId,
+    all: impl FnOnce() -> String,
+) {
     let ctx = ui.ctx().clone();
     // Added once: a plugin of a type already there is ignored.
     ctx.add_plugin(Selected::default());
@@ -95,7 +101,7 @@ pub fn context_menu(ui: &Ui, t: &Tokens, rect: Rect, message: app_core::MessageI
                 ui.close();
             }
             if ui.button(t.s(Key::CopyAllText)).clicked() {
-                ctx.copy_text(all.to_owned());
+                ctx.copy_text(all());
                 ui.close();
             }
         });

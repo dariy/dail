@@ -1137,6 +1137,10 @@ English and French.
   images without alt text, struck-out prices stay struck out, calendar-only messages say what and when. Checked on 414
   real messages. No control or command: the readers get the better documents, the Markdown is a library function
   *(requested 2026-12-28)*
+- [x] MISC-59 [core][io][front][gui][tui][mobile]: the readers show a message's HTML version by default (it was the plain
+  text whenever there was one), and `show_body_as` switches a message between the two to compare them: an icon button on
+  the GUI's card, the TUI's message actions, touch's long press on the card, `Shift+H`, the palette (reach table: a
+  control on all three). HTML split around attachments (Apple Mail) is read whole *(requested 2026-12-28)*
 
 ---
 

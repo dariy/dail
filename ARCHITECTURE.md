@@ -654,8 +654,8 @@ session wraps one in `RemoteBackend` (`Session::open_remote`, §5.6). Besides `e
 `load_state()` it offers `get_blob(id)`: the core can't read blobs, so `Session::submit` resolves the body references
 (`body: {state: "fetched", blob}`) of a `get_thread`/`get_message` receipt with `include_body` itself (`app_sync::bodies`): it
 parses each blob with `app_io::mime::parse_message` and puts `{text, text_source, attachments}` into the message's
-`untrusted_content.body`, dropping the blob ID. A `get_thread` with `rich_body` also gets the `document` of each HTML body
-(`parse_message_with_document`, §6); agents don't ask for it, `text` holds the same content. The bodies are attached
+`untrusted_content.body`, dropping the blob ID. A `get_thread` with `rich_body` also gets the `document` of each body, and the
+`plain_document` of a message sent in both versions (`parse_message_with_documents`, §6); agents don't ask for it, `text` holds the same content. The bodies are attached
 after the engine answered, in the caller's task, so the engine loop never waits for them; each parse runs on a blocking
 thread (`spawn_blocking`), never on an async worker, and its result is kept in the session's `BodyCache` (shared by
 every `SessionClient`) by blob ID and `rich` (FLOW-11). Blobs are content-addressed, so an entry never goes stale, and
@@ -817,7 +817,7 @@ is published: those two by pointer, the other fields by value. An input that cha
    `unified`, `search` and `filter` and by an epoch that `dispatch` and `ingest` bump before and after every input but
    opening a list and the navigation inside it (`open_mailbox`, `open_unified_inbox`, `select_threads`,
    `check_threads`, `uncheck_threads`, `open_thread`, `close_thread`, `expand_messages`, `collapse_messages`,
-   `focus_pane`), a body that arrives or fails while no row can depend on it (no search, no attachments filter), and
+   `show_body_as`, `focus_pane`), a body that arrives or fails while no row can depend on it (no search, no attachments filter), and
    the bookkeeping that cannot change a row (`persisted`, `persist_failed`, `network_changed`, `device_seen`); debug
    builds check every reuse against a fresh listing, and `Engine::listing_builds` counts the listings. The engine
    gives each `FetchBody` its class by cause (ADR 0018): `interactive` for the bodies the reader shows (`open_thread`'s
@@ -1053,8 +1053,12 @@ domains). The mobile setup stops such an address at the address step with "{prov
 dail does not support yet", and Gmail's password step offers *Create an App Password*, which opens Google's page
 (`External::OpenUrl`, STORE-12).
 
-**Reading bodies** (MISC-28a). Every body with text has a `Document` for the readers that ask (`rich_body`): the HTML's
-(`app_io::document`), or the plain text read by `app_io::plain`, which reflows lines the sender's mailer wrapped (60
+**Reading bodies** (MISC-28a, MISC-59). Every body with text has a `Document` for the readers that ask (`rich_body`): the
+HTML version's (`app_io::document`, all its parts joined) when it shows anything, else the plain text's. A message sent in
+both versions also has `plain_document`, and `show_body_as {message, format: html|plain}` (`Shift+H`, the message's *Show
+plain text* / *Show HTML version* action) picks the one the reader draws: `view.plain_text` holds the messages shown as
+plain text, HTML is the default, and it is cleared with `view.expanded`. `app_front::body::Body::shown` chooses, for
+every front end; *Copy all text* copies the version on screen. The plain text is read by `app_io::plain`, which reflows lines the sender's mailer wrapped (60
 characters or more) and keeps shorter breaks, collapses runs of blank lines into one gap, finds headings (Markdown `#`,
 setext underlines, a line in capitals, a short unpunctuated line before a long paragraph), reads safe Markdown (lists,
 quotes, fenced and indented code, rules, `**strong**`, `*em*`, `` `code` ``, `~~strike~~`, `[text](url)`), and folds
@@ -1571,7 +1575,7 @@ steps + final state with `insta` and checks that replaying twice is identical.
   (`body_text`: own text, then the reply's `> `-quoted original under its attribution line or the forward's header block and
   original), `multipart/mixed` with attachments, `Date` from `date_ms`, `User-Agent: dail`. `Bcc` is kept for Drafts/Sent
   copies and hidden from the copy given to SMTP. A reply whose original body isn't cached carries no quote.
-- Documents (`app_io::document::html_document`, `mime::parse_message_with_document`): the HTML part parsed by
+- Documents (`app_io::document::html_document`, `mime::parse_message_with_documents`): the HTML part parsed by
   `html5ever` into a small DOM (an `Rc` tree, taken apart without recursion) and walked once into `app_core::document`
   blocks — `paragraph`, `heading{level}`, `list{ordered, start, items}`, `quote`, `preformatted`, `table{rows: [[cell
   {header, spans}]]}`, `rule` — of spans `{text, bold?, italic?, code?, strike?, link?}`. White space collapses as in a
@@ -1592,7 +1596,7 @@ steps + final state with `insta` and checks that replaying twice is identical.
   `crates/app-io/tests/it/snapshots/*_document.snap`.
 - Markdown (`app_io::markdown::message_markdown(raw)`, `document_markdown(&Document)`, MISC-58): the body as CommonMark
   plus GitHub tables and `~~`, without HTML or CSS. It is made from the HTML part if that shows anything, else from the
-  plain text (`mime::readable_document`; the readers and `parse_message` still prefer the plain text). The sender's text
+  plain text (`mime::readable_document`, what the readers show too; the `text` of `parse_message`, for the CLI, MCP and search, prefers the plain text). The sender's text
   is escaped, so it can't add markup, tags, links or images; links are references with their real targets listed at the
   end (`[1]: <https://…>`); images are only named, never `![…](…)`; zero-width and direction-changing characters go. A
   `text/calendar` part that isn't an attachment comes first as its title, status, time, place and organizer
@@ -1688,7 +1692,7 @@ and that every `Palette` entry is offered by the palette.
   (`Palette::help`, what agents read as the tool description) shows under the list, in the TUI too. `app-front/tests/it/palette.rs` walks every registry command
   through its flow (the palette half of the parity tests).
 - **Keys (defaults, Gmail-like):** `j/k` (or ↓/↑) next/prev · `Enter/o` open · `e` archive · `#` trash · `v` move ·
-  `s` star · `u` toggle read · `r/a/f` reply/all/forward · `c` compose · `/` search · `g i/s/d/a/t` go to
+  `s` star · `u` toggle read · `Shift+H` HTML/plain text · `r/a/f` reply/all/forward · `c` compose · `/` search · `g i/s/d/a/t` go to
   inbox/sent/drafts/archive/trash · `z` / Ctrl+Z undo · Ctrl+Shift+Z / `Shift+Z` redo · `Tab`/`Shift+Tab` next/previous
   pane · Ctrl+B / `[` sidebar · F5 / Ctrl+R sync · Ctrl+Enter / Ctrl+S send · Ctrl+K / Ctrl+Shift+P / `:` palette ·
   `Esc` back. The second keys are the ones a plain terminal delivers (the TUI, §7.4; the GUI takes them too): every
@@ -2545,7 +2549,7 @@ with `Origin::Gui` and hands its frames to Compose as JSON.
   reply as icons, and junk, the read, star and pin toggles and *Make a rule…* in the ⋯ menu.
   - **Card actions** (MISC-44): every `ReaderMessage` carries `actions`, the buttons of
     `app_front::message_actions` for that message alone (reply, reply all, forward, read or unread, star or unstar,
-    *Make a rule…* from that message, which opens the palette at the rule step (TCH-8), then trash; a draft's edit and discard, the conversation staying open), each a `tap` of its action ID. There is no
+    *Make a rule…* from that message, which opens the palette at the rule step (TCH-8), *Show plain text* or *Show HTML version* (MISC-59), then trash; a draft's edit and discard, the conversation staying open), each a `tap` of its action ID. There is no
     button row (MISC-44e): a long press on the card's header opens a menu of `actions`, and TalkBack gets them as
     custom actions. The presenter adds *Archive* (this message alone, `archive_threads{messages}`) before *Trash*. A
     card has no swipes: in the reader a horizontal drag closes the message page (below) or scrolls a wide block.
@@ -3014,6 +3018,7 @@ credential store and the logs. It builds and is tested on every host; the iOS-on
 | `set_mailbox_identity` | Mutation | `mailbox, email?`: the From of new drafts written from it | Wave 2 |
 | `set_draft_from` | Mutation | `id, email` (an identity of any connected account, the draft's own account first; the own address clears `draft.from`; another account's address moves the draft there with its threading and quote, and its server copy moves too, MISC-36); an agent's change withdraws its send request | Wave 2 |
 | `check_threads` / `uncheck_threads` | View | `ids?` (none: every thread the list shows / all) → `{checked}`; `view.checked`, cleared when the list shows another mailbox or search; triage from the GUI and the TUI acts on it when not empty (`palette::targets`) | Wave 2 |
+| `show_body_as` | View | `message` of the open thread, `format: html\|plain` → `{message, format}`; sets `view.plain_text`, cleared as `view.expanded`; a message sent in one version ignores it. `Shift+H` switches the newest message, or the one under the TUI's cursor; agents allowed | MISC-59 |
 | `expand_messages` / `collapse_messages` | View | `ids?: [MessageId]` of the open thread (none: all) → `{messages, expanded}`; sets `view.expanded`, cleared when another thread opens or the reader closes; `expand_messages` fetches a missing body it shows as `interactive` (FLOW-3, ADR 0018); error without an open thread | Wave 2 |
 | `search` (Wave 2 additions) | Query | `order = newest | relevance` (full-text hits first, best first) | Wave 2 |
 | `set_sync_window` | Mutation | `mailbox, window?` (newest messages to keep cached; 0 = all; none = `initial_window`) → `{mailbox, window, previous}`; starts the history backfill (§5.2); undo restores the previous window | Wave 2 |

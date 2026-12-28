@@ -8,7 +8,7 @@
 //! draft saved as it is discarded (`discard_draft`), and a draft that is only on the server
 //! (written on another device) is moved to the Trash. Either way the conversation stays.
 
-use app_core::{AppState, Command, CommandName, Envelope, MessageId};
+use app_core::{AppState, BodyFormat, Command, CommandName, Envelope, MessageId};
 
 use crate::actions::Run;
 use crate::i18n::Key;
@@ -30,6 +30,10 @@ pub enum MessageAction {
     Star,
     /// Remove its star.
     Unstar,
+    /// Show its plain-text version (the HTML one shows, and it has both; MISC-59).
+    ShowPlainText,
+    /// Show its HTML version (the plain-text one shows).
+    ShowHtml,
     /// Make a rule from it (a palette flow; no key of its own).
     MakeRule,
     /// Move it to the Trash.
@@ -51,6 +55,8 @@ impl MessageAction {
             Self::MarkUnread => Key::MarkUnread,
             Self::Star => Key::Star,
             Self::Unstar => Key::Unstar,
+            Self::ShowPlainText => Key::ShowPlainText,
+            Self::ShowHtml => Key::ShowHtml,
             Self::MakeRule => Key::MakeRule,
             Self::Trash => Key::Trash,
             Self::Edit => Key::Edit,
@@ -72,6 +78,7 @@ impl MessageAction {
             Self::Unstar => CommandName::Unstar,
             Self::Trash | Self::Discard => CommandName::TrashThreads,
             Self::Edit => CommandName::EditDraft,
+            Self::ShowPlainText | Self::ShowHtml => CommandName::ShowBodyAs,
             Self::MakeRule => return None,
         })
     }
@@ -98,8 +105,20 @@ pub struct Item {
     pub run: Run,
 }
 
-/// The actions of `message`, in display order; none if it is not cached.
-pub fn message_actions(state: &AppState, message: MessageId) -> Vec<Item> {
+/// `show_body_as` for `message`, with the version that does not show now.
+pub fn other_format(state: &AppState, message: MessageId) -> Command {
+    let format = if state.view.plain_text.contains(&message) {
+        BodyFormat::Html
+    } else {
+        BodyFormat::Plain
+    };
+    Command::ShowBodyAs { message, format }
+}
+
+/// The actions of `message`, in display order; none if it is not cached. `both`: its body came in
+/// an HTML and a plain-text version ([`Body::plain`](crate::body::Body::plain)), so the reader can
+/// switch between them.
+pub fn message_actions(state: &AppState, message: MessageId, both: bool) -> Vec<Item> {
     let Some(envelope) = state.messages.get(&message) else {
         return Vec::new();
     };
@@ -111,7 +130,7 @@ pub fn message_actions(state: &AppState, message: MessageId) -> Vec<Item> {
         action,
         run: Run::Command(command),
     };
-    vec![
+    let mut items = vec![
         item(
             MessageAction::Reply,
             Command::Reply {
@@ -172,7 +191,17 @@ pub fn message_actions(state: &AppState, message: MessageId) -> Vec<Item> {
             run: Run::RuleFrom(message),
         },
         item(MessageAction::Trash, trash(message)),
-    ]
+    ];
+    if both {
+        let action = if state.view.plain_text.contains(&message) {
+            MessageAction::ShowHtml
+        } else {
+            MessageAction::ShowPlainText
+        };
+        // Before *Trash*, which stays last.
+        items.insert(items.len() - 1, item(action, other_format(state, message)));
+    }
+    items
 }
 
 /// Edit and Discard of a draft message.
@@ -208,7 +237,8 @@ fn trash(message: MessageId) -> Command {
 /// The command a key of the registry command `name` submits for `message` alone, if one of its
 /// actions answers it (see [`MessageAction::answers`]).
 pub fn for_key(state: &AppState, message: MessageId, name: CommandName) -> Option<Command> {
-    message_actions(state, message)
+    // Without its body at hand: a message with one version ignores the switch.
+    message_actions(state, message, true)
         .into_iter()
         .find(|item| item.action.answers(name))
         .and_then(|item| match item.run {

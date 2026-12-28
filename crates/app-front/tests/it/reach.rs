@@ -380,7 +380,11 @@ fn listed(front: FrontEnd) -> HashSet<CommandName> {
             }
         }
         for &id in state.messages.keys() {
-            runs.extend(message_actions(&state, id).into_iter().map(|item| item.run));
+            runs.extend(
+                message_actions(&state, id, true)
+                    .into_iter()
+                    .map(|item| item.run),
+            );
         }
         out.extend(runs.iter().map(run_name));
     }

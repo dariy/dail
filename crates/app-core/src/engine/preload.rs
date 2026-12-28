@@ -76,6 +76,7 @@ pub(super) fn keeps_listing(cmd: &Command) -> bool {
             | Command::CloseThread {}
             | Command::ExpandMessages { .. }
             | Command::CollapseMessages { .. }
+            | Command::ShowBodyAs { .. }
             | Command::FocusPane { .. }
     )
 }

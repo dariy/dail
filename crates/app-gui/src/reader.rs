@@ -597,7 +597,7 @@ fn message_card(ui: &mut Ui, t: &Tokens, card: &Card<'_>, io: ReaderIo<'_>) {
                 externals.push(External::OpenOriginal { blob: blob.clone() });
             }
         }
-        card_actions(ui, t, state, message, queue, ask);
+        card_actions(ui, t, card, queue, ask);
         ui.add_space(t.m.space.sm);
         message_body(
             ui,
@@ -616,19 +616,24 @@ fn message_card(ui: &mut Ui, t: &Tokens, card: &Card<'_>, io: ReaderIo<'_>) {
 }
 
 /// The message's own actions (MISC-44, `app_front::message_actions`): Reply, Reply all,
-/// Forward, Read/Unread, Star/Unstar, *Make a rule…* and Trash, or Edit and Discard on a draft.
+/// Forward, Read/Unread, Star/Unstar, *Make a rule…*, *Show plain text* and Trash, or Edit and Discard on a draft.
 /// Icon buttons in the toolbar's style; each pushes its command for this message alone, or asks
 /// for its palette step (*Make a rule…*, TCH-8).
 fn card_actions(
     ui: &mut Ui,
     t: &Tokens,
-    state: &AppState,
-    message: &Envelope,
+    card: &Card<'_>,
     queue: &mut Vec<Request>,
     ask: &mut Option<app_front::palette::Ask>,
 ) {
+    let Card {
+        state,
+        message,
+        body,
+        ..
+    } = *card;
     use app_front::message_actions::{MessageAction, message_actions};
-    let items = message_actions(state, message.id);
+    let items = message_actions(state, message.id, body.is_some_and(|b| b.plain.is_some()));
     if items.is_empty() {
         return;
     }
@@ -645,6 +650,9 @@ fn card_actions(
                 MessageAction::Star => (Icon::Star, false),
                 MessageAction::Unstar => (Icon::Star, true),
                 MessageAction::Trash | MessageAction::Discard => (Icon::Delete, false),
+                MessageAction::ShowPlainText | MessageAction::ShowHtml => {
+                    (Icon::Description, false)
+                }
                 MessageAction::Edit | MessageAction::MakeRule => (Icon::Edit, false),
             };
             let color = if filled {
@@ -714,7 +722,7 @@ fn message_body(ui: &mut Ui, t: &Tokens, card: &Card<'_>, io: BodyIo<'_>) {
             };
             let sender = message.from.first().map(|a| a.email.as_str());
             let shown = sender.is_some_and(|s| state.settings.shows_images_from(s));
-            if let (Some(document), Some(sender)) = (&body.document, sender)
+            if let (Some(document), Some(sender)) = (body.shown(state, message.id), sender)
                 && !document.images().is_empty()
             {
                 images_bar(ui, t, sender, shown, queue);
@@ -732,9 +740,13 @@ fn message_body(ui: &mut Ui, t: &Tokens, card: &Card<'_>, io: BodyIo<'_>) {
                 externals: &mut *externals,
                 marks: &marks,
             };
-            let text = ui.scope(|ui| body_text(ui, t, body, io)).response.rect;
+            let text = ui
+                .scope(|ui| body_text(ui, t, (body, body.shown(state, message.id)), io))
+                .response
+                .rect;
             // Ctrl+C copies the selection (egui); the right click offers it too, and the whole text.
-            crate::selection::context_menu(ui, t, text, message.id, &body.text);
+            let copy = || body.copy_text(state, message.id);
+            crate::selection::context_menu(ui, t, text, message.id, copy);
             let io = AttachIo {
                 saver,
                 previews,
@@ -793,7 +805,12 @@ fn images_bar(ui: &mut Ui, t: &Tokens, sender: &str, shown: bool, queue: &mut Ve
     ui.add_space(t.m.space.xs);
 }
 
-fn body_text(ui: &mut Ui, t: &Tokens, body: &Body, io: DocIo<'_>) {
+fn body_text(
+    ui: &mut Ui,
+    t: &Tokens,
+    (body, document): (&Body, Option<&app_core::document::Document>),
+    io: DocIo<'_>,
+) {
     let DocIo {
         message,
         folds,
@@ -801,7 +818,7 @@ fn body_text(ui: &mut Ui, t: &Tokens, body: &Body, io: DocIo<'_>) {
         externals,
         marks,
     } = io;
-    if let Some(document) = body.document.as_ref().filter(|d| !d.blocks.is_empty()) {
+    if let Some(document) = document {
         let io = DocIo {
             message,
             folds: &mut *folds,
@@ -850,11 +867,7 @@ fn body_text(ui: &mut Ui, t: &Tokens, body: &Body, io: DocIo<'_>) {
         }
     }
     // A document's numbered links (MISC-28): `¹ url — title`; else the targets found in the text.
-    let links: Vec<(String, String)> = match body
-        .document
-        .as_ref()
-        .map(app_core::document::Document::notes)
-    {
+    let links: Vec<(String, String)> = match document.map(app_core::document::Document::notes) {
         Some(notes) if !notes.is_empty() => notes
             .into_iter()
             .map(|note| {

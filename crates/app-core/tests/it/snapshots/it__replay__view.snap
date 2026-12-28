@@ -1079,6 +1079,87 @@ expression: first
             "affected": [
               {
                 "entity": "view"
+              },
+              {
+                "entity": "thread",
+                "id": "00000000-0000-0005-0000-000000000000"
+              }
+            ],
+            "data": {
+              "format": "plain",
+              "message": "00000000-0000-0005-0000-000000000001"
+            },
+            "kind": "view",
+            "name": "show_body_as",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    },
+    {
+      "line": 15,
+      "result": {
+        "ok": {
+          "effects": [],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "view"
+              },
+              {
+                "entity": "thread",
+                "id": "00000000-0000-0005-0000-000000000000"
+              }
+            ],
+            "data": {
+              "format": "html",
+              "message": "00000000-0000-0005-0000-000000000001"
+            },
+            "kind": "view",
+            "name": "show_body_as",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    },
+    {
+      "line": 16,
+      "result": {
+        "ok": {
+          "effects": [],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "view"
+              },
+              {
+                "entity": "thread",
+                "id": "00000000-0000-0005-0000-000000000000"
+              }
+            ],
+            "data": {
+              "format": "plain",
+              "message": "00000000-0000-0005-0000-000000000001"
+            },
+            "kind": "view",
+            "name": "show_body_as",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    },
+    {
+      "line": 17,
+      "result": {
+        "ok": {
+          "effects": [],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "view"
               }
             ],
             "data": {
@@ -1090,6 +1171,9 @@ expression: first
               "focus": "list",
               "mailbox": "00000000-0000-0004-0000-000000000000",
               "palette_open": false,
+              "plain_text": [
+                "00000000-0000-0005-0000-000000000001"
+              ],
               "selected": [
                 "00000000-0000-0005-0000-000000000000"
               ],
@@ -1105,7 +1189,7 @@ expression: first
       }
     },
     {
-      "line": 15,
+      "line": 18,
       "result": {
         "ok": {
           "effects": [],
@@ -1125,7 +1209,7 @@ expression: first
       }
     },
     {
-      "line": 16,
+      "line": 19,
       "result": {
         "ok": {
           "effects": [],
@@ -1177,7 +1261,7 @@ expression: first
       }
     },
     {
-      "line": 17,
+      "line": 20,
       "result": {
         "err": {
           "entity": "thread",
@@ -1187,7 +1271,7 @@ expression: first
       }
     },
     {
-      "line": 18,
+      "line": 21,
       "result": {
         "ok": {
           "effects": [],
@@ -1209,7 +1293,7 @@ expression: first
       }
     },
     {
-      "line": 19,
+      "line": 22,
       "result": {
         "ok": {
           "effects": [],
@@ -1231,7 +1315,7 @@ expression: first
       }
     },
     {
-      "line": 20,
+      "line": 23,
       "result": {
         "ok": {
           "effects": [],
@@ -1249,7 +1333,7 @@ expression: first
       }
     },
     {
-      "line": 21,
+      "line": 24,
       "result": {
         "ok": {
           "effects": [],

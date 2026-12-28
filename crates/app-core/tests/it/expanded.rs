@@ -144,3 +144,37 @@ fn only_messages_of_the_open_thread() {
         "{err:?}"
     );
 }
+
+#[test]
+fn a_message_shows_its_html_until_the_plain_text_is_asked_for() {
+    use app_core::BodyFormat::{Html, Plain};
+    let (mut m, [first, reply]) = opened();
+    let plain = |m: &Mail| m.engine.state().view.plain_text.clone();
+    let show = |message, format| Command::ShowBodyAs { message, format };
+    assert!(plain(&m).is_empty());
+    let outcome = m.run(show(first, Plain)).unwrap();
+    assert_eq!(
+        outcome.receipt.data,
+        json!({"message": first, "format": "plain"})
+    );
+    assert!(outcome.effects.is_empty() && outcome.receipt.undo_label.is_none());
+    assert_eq!(plain(&m), [first].into());
+    m.run(show(reply, Plain)).unwrap();
+    m.run(show(first, Html)).unwrap();
+    assert_eq!(plain(&m), [reply].into());
+
+    // Another thread, or closing, starts over.
+    let lunch = m.message("INBOX", 3);
+    let err = m.run(show(lunch, Plain)).unwrap_err();
+    assert!(matches!(err, CoreError::InvalidArgument { ref field, .. } if field == "message"));
+    m.run(Command::OpenThread {
+        id: m.thread_of(lunch),
+    })
+    .unwrap();
+    assert!(plain(&m).is_empty());
+    m.run(show(lunch, Plain)).unwrap();
+    m.run(Command::CloseThread {}).unwrap();
+    assert!(plain(&m).is_empty());
+    let err = m.run(show(lunch, Plain)).unwrap_err();
+    assert!(matches!(err, CoreError::InvalidArgument { ref field, .. } if field == "message"));
+}
