@@ -788,6 +788,8 @@ pub enum InputKind {
     Password,
     /// A short code to type (no autofill, no autocorrect, capitals).
     Code,
+    /// Text of several lines, such as a signature: Return starts a new line (no autofill).
+    Multiline,
 }
 
 /// A text field of the account setup.
@@ -828,7 +830,7 @@ pub struct SetupSheet {
     pub title: String,
     /// The step (`2 / 4  Address`, or the account's address).
     pub step: String,
-    /// The providers, in the first step.
+    /// The providers, in the first step; the addresses in *Sending addresses*, a tap edits one.
     pub presets: Vec<PresetChoice>,
     /// The text fields of the step.
     pub fields: Vec<SetupField>,

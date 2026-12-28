@@ -925,3 +925,71 @@ fn a_provider_then_next_runs_before_the_next_frame() {
     assert_ne!(sheet.step, first.step, "Next ran");
     assert!(sheet.presets.is_empty(), "past the provider step");
 }
+
+/// PAR-6: an account's *Addresses* lists them in the setup sheet; a tap edits one, the signature
+/// has several lines, *Save* returns to the list once stored, Back goes to the list, then closes.
+#[test]
+fn sending_addresses_are_listed_edited_and_removed() {
+    let mut phone = Phone::inbox(400, 800);
+    let account = *phone.state().accounts.keys().next().unwrap();
+    let page = page(&mut phone, SettingsSection::Accounts);
+    assert!(phone.tap(button(&page, "Addresses")).is_empty());
+    let sheet = phone.frame().setup.expect("the form opens");
+    assert_eq!(sheet.title, "Sending addresses");
+    assert_eq!(sheet.presets.len(), 1);
+    assert_eq!(sheet.presets[0].hint, "the account's own address");
+    phone.tap(sheet_button(&sheet, "Add an address"));
+    let sheet = phone.frame().setup.unwrap();
+    let fields: Vec<(Field, InputKind)> = sheet.fields.iter().map(|f| (f.field, f.input)).collect();
+    assert_eq!(
+        fields,
+        [
+            (Field::Email, InputKind::Email),
+            (Field::Name, InputKind::Name),
+            (Field::Signature, InputKind::Multiline),
+        ]
+    );
+    assert!(sheet.actions.is_empty(), "nothing to save or remove yet");
+    for (field, text) in [
+        (Field::Email, "sales@example.org"),
+        (Field::Name, "Sales"),
+        (Field::Signature, "Sales team\nExample Ltd."),
+    ] {
+        phone.event(UiEvent::Text {
+            field,
+            text: text.into(),
+        });
+    }
+    let sheet = phone.frame().setup.unwrap();
+    assert_eq!(
+        phone.tap(sheet_button(&sheet, "Save")),
+        [Command::SetIdentity {
+            account,
+            email: "sales@example.org".into(),
+            name: Some("Sales".into()),
+            signature: Some("Sales team\nExample Ltd.".into()),
+        }]
+    );
+    let sheet = phone.frame().setup.unwrap();
+    assert_eq!(sheet.presets.len(), 2, "stored: the list is back");
+    phone.tap(sheet.presets[1].action);
+    let sheet = phone.frame().setup.unwrap();
+    assert_eq!(sheet.title, "Edit address");
+    assert_eq!(sheet.fields[2].value.text, "Sales team\nExample Ltd.");
+    phone.event(UiEvent::Back);
+    let sheet = phone.frame().setup.unwrap();
+    assert_eq!(sheet.title, "Sending addresses");
+    phone.tap(sheet.presets[1].action);
+    let sheet = phone.frame().setup.unwrap();
+    assert_eq!(
+        phone.tap(sheet_button(&sheet, "Remove")),
+        [Command::RemoveIdentity {
+            account,
+            email: "sales@example.org".into()
+        }]
+    );
+    let sheet = phone.frame().setup.unwrap();
+    assert_eq!(sheet.presets.len(), 1);
+    phone.event(UiEvent::Back);
+    assert!(phone.frame().setup.is_none(), "closed");
+}

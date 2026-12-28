@@ -59,14 +59,17 @@ struct FrameTextField: View {
         Group {
             if kind == .password {
                 SecureField(hint, text: $text).textContentType(.password)
+            } else if kind == .multiline {
+                // Return starts a new line: the field grows with its text.
+                TextField(hint, text: $text, axis: .vertical).lineLimit(3...10)
             } else {
                 TextField(hint, text: $text)
                     .textContentType(contentType)
                     .keyboardType(kind == .email ? .emailAddress : kind == .server ? .URL : .default)
             }
         }
-        .textInputAutocapitalization(kind == .name ? .words : kind == .code ? .characters : .never)
-        .autocorrectionDisabled(kind != .name)
+        .textInputAutocapitalization(kind == .name ? .words : kind == .code ? .characters : kind == .multiline ? .sentences : .never)
+        .autocorrectionDisabled(kind != .name && kind != .multiline)
         .focused($focused)
         .onAppear { load(); if field == .query || kind != nil { focused = true } }
         .onChange(of: value.version) { _, _ in load() }
@@ -80,7 +83,7 @@ struct FrameTextField: View {
         case .name: .name
         case .server: .URL
         case .password: .password
-        case .code, nil: nil
+        case .code, .multiline, nil: nil
         }
     }
 

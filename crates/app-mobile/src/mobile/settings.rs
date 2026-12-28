@@ -693,6 +693,7 @@ impl Mobile {
                 self.link(i18n::s(Key::Test), Act::Run(Command::TestAccount { id })),
                 self.link(i18n::s(Key::Password), Act::Reenter(id)),
                 self.link(i18n::s(Key::Servers), Act::Servers(id)),
+                self.link(i18n::s(Key::AddressesLink), Act::Addresses(id)),
                 self.link(i18n::s(Key::Remove), Act::RemoveAccount(id)),
             ];
             rows.push(SettingRow {

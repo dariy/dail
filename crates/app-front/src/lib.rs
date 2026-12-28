@@ -18,6 +18,7 @@ pub mod fold;
 pub mod format;
 pub mod highlight;
 pub mod i18n;
+pub mod identities;
 pub mod keymap;
 pub mod mailbox;
 pub mod mailto;

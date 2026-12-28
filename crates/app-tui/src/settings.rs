@@ -117,15 +117,20 @@ fn rows(state: &AppState, section: SettingsSection, when: (i64, Zone)) -> Vec<Ro
                 .accounts
                 .values()
                 .flat_map(|a| {
-                    // PAR-5: the account's *Edit servers…* under it.
-                    let servers = Row {
-                        key: format!("  {}", s(Key::EditServersDots)),
+                    // PAR-5, PAR-6: the account's *Edit servers…* and *Sending addresses…*
+                    // under it.
+                    let form = |label, run| Row {
+                        key: format!("  {}", s(label)),
                         value: String::new(),
                         change: None,
                         rule: None,
-                        action: Some(RowAction::Run(Run::Servers(a.id))),
+                        action: Some(RowAction::Run(run)),
                     };
-                    [account_row(a), servers]
+                    [
+                        account_row(a),
+                        form(Key::EditServersDots, Run::Servers(a.id)),
+                        form(Key::SendingAddresses, Run::Addresses(a.id)),
+                    ]
                 })
                 .collect();
             // SRV-17: on a device of a dail server the accounts and their commands are the
@@ -552,6 +557,8 @@ pub struct Outcome {
     pub connect: bool,
     /// *Edit servers* of this account to open (PAR-5).
     pub servers: Option<app_core::AccountId>,
+    /// *Sending addresses* of this account to open (PAR-6).
+    pub addresses: Option<app_core::AccountId>,
     /// The key was not the view's: let the keymap have it.
     pub unhandled: bool,
 }
@@ -628,6 +635,7 @@ impl SettingsView {
                         Flow::Run(cmd) => outcome.requests.push(Request::user(cmd)),
                         Flow::Wizard => outcome.wizard = true,
                         Flow::Servers(id) => outcome.servers = Some(id),
+                        Flow::Addresses(id) => outcome.addresses = Some(id),
                         Flow::Password(_) | Flow::Hidden => {}
                     },
                     None => {}
@@ -647,6 +655,7 @@ impl SettingsView {
                     (_, Flow::Run(cmd)) => outcome.requests.push(Request::user(cmd)),
                     (_, Flow::Wizard) => outcome.wizard = true,
                     (_, Flow::Servers(id)) => outcome.servers = Some(id),
+                    (_, Flow::Addresses(id)) => outcome.addresses = Some(id),
                     (_, Flow::Password(_) | Flow::Hidden) => {}
                 }
             }

@@ -22,7 +22,43 @@ const MAX_ADDRESS: usize = 320;
 /// The longest signature accepted.
 const MAX_SIGNATURE: usize = 4096;
 
-/// Lower case, trimmed, `local@domain`, no spaces or controls.
+impl Identity {
+    /// The longest signature accepted, in bytes.
+    pub const MAX_SIGNATURE: usize = MAX_SIGNATURE;
+
+    /// The identity as `set_identity` stores it: the address trimmed and checked, control
+    /// characters left out (a signature keeps its line breaks), a blank name or signature
+    /// unset. The error names the field (`email`, `signature`). Forms check typed text with it.
+    pub fn checked(self) -> Result<Self, CoreError> {
+        let email = address(&self.email)?;
+        let clean = |text: Option<String>| {
+            text.map(|t| {
+                t.chars()
+                    .filter(|c| *c == '\n' || !c.is_control())
+                    .collect::<String>()
+            })
+            .filter(|t| !t.trim().is_empty())
+        };
+        let identity = Self {
+            email,
+            name: clean(self.name).map(|n| n.replace('\n', " ")),
+            signature: clean(self.signature),
+        };
+        if identity
+            .signature
+            .as_ref()
+            .is_some_and(|s| s.len() > MAX_SIGNATURE)
+        {
+            return Err(invalid(
+                "signature",
+                format!("at most {MAX_SIGNATURE} bytes"),
+            ));
+        }
+        Ok(identity)
+    }
+}
+
+/// Trimmed, `local@domain`, no spaces or controls.
 fn address(email: &str) -> Result<String, CoreError> {
     let email = email.trim().to_owned();
     let well_formed = email.len() <= MAX_ADDRESS
@@ -47,30 +83,7 @@ impl Engine {
         identity: Identity,
         receipt: CommandReceipt,
     ) -> Result<Applied, CoreError> {
-        let email = address(&identity.email)?;
-        let clean = |text: Option<String>| {
-            text.map(|t| {
-                t.chars()
-                    .filter(|c| *c == '\n' || !c.is_control())
-                    .collect::<String>()
-            })
-            .filter(|t| !t.trim().is_empty())
-        };
-        let identity = Identity {
-            email,
-            name: clean(identity.name).map(|n| n.replace('\n', " ")),
-            signature: clean(identity.signature),
-        };
-        if identity
-            .signature
-            .as_ref()
-            .is_some_and(|s| s.len() > MAX_SIGNATURE)
-        {
-            return Err(invalid(
-                "signature",
-                format!("at most {MAX_SIGNATURE} bytes"),
-            ));
-        }
+        let identity = identity.checked()?;
         let entry = self
             .state
             .accounts

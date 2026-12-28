@@ -406,6 +406,9 @@ impl Shell {
             if let Some(account) = page.servers {
                 self.wizard.servers(state, account);
             }
+            if let Some(account) = page.addresses {
+                self.wizard.addresses(state, account);
+            }
             if let Some(step) = page.ask {
                 self.palette.open_at(step);
                 queue.push(Request::user(Command::OpenPalette {}));

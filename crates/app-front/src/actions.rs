@@ -48,7 +48,9 @@ pub enum Run {
     Password(AccountId),
     /// The *Edit servers* form of this account (PAR-5).
     Servers(AccountId),
-    /// Add a sending address to this account: asks for it and its signature.
+    /// *Send from…* of this mailbox: offers its account's addresses (PAR-6).
+    SendFrom(MailboxId),
+    /// The *Sending addresses* form of this account (PAR-6).
     Addresses(AccountId),
     /// Remove this account (confirms).
     RemoveAccount(AccountId),
@@ -81,7 +83,8 @@ impl Run {
             Self::SyncWindow(id) => palette::sync_window(state, *id),
             Self::Password(id) => Flow::Password(*id),
             Self::Servers(id) => Flow::Servers(*id),
-            Self::Addresses(id) => palette::set_identity(*id),
+            Self::SendFrom(id) => palette::mailbox_identity(state, *id),
+            Self::Addresses(id) => Flow::Addresses(*id),
             Self::RemoveAccount(id) => palette::remove_account(state, *id),
             Self::TrustCertificate(id) => palette::trust_certificate(state, Some(*id)),
             Self::ForgetCertificate(id) => palette::forget_certificate(state, Some(*id)),
@@ -268,7 +271,7 @@ pub fn select_all(state: &AppState) -> Option<Entry> {
 ///
 /// *New subfolder…*, *Rename…* (not the Inbox), pin or unpin in the favourites, show or hide,
 /// focus, *Mark all read*, *Empty Trash* / *Empty Junk* (only those two), *Apply rules*,
-/// *Offline window…* and *Delete…* (not the Inbox).
+/// *Offline window…*, *Send from…* (PAR-6) and *Delete…* (not the Inbox).
 pub fn mailbox_actions(state: &AppState, id: MailboxId) -> Vec<Entry> {
     let Some(mailbox) = state.mailboxes.get(&id) else {
         return Vec::new();
@@ -356,6 +359,12 @@ pub fn mailbox_actions(state: &AppState, id: MailboxId) -> Vec<Entry> {
         Run::SyncWindow(id),
         false,
     ));
+    out.push(entry(
+        Key::SendFromDots,
+        Icon::Person,
+        Run::SendFrom(id),
+        false,
+    ));
     if !inbox {
         out.push(entry(Key::Delete, Icon::Delete, Run::Delete(id), false));
     }
@@ -363,7 +372,7 @@ pub fn mailbox_actions(state: &AppState, id: MailboxId) -> Vec<Entry> {
 }
 
 /// The actions of account `id`, in display order; none if it is unknown: test, the password
-/// form, *Edit servers…* (PAR-5), a sending address, *Trust certificate…* while a server offers
+/// form, *Edit servers…* (PAR-5), *Sending addresses…* (PAR-6), *Trust certificate…* while a server offers
 /// one and *Forget certificate…* while it trusts one (ADR 0016), remove (confirms).
 pub fn account_actions(state: &AppState, id: AccountId) -> Vec<Entry> {
     let Some(account) = state.accounts.get(&id) else {

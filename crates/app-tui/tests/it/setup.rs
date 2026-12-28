@@ -266,3 +266,55 @@ fn the_accounts_settings_open_edit_servers() {
     t.key(KeyCode::Esc);
     assert!(!t.tui.setup_open());
 }
+
+/// PAR-6: the row under the account opens *Sending addresses*; an address is added with a
+/// signature of two lines, and the list is back once the state shows it.
+#[test]
+fn sending_addresses_are_added_edited_and_removed() {
+    let mut t = Term::new(crate::support::synced_state(), 100, 40);
+    t.apply(Command::OpenSettings {
+        section: Some(app_core::SettingsSection::Accounts),
+    });
+    t.key(KeyCode::Down);
+    t.key(KeyCode::Down);
+    t.key(KeyCode::Enter);
+    let screen = t.screen();
+    assert!(
+        screen.contains("Sending addresses · alice@example.com"),
+        "{screen}"
+    );
+    assert!(screen.contains("the account's own address"), "{screen}");
+    t.key(KeyCode::Char('a'));
+    t.typed("sales@example.org");
+    t.key(KeyCode::Tab);
+    t.typed("Sales");
+    t.key(KeyCode::Tab);
+    t.typed("Sales team");
+    t.key(KeyCode::Enter);
+    t.typed("Example Ltd.");
+    let screen = t.screen();
+    assert!(screen.contains("Sales team"), "{screen}");
+    assert!(screen.contains("Example Ltd."), "{screen}");
+    t.chord(KeyModifiers::CONTROL, KeyCode::Char('s'));
+    assert!(
+        matches!(
+            t.pump().as_slice(),
+            [Command::SetIdentity { email, name: Some(name), signature: Some(signature), .. }]
+                if email == "sales@example.org"
+                    && name == "Sales"
+                    && signature == "Sales team\nExample Ltd."
+        ),
+        "saved"
+    );
+    let screen = t.screen();
+    assert!(screen.contains("Add an address"), "the list: {screen}");
+    assert!(screen.contains("sales@example.org"), "{screen}");
+    t.key(KeyCode::Down);
+    t.key(KeyCode::Char('d'));
+    assert!(matches!(
+        t.pump().as_slice(),
+        [Command::RemoveIdentity { email, .. }] if email == "sales@example.org"
+    ));
+    t.key(KeyCode::Esc);
+    assert!(!t.tui.setup_open());
+}

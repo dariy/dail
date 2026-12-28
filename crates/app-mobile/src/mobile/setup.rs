@@ -13,6 +13,10 @@
 //! same sheet, *Save and test* (`update_account` with the servers that changed, `test_account`),
 //! then the answer, *Edit again* after a failure. Kotlin and Swift draw it as any setup sheet.
 //!
+//! [`Setup::addresses`] is *Sending addresses* (PAR-6): `app_front::identities::Form`'s list in
+//! the sheet's choices (a tap edits the address), then one address with its name and its
+//! signature of several lines, *Remove* and *Save*. Back returns to the list, then closes.
+//!
 //! On a profile without accounts the first step also offers *Connect to a dail server* (ADR 0017,
 //! SRV-7): *Next* then opens that flow (`super::connect`) over the setup.
 
@@ -59,6 +63,8 @@ pub(super) enum Step {
     Test,
     /// *Edit servers* of an account that exists (PAR-5), its test included.
     Servers,
+    /// *Sending addresses* of an account that exists (PAR-6).
+    Addresses,
 }
 
 /// What a setup button does.
@@ -86,6 +92,12 @@ pub(super) enum SetupAct {
     AppPasswords,
     /// *Edit again* after a failed test of *Edit servers*.
     EditAgain,
+    /// Edit this address of *Sending addresses*.
+    EditAddress(String),
+    /// *Add an address* of *Sending addresses*.
+    AddAddress,
+    /// *Remove* this address of *Sending addresses*.
+    RemoveAddress(String),
 }
 
 /// The setup's state.
@@ -112,6 +124,8 @@ pub(super) struct Setup {
     lookup_error: Option<String>,
     /// *Edit servers*: the form.
     servers: Option<app_front::servers::Form>,
+    /// *Sending addresses*: the form.
+    addresses: Option<app_front::identities::Form>,
 }
 
 impl std::fmt::Debug for Setup {
@@ -143,6 +157,7 @@ impl Setup {
             looking: None,
             lookup_error: None,
             servers: None,
+            addresses: None,
         }
     }
 
@@ -154,6 +169,18 @@ impl Setup {
             email: form.email.clone(),
             account: Some(account),
             servers: Some(form),
+            ..Self::new()
+        })
+    }
+
+    /// *Sending addresses* of `account`; `None` if there is no such account.
+    pub(super) fn addresses(state: &AppState, account: AccountId) -> Option<Self> {
+        let form = app_front::identities::Form::of(state, account)?;
+        Some(Self {
+            step: Step::Addresses,
+            email: form.email.clone(),
+            account: Some(account),
+            addresses: Some(form),
             ..Self::new()
         })
     }
@@ -173,6 +200,17 @@ impl Setup {
 
     /// A field's typed text.
     pub(super) fn text(&mut self, field: Field, text: String) {
+        if let Some(form) = self.addresses.as_mut() {
+            if let Some(edit) = form.editing.as_mut() {
+                match field {
+                    Field::Email if !edit.own() => edit.email = text,
+                    Field::Name => edit.name = text,
+                    Field::Signature => edit.signature = text,
+                    _ => {}
+                }
+            }
+            return;
+        }
         match field {
             Field::Email => self.email = text,
             Field::Name => self.name = text,
@@ -192,7 +230,8 @@ impl Setup {
             | Field::Body
             | Field::Query
             | Field::Server
-            | Field::Code => {}
+            | Field::Code
+            | Field::Signature => {}
         }
     }
 
@@ -329,13 +368,15 @@ impl Setup {
     fn heading(&self) -> (&'static str, String) {
         let title = if self.step == Step::Servers {
             app_front::servers::Form::title()
+        } else if let Some(form) = &self.addresses {
+            form.title()
         } else if self.existing {
             i18n::s(Key::ChangePassword)
         } else {
             i18n::s(Key::AddAnAccount)
         };
         let step = match (self.existing, self.step) {
-            (true, _) | (_, Step::Servers) => clean(&self.email),
+            (true, _) | (_, Step::Servers | Step::Addresses) => clean(&self.email),
             (false, Step::Preset) => i18n::s(Key::Provider1).to_owned(),
             (false, Step::Address) => i18n::s(Key::Address2).to_owned(),
             (false, Step::Password) => i18n::s(Key::Password3).to_owned(),
@@ -361,7 +402,7 @@ impl Setup {
             SetupAct::Next => match self.step {
                 Step::Preset => self.step = Step::Address,
                 Step::Address if self.address_problem().is_none() => self.step = Step::Password,
-                Step::Address | Step::Password | Step::Test | Step::Servers => {}
+                Step::Address | Step::Password | Step::Test | Step::Servers | Step::Addresses => {}
             },
             SetupAct::Back => return self.back(),
             SetupAct::Find => {
@@ -380,6 +421,30 @@ impl Setup {
             SetupAct::Submit if self.step == Step::Servers => {
                 if let Some(Ok(commands)) = self.servers.as_mut().map(|f| f.submit(state)) {
                     out.extend(commands.into_iter().map(Request::user));
+                }
+            }
+            SetupAct::Submit if self.step == Step::Addresses => {
+                if let Some(Ok(commands)) = self.addresses.as_mut().map(|f| f.submit(state)) {
+                    out.extend(commands.into_iter().map(Request::user));
+                }
+            }
+            SetupAct::EditAddress(email) => {
+                if let Some(form) = self.addresses.as_mut() {
+                    form.edit(state, &email);
+                    // Other texts in the same fields.
+                    self.version += 1;
+                }
+            }
+            SetupAct::AddAddress => {
+                if let Some(form) = self.addresses.as_mut() {
+                    form.add();
+                    self.version += 1;
+                }
+            }
+            SetupAct::RemoveAddress(email) => {
+                if let Some(form) = self.addresses.as_mut() {
+                    out.extend(form.remove(&email).map(Request::user));
+                    form.back();
                 }
             }
             SetupAct::EditAgain => {
@@ -425,6 +490,12 @@ impl Setup {
         match self.step {
             Step::Address => self.step = Step::Preset,
             Step::Password if !self.existing => self.step = Step::Address,
+            Step::Addresses => {
+                return self
+                    .addresses
+                    .as_mut()
+                    .is_some_and(app_front::identities::Form::back);
+            }
             Step::Preset | Step::Password | Step::Test | Step::Servers => return false,
         }
         true
@@ -440,6 +511,13 @@ impl Mobile {
     /// Opens *Edit servers* of `account` (its *Edit servers…* action, PAR-5).
     pub(super) fn open_servers(&mut self, state: &AppState, account: AccountId) {
         if let Some(setup) = Setup::servers(state, account) {
+            self.setup = Some(setup);
+        }
+    }
+
+    /// Opens *Sending addresses* of `account` (its *Sending addresses…* action, PAR-6).
+    pub(super) fn open_addresses(&mut self, state: &AppState, account: AccountId) {
+        if let Some(setup) = Setup::addresses(state, account) {
             self.setup = Some(setup);
         }
     }
@@ -502,6 +580,9 @@ impl Mobile {
     pub(super) fn setup_sheet(&mut self, state: &AppState) -> Option<SetupSheet> {
         let mut setup = self.setup.take()?;
         setup.take_discovery(state);
+        if let Some(form) = setup.addresses.as_mut() {
+            form.settle(state);
+        }
         let sheet = self.draw_setup(&mut setup, state);
         self.setup = Some(setup);
         Some(sheet)
@@ -544,6 +625,15 @@ impl Mobile {
                 i18n::s(Key::Close)
             }
             Step::Servers => i18n::s(Key::Cancel),
+            Step::Addresses
+                if setup
+                    .addresses
+                    .as_ref()
+                    .is_some_and(|f| f.editing.is_none()) =>
+            {
+                i18n::s(Key::Close)
+            }
+            Step::Addresses => i18n::s(Key::Back),
             Step::Address | Step::Password => i18n::s(Key::Back),
         };
         match setup.step {
@@ -695,6 +785,64 @@ impl Mobile {
                     None => {}
                 }
             }
+            Step::Addresses => match setup.addresses.as_ref() {
+                Some(form) => match form.editing.as_ref() {
+                    None => {
+                        for row in form.rows(state) {
+                            presets.push(PresetChoice {
+                                label: clean(&row.email),
+                                hint: row.detail,
+                                selected: false,
+                                action: self.add(Act::Setup(SetupAct::EditAddress(row.email))),
+                            });
+                        }
+                        actions.push(
+                            self.setup_button(i18n::s(Key::AddAddress), SetupAct::AddAddress),
+                        );
+                    }
+                    Some(edit) => {
+                        if !edit.own() {
+                            fields.push(field(
+                                Field::Email,
+                                i18n::s(Key::EmailAddress),
+                                "sales@example.org",
+                                InputKind::Email,
+                                &edit.email,
+                            ));
+                        }
+                        let account = state.accounts.get(&form.account);
+                        fields.push(field(
+                            Field::Name,
+                            i18n::s(Key::NameOptional),
+                            &account.map_or_else(String::new, |a| clean(&a.display_name)),
+                            InputKind::Name,
+                            &edit.name,
+                        ));
+                        fields.push(field(
+                            Field::Signature,
+                            i18n::s(Key::SignatureOptional),
+                            "",
+                            InputKind::Multiline,
+                            &edit.signature,
+                        ));
+                        note = Some(i18n::s(Key::SignatureHint).to_owned());
+                        if let Some(email) = edit.saved().filter(|_| !edit.own()) {
+                            let act = SetupAct::RemoveAddress(email.to_owned());
+                            actions.push(self.setup_button(i18n::s(Key::Remove), act));
+                        }
+                        match form.problem(state) {
+                            Some(problem) => {
+                                error = (!edit.email.trim().is_empty()).then(|| clean(&problem));
+                            }
+                            None => {
+                                actions
+                                    .push(self.setup_button(i18n::s(Key::Save), SetupAct::Submit));
+                            }
+                        }
+                    }
+                },
+                None => {}
+            },
             Step::Test => match setup.status(state) {
                 (1, _) => {
                     note = Some(i18n::s(Key::ConnectedLogin).to_owned());

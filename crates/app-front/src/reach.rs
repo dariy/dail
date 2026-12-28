@@ -122,10 +122,8 @@ const fn row(name: CommandName) -> Row {
         | N::ToggleSidebar
         | N::SkipUpdateVersion => Row(C, C, C),
         // Only through the palette everywhere: queries (the front ends show their data without
-        // running them) and the forms PAR-5 and PAR-6 add.
+        // running them).
         N::GetSettings
-        | N::RemoveIdentity
-        | N::SetMailboxIdentity
         | N::ListRules
         | N::ListMailboxes
         | N::ListThreads
@@ -149,7 +147,9 @@ const fn row(name: CommandName) -> Row {
         // actions, the TUI's row under each account, the phone's *Servers* link. The display
         // name stays the palette's.
         N::UpdateAccount => Row(C, C, C),
-        N::SetIdentity => Row(F, P, P),
+        // *Sending addresses…* (PAR-6) opens a form that saves and removes them: the GUI's
+        // account actions, the TUI's row under each account, the phone's *Addresses* link.
+        N::SetIdentity | N::RemoveIdentity => Row(C, C, C),
         // The GUI's folder menu and list buttons; on touch the drawer's folder sheet, after a
         // long press on the folder (TCH-4).
         N::CreateFolder
@@ -158,6 +158,7 @@ const fn row(name: CommandName) -> Row {
         | N::EmptyTrash
         | N::EmptyJunk
         | N::SetSyncWindow
+        | N::SetMailboxIdentity
         | N::MarkMailboxRead => Row(F, P, F),
         N::PinMailbox | N::UnpinMailbox | N::HideMailbox => Row(C, P, C),
         // The mobile drawer leaves hidden folders out and has no *Show hidden* toggle, so a

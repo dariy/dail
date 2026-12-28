@@ -83,7 +83,9 @@ fn run_entry(entry: &Entry, state: &AppState, queue: &mut Vec<Request>) -> Optio
             None
         }
         Flow::Ask(step) => Some(step),
-        Flow::Password(_) | Flow::Servers(_) | Flow::Wizard | Flow::Hidden => None,
+        Flow::Password(_) | Flow::Servers(_) | Flow::Addresses(_) | Flow::Wizard | Flow::Hidden => {
+            None
+        }
     }
 }
 

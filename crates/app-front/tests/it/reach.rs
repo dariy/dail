@@ -29,9 +29,9 @@ const NEVER: &[(CommandName, FrontEnd, &str)] = &[];
 /// The `Flow` entries per front end (everything not `Flow`, `Palette` or `Never` is `Control`).
 const FLOW_GUI: &[&str] = &[
     "set_keybinding",
-    "set_identity",
     "trust_certificate",
     "forget_certificate",
+    "set_mailbox_identity",
     "create_folder",
     "rename_folder",
     "delete_folder",
@@ -63,6 +63,7 @@ const FLOW_TOUCH: &[&str] = &[
     "set_keybinding",
     "trust_certificate",
     "forget_certificate",
+    "set_mailbox_identity",
     "create_folder",
     "rename_folder",
     "delete_folder",
@@ -93,8 +94,6 @@ fn the_gui_gaps_are_pinned() {
         [
             "get_settings",
             "redo",
-            "remove_identity",
-            "set_mailbox_identity",
             "pull_settings",
             "list_rules",
             "list_mailboxes",
@@ -124,8 +123,6 @@ fn the_tui_gaps_are_pinned() {
         [
             "get_settings",
             "set_password",
-            "set_identity",
-            "remove_identity",
             "trust_certificate",
             "forget_certificate",
             "set_mailbox_identity",
@@ -179,9 +176,6 @@ fn the_touch_gaps_are_pinned() {
         [
             "get_settings",
             "redo",
-            "set_identity",
-            "remove_identity",
-            "set_mailbox_identity",
             "list_rules",
             "list_mailboxes",
             "list_threads",
@@ -284,6 +278,7 @@ fn run_name(run: &Run) -> CommandName {
         Run::SyncWindow(_) => CommandName::SetSyncWindow,
         Run::Password(_) => CommandName::SetPassword,
         Run::Servers(_) => CommandName::UpdateAccount,
+        Run::SendFrom(_) => CommandName::SetMailboxIdentity,
         Run::Addresses(_) => CommandName::SetIdentity,
         Run::RemoveAccount(_) => CommandName::RemoveAccount,
         Run::TrustCertificate(_) => CommandName::TrustCertificate,

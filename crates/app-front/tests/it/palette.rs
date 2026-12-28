@@ -550,6 +550,32 @@ fn closed_sets_are_lists_with_the_current_value_marked() {
             email: Some("sales@example.org".into())
         }
     );
+    // PAR-6: the address the folder sends from is marked, its own by default.
+    let marked = |state: &AppState| {
+        let Flow::Ask(step) = palette::mailbox_identity(state, mailbox) else {
+            panic!("asks for an address");
+        };
+        palette::ask_rows(state, &step.kind, "")
+            .into_iter()
+            .filter(|row| row.detail.ends_with("current"))
+            .map(|row| row.title)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(marked(&state), [own.clone()]);
+    let mut moved = state.clone();
+    moved.mailboxes[&mailbox].identity = Some("Sales@example.org".into());
+    assert_eq!(marked(&moved), ["sales@example.org"]);
+    // The palette's two questions keep the name the address has (`rich_state`'s *Sales*).
+    let Flow::Ask(step) = palette::flow(CommandName::SetIdentity, &state) else {
+        panic!("asks for the address");
+    };
+    let Flow::Ask(step) = step.answer(&state, Choice::Text("sales@example.org".into())) else {
+        panic!("asks for the signature");
+    };
+    assert!(matches!(
+        step.answer(&state, Choice::Text("Bye".into())),
+        Flow::Run(Command::SetIdentity { name: Some(name), .. }) if name == "Sales"
+    ));
     let draft = state.view.composer.unwrap();
     assert_eq!(
         run(CommandName::SetDraftFrom, &["sales@example.org"]),

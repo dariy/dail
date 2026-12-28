@@ -144,6 +144,10 @@ impl Mobile {
                 self.open_servers(state, account);
                 Vec::new()
             }
+            Flow::Addresses(account) => {
+                self.open_addresses(state, account);
+                Vec::new()
+            }
             Flow::Hidden => Vec::new(),
         }
     }

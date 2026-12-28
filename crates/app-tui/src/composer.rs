@@ -61,7 +61,7 @@ impl Spot {
 
 /// Untrusted text for the editor: unsafe characters become U+FFFD, tabs stay (the editor
 /// expands them).
-fn scrub(text: &str) -> String {
+pub(crate) fn scrub(text: &str) -> String {
     text.chars()
         .map(|c| {
             if c != '\t' && is_unsafe(c) {
@@ -124,7 +124,7 @@ impl std::fmt::Debug for ComposerView {
     }
 }
 
-fn text_of(area: &TextArea<'_>) -> String {
+pub(crate) fn text_of(area: &TextArea<'_>) -> String {
     area.lines().join("\n")
 }
 

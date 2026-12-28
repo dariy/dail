@@ -123,6 +123,8 @@ enum Act {
     Reenter(AccountId),
     /// Open *Edit servers* of an account (PAR-5).
     Servers(AccountId),
+    /// Open *Sending addresses* of an account (PAR-6).
+    Addresses(AccountId),
     /// Ask to confirm removing an account (the palette's confirmation step).
     RemoveAccount(AccountId),
     /// Open a screen of the system's settings.
@@ -615,7 +617,12 @@ impl Mobile {
             }
             UiEvent::Text {
                 field:
-                    field @ (Field::Email | Field::Name | Field::Imap | Field::Smtp | Field::Password),
+                    field @ (Field::Email
+                    | Field::Name
+                    | Field::Imap
+                    | Field::Smtp
+                    | Field::Password
+                    | Field::Signature),
                 text,
             } => {
                 if let Some(setup) = self.setup.as_mut() {
@@ -640,7 +647,8 @@ impl Mobile {
                     | Field::Smtp
                     | Field::Password
                     | Field::Server
-                    | Field::Code,
+                    | Field::Code
+                    | Field::Signature,
             } => Vec::new(),
             UiEvent::PairLink { uri } => self.pair_link(&uri, state),
             UiEvent::Scanned { text } => self.scanned(&text, state),
@@ -958,6 +966,10 @@ impl Mobile {
             }
             Act::Servers(account) => {
                 self.open_servers(state, account);
+                Vec::new()
+            }
+            Act::Addresses(account) => {
+                self.open_addresses(state, account);
                 Vec::new()
             }
             Act::RemoveAccount(account) => self.ask(palette::remove_account(state, account), state),

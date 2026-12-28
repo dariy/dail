@@ -14,6 +14,9 @@
 //! sends `update_account` with the ones that changed and `test_account`, then the answer (`e`
 //! edits again after a failure).
 //!
+//! [`Setup::addresses`] is *Sending addresses* (PAR-6): `app_front::identities::Form`'s list,
+//! then one address with its name and its signature (Enter is a new line there, Ctrl+S saves).
+//!
 //! *Connect to a dail server instead* (ADR 0017, SRV-6), the last choice of the first step on a
 //! profile without accounts (or [`Setup::connect`]), draws `app_front::connect::ConnectFlow`: the
 //! server or a pasted `dail://pair` link, `connect_server`, the offered fingerprint to compare
@@ -27,11 +30,13 @@ use app_front::connect::{Availability, ConnectFlow, Retry, Stage as Connect, ava
 use app_front::i18n::Key;
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use ratatui::layout::Rect;
+use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, Paragraph};
+use ratatui_textarea::TextArea;
 
+use crate::composer::{scrub, text_of};
 use crate::request::{Purpose, Reply, Request};
 use crate::text::{clean, wrap};
 use crate::view::{bold, dim, reverse};
@@ -69,6 +74,8 @@ pub enum Step {
     Server,
     /// *Edit servers* of an account that exists (PAR-5).
     Servers,
+    /// *Sending addresses* of an account that exists (PAR-6).
+    Addresses,
 }
 
 /// What a key in the wizard led to.
@@ -96,6 +103,11 @@ pub struct Setup {
     flow: ConnectFlow,
     /// *Edit servers*: the form (its field is `field`, 0 IMAP or 1 SMTP).
     servers: Option<app_front::servers::Form>,
+    /// *Sending addresses*: the form. `field` is the row of its list, or the field of the
+    /// address being edited (0 address, 1 name, 2 signature).
+    addresses: Option<app_front::identities::Form>,
+    /// The signature being edited.
+    signature: TextArea<'static>,
 }
 
 impl Default for Setup {
@@ -111,6 +123,8 @@ impl Default for Setup {
             error: None,
             flow: ConnectFlow::default(),
             servers: None,
+            addresses: None,
+            signature: TextArea::default(),
         }
     }
 }
@@ -155,6 +169,7 @@ impl Setup {
         if self.step == Step::Server {
             self.flow.sync(state, now_ms);
         }
+        self.settle_address(state);
     }
 
     /// Given up (Esc on the first step of the flow, or a cancel): the request that removes the
@@ -233,6 +248,239 @@ impl Setup {
             servers: Some(form),
             ..Self::default()
         })
+    }
+
+    /// *Sending addresses* of `account`; `None` if there is no such account.
+    pub fn addresses(state: &AppState, account: AccountId) -> Option<Self> {
+        let form = app_front::identities::Form::of(state, account)?;
+        Some(Self {
+            step: Step::Addresses,
+            account: Some(account),
+            addresses: Some(form),
+            ..Self::default()
+        })
+    }
+
+    /// Goes back to the list of *Sending addresses* once the state shows the saved address.
+    fn settle_address(&mut self, state: &AppState) {
+        if let Some(form) = self.addresses.as_mut().filter(|f| f.editing.is_some()) {
+            form.settle(state);
+            if form.editing.is_none() {
+                self.field = 0;
+                self.error = None;
+            }
+        }
+    }
+
+    /// Opens the address `email` of *Sending addresses*, or a new one.
+    fn open_address(&mut self, state: &AppState, email: Option<&str>) {
+        let Some(form) = self.addresses.as_mut() else {
+            return;
+        };
+        match email {
+            Some(email) => form.edit(state, email),
+            None => form.add(),
+        }
+        let Some(edit) = &form.editing else {
+            return;
+        };
+        self.field = usize::from(edit.own());
+        self.signature = TextArea::new(edit.signature.split('\n').map(scrub).collect());
+        self.signature.set_cursor_line_style(Style::default());
+        self.error = None;
+    }
+
+    /// A key at *Sending addresses*.
+    fn addresses_key(
+        &mut self,
+        key: KeyEvent,
+        typed: Option<char>,
+        state: &AppState,
+        out: &mut Outcome,
+    ) {
+        self.settle_address(state);
+        let Some(form) = self
+            .addresses
+            .as_mut()
+            .filter(|form| state.accounts.contains_key(&form.account))
+        else {
+            out.close = true;
+            return;
+        };
+        let Some(edit) = form.editing.as_mut() else {
+            // The list, then *Add an address*.
+            let rows = form.rows(state);
+            let here = rows.get(self.field);
+            match key.code {
+                KeyCode::Down | KeyCode::Char('j') | KeyCode::Tab => {
+                    self.field = (self.field + 1).min(rows.len());
+                }
+                KeyCode::Up | KeyCode::Char('k') | KeyCode::BackTab => {
+                    self.field = self.field.saturating_sub(1);
+                }
+                KeyCode::Char('d') => {
+                    let remove = here.and_then(|row| form.remove(&row.email));
+                    out.requests.extend(remove.map(Request::user));
+                }
+                KeyCode::Char('a') => self.open_address(state, None),
+                KeyCode::Enter => {
+                    let email = here.map(|row| row.email.clone());
+                    self.open_address(state, email.as_deref());
+                }
+                KeyCode::Esc | KeyCode::Char('q') | KeyCode::Backspace => out.close = true,
+                _ => {}
+            }
+            return;
+        };
+        // The account's own address is fixed: its fields start at the name.
+        let first = usize::from(edit.own());
+        let next = if self.field >= 2 {
+            first
+        } else {
+            self.field + 1
+        };
+        match key.code {
+            KeyCode::Char('s') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                match form.submit(state) {
+                    Ok(commands) => {
+                        self.error = None;
+                        if form.editing.is_none() {
+                            self.field = 0;
+                        }
+                        out.requests.extend(commands.into_iter().map(Request::user));
+                    }
+                    Err(problem) => self.error = Some(problem),
+                }
+            }
+            KeyCode::Esc => {
+                form.back();
+                self.field = 0;
+                self.error = None;
+            }
+            KeyCode::Tab => self.field = next,
+            KeyCode::BackTab => {
+                self.field = if self.field <= first {
+                    2
+                } else {
+                    self.field - 1
+                };
+            }
+            _ if self.field == 2 => {
+                if self.signature.input(key) {
+                    edit.signature = text_of(&self.signature);
+                }
+            }
+            KeyCode::Enter | KeyCode::Down => self.field = next,
+            KeyCode::Up => self.field = self.field.saturating_sub(1).max(first),
+            code => {
+                let field = if self.field == 0 {
+                    &mut edit.email
+                } else {
+                    &mut edit.name
+                };
+                match (code, typed) {
+                    (KeyCode::Backspace, _) => {
+                        field.pop();
+                    }
+                    (_, Some(c)) => field.push(c),
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    /// The lines and footer of the list of *Sending addresses*.
+    fn addresses_lines(&self, state: &AppState, lines: &mut Vec<(String, Style)>) -> &'static str {
+        let Some(form) = &self.addresses else {
+            return "";
+        };
+        let rows = form.rows(state);
+        let last = rows.len();
+        let mark = |i: usize| {
+            if i == self.field {
+                ("›", reverse())
+            } else {
+                (" ", Style::default())
+            }
+        };
+        for (i, row) in rows.iter().enumerate() {
+            let (sign, style) = mark(i);
+            lines.push((format!("{sign} {}", clean(&row.email)), style));
+            if !row.detail.is_empty() {
+                lines.push((format!("    {}", row.detail), dim()));
+            }
+        }
+        let (sign, style) = mark(last);
+        lines.push((format!("{sign} {}", s(Key::AddAddress)), style));
+        s(Key::AddressesFooter)
+    }
+
+    /// Draws the address being edited: its fields, the signature as an editor, what is wrong,
+    /// and the footer.
+    fn draw_address(
+        &self,
+        frame: &mut Frame,
+        inner: Rect,
+        form: &app_front::identities::Form,
+        edit: &app_front::identities::Edit,
+    ) {
+        let columns = usize::from(inner.width);
+        let mut head = vec![
+            Line::from(Span::styled(
+                format!("{} · {}", form.title(), clean(&form.email)),
+                bold(),
+            )),
+            Line::from(""),
+        ];
+        let fields = [
+            (s(Key::EmailAddress), &edit.email),
+            (s(Key::NameOptional), &edit.name),
+        ];
+        for (i, (label, value)) in fields.into_iter().enumerate() {
+            let here = i == self.field;
+            let cursor = if here { "▏" } else { "" };
+            let style = if here { bold() } else { Style::default() };
+            let text = format!("{label}: {}{cursor}", clean(value));
+            head.extend(
+                wrap(&text, columns)
+                    .into_iter()
+                    .map(|piece| Line::from(Span::styled(piece, style))),
+            );
+        }
+        let here = self.field == 2;
+        head.push(Line::from(Span::styled(
+            format!("{}:", s(Key::SignatureOptional)),
+            if here { bold() } else { Style::default() },
+        )));
+        let note = self.error.as_ref().map_or_else(
+            || (s(Key::SignatureHint).to_owned(), dim()),
+            |e| (clean(e), bold()),
+        );
+        let mut foot: Vec<Line<'static>> = wrap(&note.0, columns)
+            .into_iter()
+            .map(|piece| Line::from(Span::styled(piece, note.1)))
+            .collect();
+        foot.push(Line::from(Span::styled(s(Key::AddressFooter), dim())));
+        let height = |lines: &[Line<'_>]| u16::try_from(lines.len()).unwrap_or(u16::MAX);
+        let [head_area, body_area, foot_area] = Layout::vertical([
+            Constraint::Length(height(&head)),
+            Constraint::Min(1),
+            Constraint::Length(height(&foot)),
+        ])
+        .areas(inner);
+        frame.render_widget(Paragraph::new(head), head_area);
+        if here {
+            frame.render_widget(&self.signature, body_area);
+        } else {
+            // Without the editor's cursor while another field has it.
+            let text: Vec<Line<'static>> = edit
+                .signature
+                .split('\n')
+                .map(|line| Line::from(clean(line)))
+                .collect();
+            frame.render_widget(Paragraph::new(text), body_area);
+        }
+        frame.render_widget(Paragraph::new(foot), foot_area);
     }
 
     /// A key at *Edit servers*.
@@ -435,6 +683,19 @@ impl Setup {
                     field.push_str(line);
                 }
             }
+            Step::Addresses => {
+                if let Some(edit) = self.addresses.as_mut().and_then(|f| f.editing.as_mut()) {
+                    match self.field {
+                        0 => edit.email.push_str(line),
+                        1 => edit.name.push_str(line),
+                        _ => {
+                            self.signature
+                                .insert_str(scrub(&text.replace("\r\n", "\n")));
+                            edit.signature = text_of(&self.signature);
+                        }
+                    }
+                }
+            }
             Step::Preset | Step::Test => {}
         }
     }
@@ -545,6 +806,7 @@ impl Setup {
             },
             Step::Server => self.server_key(key, typed, state, &mut out),
             Step::Servers => self.servers_key(key, typed, state, &mut out),
+            Step::Addresses => self.addresses_key(key, typed, state, &mut out),
             Step::Test => {
                 let status = self
                     .account
@@ -758,6 +1020,8 @@ impl Setup {
             s(Key::ConnectToServer)
         } else if self.step == Step::Servers {
             s(Key::EditServers)
+        } else if let Some(form) = &self.addresses {
+            form.title()
         } else {
             s(Key::AddAccountTitle)
         };
@@ -768,6 +1032,12 @@ impl Setup {
         };
         let inner = block.inner(area);
         frame.render_widget(block, area);
+        if let Some(form) = &self.addresses
+            && let Some(edit) = &form.editing
+        {
+            self.draw_address(frame, inner, form, edit);
+            return;
+        }
         let columns = usize::from(inner.width);
         let mut lines: Vec<(String, Style)> = Vec::new();
         let step = match self.step {
@@ -775,7 +1045,7 @@ impl Setup {
             Step::Address => s(Key::Step2),
             Step::Password => s(Key::Step3),
             Step::Test => s(Key::Step4),
-            Step::Server | Step::Servers => "",
+            Step::Server | Step::Servers | Step::Addresses => "",
         };
         if self.step == Step::Server {
             lines.push((s(Key::ConnectToServer).to_owned(), bold()));
@@ -784,6 +1054,8 @@ impl Setup {
                 format!("{} · {}", s(Key::EditServers), clean(&form.email)),
                 bold(),
             ));
+        } else if let Some(form) = self.addresses.as_ref() {
+            lines.push((format!("{} · {}", form.title(), clean(&form.email)), bold()));
         } else if self.existing {
             lines.push((
                 f(Key::ChangePasswordOf, &[("email", &clean(&self.fields[0]))]),
@@ -887,6 +1159,7 @@ impl Setup {
             }
             Step::Server => self.server_lines(state, &mut lines),
             Step::Servers => self.servers_lines(state, &mut lines),
+            Step::Addresses => self.addresses_lines(state, &mut lines),
         };
         if let Some(error) = &self.error {
             lines.push((String::new(), Style::default()));

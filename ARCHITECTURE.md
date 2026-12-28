@@ -111,15 +111,21 @@ receipt with their `document`, `links`), `servers` (PAR-5: the *Edit servers* fo
 two servers as `host:port[:tls|starttls]` text, what is wrong with them, `update_account` with the ones that changed
 then `test_account`, and the test's answer as a change of the account's status; the GUI's wizard, the TUI's setup
 and the phone's setup sheet draw it, reached from `account_actions`' *Edit servers…*, the TUI's row under each
-account and the phone's *Servers* link), `status` (sync text, problems,
+account and the phone's *Servers* link), `identities` (PAR-6: the *Sending addresses* form, `identities::Form` — the
+account's addresses, its own first, then one of them with its name and its signature of several lines; typed text is
+checked with the engine's `Identity::checked`. *Save* is `set_identity`; a changed address also moves the folders that
+send from it (`set_mailbox_identity`) and removes the old one (`remove_identity`). The list comes back once the state
+shows what was sent, so a refusal keeps the typed text. Drawn in the same three places, reached from *Sending
+addresses…* and the phone's *Addresses* link), `status` (sync text, problems,
 pending ops), `approvals` (the cards of agents' send requests), `actions` (PAR-1: `thread_actions(state, ids)`,
 `mailbox_actions(state, id)`, `account_actions(state, id)`, each a list of `Entry {label, icon, run, primary}` — an
 `i18n::Key`, an `app_theme::Icon` name, a `Run` (a `Command`, or plain data naming a palette flow and its target,
 resolved by `Run::flow`) and whether a short bar shows it as an icon (at most four); threads: Archive, Trash,
 Junk/Not junk, one read, star and pin toggle by the threads' state, *Move…*, and for one thread *Make a rule…*;
 mailboxes: *New subfolder…*, *Rename…* (not the Inbox), favourites pin, show/hide, focus, *Mark all read*, *Empty
-Trash*/*Empty Junk* (only those folders), *Apply rules*, *Offline window…*, *Delete…* (not the Inbox); accounts:
-*Test*, *Re-enter password*, *Edit servers…* (PAR-5), *Sending addresses…*, *Remove…*; the GUI's bulk bar, row
+Trash*/*Empty Junk* (only those folders), *Apply rules*, *Offline window…*, *Send from…* (PAR-6: a picker of the account's
+addresses, `palette::mailbox_identity`), *Delete…* (not the Inbox); accounts:
+*Test*, *Re-enter password*, *Edit servers…* (PAR-5), *Sending addresses…* (PAR-6), *Remove…*; the GUI's bulk bar, row
 hover icons and context menu, folder menu and account buttons and the phone's bulk bar and reader toolbar draw
 from them), `message_actions` (MISC-44: one message's
 actions and what each runs (an `actions::Run`: a command, or a palette flow) — Reply, Reply all, Forward,
@@ -288,8 +294,8 @@ the top level (servers such as Dovecot put every folder below `INBOX.`); the oth
 each account caption shows its sync state (`app_front::status::account_state`, UX-9: a busy dot while it syncs, a
 failed dot with the cleaned error on hover, `offline` while changes wait after failed attempts; the TUI writes `⟳`, `⚠`,
 `offline`); a folder row's context menu offers `app_front::actions::mailbox_actions` (PAR-1): *New subfolder…*, *Rename…*, *Pin to Favourites*/*Unpin*, *Hide folder*/*Show
-folder*, *Focus this mailbox*, *Mark all as read*, *Empty Trash*/*Empty Junk*, *Apply rules*, *Offline window…* and *Delete…* (the steps that ask go through the palette:
-`palette::new_subfolder`, `rename_folder`, `delete_folder`, `mark_mailbox_read`, `empty_folder`, `sync_window`; UX-14); the GUI draws a chevron on parents and account captions (click: fold; a click on a parent that can't be opened folds
+folder*, *Focus this mailbox*, *Mark all as read*, *Empty Trash*/*Empty Junk*, *Apply rules*, *Offline window…*, *Send from…* and *Delete…* (the steps that ask go through the palette:
+`palette::new_subfolder`, `rename_folder`, `delete_folder`, `mark_mailbox_read`, `empty_folder`, `sync_window`, `mailbox_identity`; UX-14, PAR-6); the GUI draws a chevron on parents and account captions (click: fold; a click on a parent that can't be opened folds
 it too), a collapsed row shows `unread_below` faintly, and a collapsed account still shows the open mailbox. `Mailbox::parent_path()` / `depth()` give agents the same hierarchy in
 `list_mailboxes`.
 
@@ -1748,7 +1754,7 @@ and that every `Palette` entry is offered by the palette.
   and key caps; *Change…* opens the palette at `set_keybinding`. General: undo-send window, polling, notifications
   (a switch), undo history (`set_setting`). Accounts: a card per account with `app_front::actions::account_actions`
   (PAR-1): *Test*, *Re-enter password*, *Edit servers…* (the wizard's *Edit servers* step, PAR-5), *Sending
-  addresses…* (the palette's `set_identity` step for that account) and
+  addresses…* (the wizard's *Sending addresses* step, PAR-6) and
   *Remove…* (the palette's confirmation, then `remove_account {confirm: true}`), and *Add account*. Every control
   sends a command; the page holds only a filter.
 - **Rules** (SET-5, ADR 0015): `open_settings {section: "rules"}` on every front end, drawn from
@@ -2325,7 +2331,8 @@ with `Origin::Gui` and hands its frames to Compose as JSON.
   open folder (`Mobile::menu`); the sheet closes on the next frame when the folder or the drawer is gone. A tap on an
   item closes the sheet and runs it: a command at once (*Pin*, *Hide*, *Focus*, *Apply rules*, a small *Mark all as
   read*), a flow at its palette step (`Run::flow`: a text step for *New subfolder…* and *Rename…*, a confirmation for
-  *Delete…*, *Empty Trash*/*Empty Junk* and a *Mark all as read* above 50 unread, a number for *Offline window…*). A
+  *Delete…*, *Empty Trash*/*Empty Junk* and a *Mark all as read* above 50 unread, a list for *Offline window…* and
+  *Send from…*). A
   modal drawer stays under the open sheet and closes (`focus_pane list`, sent first) when an item is chosen, so the
   palette step or the focused list is on screen; on an expanded window the drawer stays. Back, `close` and a tap
   outside dismiss the sheet without a command. The drawer leaves hidden folders out and has no *Show hidden* toggle, so
@@ -2386,6 +2393,8 @@ with `Origin::Gui` and hands its frames to Compose as JSON.
   the same sheet then draws `app_front::connect::ConnectFlow` with `Field::{Server, Code}`, `InputKind::Code` and
   `SetupSheet.fingerprints`; `UiEvent::PairLink` opens it from outside the app (§5.6 *On phones*) at the server
   stage, which with the Compare stage carries `SetupSheet.warning` (drawn bold in the error colour above the fields).
+  *Sending addresses* (PAR-6) uses the sheet too: `presets` lists the addresses, then `Field::{Email, Name, Signature}`,
+  the signature with `InputKind::Multiline`.
   The server stage's *Scan QR code* asks the host for its scanner (`External::ScanQr`; answers `scanned`,
   `scan_cancelled`, `scan_failed`, §5.6 *On phones*); the scanner's own texts (title, hint, *Cancel*) come in
   `Frame.labels`. A linked phone's

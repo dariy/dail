@@ -307,3 +307,56 @@ fn edit_servers_changes_a_server_and_tests_the_login() {
     h.run();
     assert!(h.query_by_label("Edit servers").is_none(), "closed");
 }
+
+/// PAR-6: *Sending addresses…* in the account's settings lists the addresses; a new one is typed
+/// with a name and a signature of two lines, and the list shows it once it is stored.
+#[test]
+fn sending_addresses_adds_one_with_a_signature_of_two_lines() {
+    let state = synced_state();
+    let id = *state.accounts.keys().next().unwrap();
+    let mut h = gui(state);
+    h.run();
+    apply(
+        &mut h,
+        Command::OpenSettings {
+            section: Some(app_core::SettingsSection::Accounts),
+        },
+    );
+    button(&h, "Sending addresses…");
+    h.run();
+    h.run();
+    h.get_by_label("Sending addresses");
+    h.get_by_label("the account's own address");
+    button(&h, "Add an address");
+    h.run();
+    h.run();
+    type_into(&mut h, "Email address", "sales@example");
+    h.get_by_label_contains("Enter an email address");
+    type_into(&mut h, "Email address", ".org");
+    type_into(&mut h, "Name (optional)", "Sales");
+    type_into(&mut h, "Signature (optional)", "Sales team\nExample Ltd.");
+    button(&h, "Save");
+    h.run();
+    let set = Command::SetIdentity {
+        account: id,
+        email: "sales@example.org".into(),
+        name: Some("Sales".into()),
+        signature: Some("Sales team\nExample Ltd.".into()),
+    };
+    assert_eq!(h.state_mut().pump(), [set]);
+    h.run();
+    h.run();
+    h.get_by_label("sales@example.org");
+    button(&h, "Remove");
+    h.run();
+    assert_eq!(
+        h.state_mut().pump(),
+        [Command::RemoveIdentity {
+            account: id,
+            email: "sales@example.org".into()
+        }]
+    );
+    h.key_press(egui::Key::Escape);
+    h.run();
+    assert!(h.query_by_label("Sending addresses").is_none(), "closed");
+}

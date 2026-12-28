@@ -522,6 +522,9 @@ enum class InputKind {
 
     @SerialName("code")
     Code,
+
+    @SerialName("multiline")
+    Multiline,
 }
 
 @Immutable

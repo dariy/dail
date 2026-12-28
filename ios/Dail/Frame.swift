@@ -515,11 +515,11 @@ struct SettingRow: Codable {
 
 /// A text field of the composer, the palette or the account setup (`app_mobile::Field`).
 enum Field: String, Codable {
-    case to, cc, bcc, subject, body, query, email, name, imap, smtp, password, server, code
+    case to, cc, bcc, subject, body, query, email, name, imap, smtp, password, server, code, signature
 }
 
 /// The kind of a setup field (`app_mobile::frame::InputKind`): keyboard and autofill.
-enum InputKind: String, Codable { case email, name, server, password, code }
+enum InputKind: String, Codable { case email, name, server, password, code, multiline }
 
 struct SetupField: Codable {
     let field: Field

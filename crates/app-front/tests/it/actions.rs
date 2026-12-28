@@ -226,6 +226,7 @@ fn the_inbox_cannot_be_renamed_or_deleted_or_emptied() {
             (Key::MarkAllRead, "mark_email_read", true),
             (Key::ApplyRules, "drive_file_move", false),
             (Key::OfflineWindow, "cloud_off", false),
+            (Key::SendFromDots, "person", false),
         ]
     );
     let runs: Vec<Run> = mailbox_actions(&state, inbox)
@@ -245,6 +246,7 @@ fn the_inbox_cannot_be_renamed_or_deleted_or_emptied() {
             Run::MarkAllRead(inbox),
             Run::Command(Command::ApplyRules { mailbox: inbox }),
             Run::SyncWindow(inbox),
+            Run::SendFrom(inbox),
         ]
     );
     assert!(matches!(
@@ -261,6 +263,14 @@ fn the_inbox_cannot_be_renamed_or_deleted_or_emptied() {
         Command::SetSyncWindow {
             mailbox: inbox,
             window: None
+        }
+    );
+    // PAR-6: the first address is the account's own.
+    assert_eq!(
+        ends_in(&state, &runs[7], ""),
+        Command::SetMailboxIdentity {
+            mailbox: inbox,
+            email: None
         }
     );
     assert!(mailbox_actions(&state, app_core::IdGen::new(999).next_id()).is_empty());
@@ -289,6 +299,7 @@ fn trash_and_junk_empty_and_a_folder_renames_and_deletes() {
             (Key::EmptyTrash, "delete", true),
             (Key::ApplyRules, "drive_file_move", false),
             (Key::OfflineWindow, "cloud_off", false),
+            (Key::SendFromDots, "person", false),
             (Key::Delete, "delete", false),
         ]
     );
@@ -340,7 +351,7 @@ fn trash_and_junk_empty_and_a_folder_renames_and_deletes() {
 }
 
 #[test]
-fn an_account_tests_reenters_its_password_adds_an_address_and_removes() {
+fn an_account_tests_reenters_its_password_opens_its_forms_and_removes() {
     let state = synced_state();
     let id: AccountId = *state.accounts.keys().next().unwrap();
     let list = account_actions(&state, id);
@@ -357,15 +368,7 @@ fn an_account_tests_reenters_its_password_adds_an_address_and_removes() {
     assert_eq!(list[0].run, Run::Command(Command::TestAccount { id }));
     assert!(matches!(list[1].run.flow(&state), Flow::Password(a) if a == id));
     assert!(matches!(list[2].run.flow(&state), Flow::Servers(a) if a == id));
-    assert_eq!(
-        ends_in(&state, &list[3].run, "sales@example.org"),
-        Command::SetIdentity {
-            account: id,
-            email: "sales@example.org".into(),
-            name: None,
-            signature: Some("sales@example.org".into()),
-        }
-    );
+    assert!(matches!(list[3].run.flow(&state), Flow::Addresses(a) if a == id));
     assert_eq!(
         ends_in(&state, &list[4].run, ""),
         Command::RemoveAccount { id, confirm: true }

@@ -15,6 +15,10 @@
 //! `app_front::servers::Form` → `update_account` with the servers that changed, then
 //! `test_account` → the result; *Edit again* after a failed test.
 //!
+//! *Sending addresses* ([`Wizard::addresses`], PAR-6) draws `app_front::identities::Form`: the
+//! account's addresses, then one with its name and signature (`set_identity`,
+//! `remove_identity`).
+//!
 //! *Connect to a dail server instead* (ADR 0017, SRV-6; [`Wizard::connect`]) replaces the mail
 //! account with a server this profile mirrors: it draws `app_front::connect::ConnectFlow`
 //! (address or pasted `dail://pair` link → `connect_server` → the offered fingerprint to compare
@@ -44,6 +48,8 @@ pub enum Step {
     Server,
     /// *Edit servers* of an account that exists (PAR-5).
     Servers,
+    /// *Sending addresses* of an account that exists (PAR-6).
+    Addresses,
 }
 
 /// UI-local wizard state.
@@ -75,6 +81,8 @@ pub struct Wizard {
     now_ms: i64,
     /// *Edit servers*: the form of the account.
     servers: Option<app_front::servers::Form>,
+    /// *Sending addresses*: the form of the account.
+    addresses: Option<app_front::identities::Form>,
 }
 
 impl Default for Wizard {
@@ -98,6 +106,7 @@ impl Default for Wizard {
             flow: ConnectFlow::default(),
             now_ms: 0,
             servers: None,
+            addresses: None,
         }
     }
 }
@@ -184,6 +193,22 @@ impl Wizard {
             email: form.email.clone(),
             account: Some(account),
             servers: Some(form),
+            ..Self::default()
+        };
+    }
+
+    /// Opens *Sending addresses* of `account` (its *Sending addresses…* action, PAR-6).
+    pub fn addresses(&mut self, state: &AppState, account: AccountId) {
+        let Some(form) = app_front::identities::Form::of(state, account) else {
+            return;
+        };
+        *self = Self {
+            open: true,
+            offered: true,
+            step: Step::Addresses,
+            email: form.email.clone(),
+            account: Some(account),
+            addresses: Some(form),
             ..Self::default()
         };
     }
@@ -277,7 +302,11 @@ impl Wizard {
         } + self
             .servers
             .as_ref()
-            .map_or(0, |f| if f.submitted() { 3 } else { 0 });
+            .map_or(0, |f| if f.submitted() { 3 } else { 0 })
+            + self
+                .addresses
+                .as_ref()
+                .map_or(0, |f| if f.editing.is_some() { 6 } else { 0 });
         if self.shown.replace((self.step, status)) != Some((self.step, status)) {
             ctx.request_repaint();
         }
@@ -288,6 +317,8 @@ impl Wizard {
                 ui.set_width(t.m.overlays.dialog_width - 2.0 * t.m.space.xl);
                 let title = if self.step == Step::Servers {
                     t.s(Key::EditServers)
+                } else if let Some(form) = &self.addresses {
+                    form.title()
                 } else if self.existing {
                     t.s(Key::ChangePassword)
                 } else if self.step == Step::Server {
@@ -304,7 +335,7 @@ impl Wizard {
                     (false, Step::Password) => t.s(Key::Password3).to_owned(),
                     (false, Step::Test) => t.s(Key::Connection4).to_owned(),
                     (_, Step::Server) => self.flow.server(),
-                    (_, Step::Servers) => self.email.clone(),
+                    (_, Step::Servers | Step::Addresses) => self.email.clone(),
                 };
                 ui::caption(ui, t, &step);
                 ui.add_space(t.m.space.md);
@@ -315,9 +346,18 @@ impl Wizard {
                     Step::Test => self.test_step(ui, t, state, queue),
                     Step::Server => self.server_step(ui, t, state, queue),
                     Step::Servers => self.servers_step(ui, t, state, queue),
+                    Step::Addresses => self.addresses_step(ui, t, state, queue),
                 }
             });
         if modal.should_close() && self.step != Step::Test {
+            // Esc leaves the address being edited, then the form.
+            if self
+                .addresses
+                .as_mut()
+                .is_some_and(app_front::identities::Form::back)
+            {
+                return;
+            }
             if self.step == Step::Server {
                 self.give_up(state, queue);
             }
@@ -1013,5 +1053,144 @@ impl Wizard {
                 }
             });
         });
+    }
+
+    /// *Sending addresses* (PAR-6): the list, or the address being edited.
+    fn addresses_step(
+        &mut self,
+        ui: &mut Ui,
+        t: &Tokens,
+        state: &AppState,
+        queue: &mut Vec<Request>,
+    ) {
+        let Some(form) = self
+            .addresses
+            .as_mut()
+            .filter(|form| state.accounts.contains_key(&form.account))
+        else {
+            self.open = false;
+            return;
+        };
+        form.settle(state);
+        if form.editing.is_none() {
+            if Self::address_list(ui, t, state, form, queue) {
+                self.open = false;
+            }
+            return;
+        }
+        if let Some(edit) = form.editing.as_mut() {
+            if edit.own() {
+                ui.label(ui::text(
+                    &t.type_scale.body_md,
+                    edit.email.as_str(),
+                    t.text_strong,
+                ));
+            } else {
+                Self::field(
+                    ui,
+                    t,
+                    t.s(Key::EmailAddress),
+                    &mut edit.email,
+                    "sales@example.org",
+                );
+            }
+            ui.add_space(t.m.space.xs + 2.0);
+            let name = state
+                .accounts
+                .get(&form.account)
+                .map_or("", |a| a.display_name.as_str());
+            Self::field(ui, t, t.s(Key::NameOptional), &mut edit.name, name);
+            ui.add_space(t.m.space.xs + 2.0);
+            let label = ui.label(ui::text(
+                &t.type_scale.label_md,
+                t.s(Key::SignatureOptional),
+                t.text_secondary,
+            ));
+            ui.add(
+                egui::TextEdit::multiline(&mut edit.signature)
+                    .desired_width(f32::INFINITY)
+                    .desired_rows(4),
+            )
+            .labelled_by(label.id);
+            ui.label(ui::text(
+                &t.type_scale.body_sm,
+                t.s(Key::SignatureHint),
+                t.text_muted,
+            ));
+        }
+        let problem = form.problem(state);
+        let typed = form
+            .editing
+            .as_ref()
+            .is_some_and(|edit| !edit.email.trim().is_empty());
+        if let Some(problem) = problem.as_ref().filter(|_| typed) {
+            ui.label(ui::text(
+                &t.type_scale.body_sm,
+                problem.as_str(),
+                t.text_muted,
+            ));
+        }
+        ui.add_space(t.m.space.md);
+        ui.horizontal(|ui| {
+            if ui::secondary(ui, t, t.s(Key::Back), Some("Esc"), true) {
+                form.back();
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui::primary(ui, t, t.s(Key::Save), None, problem.is_none())
+                    && let Ok(commands) = form.submit(state)
+                {
+                    queue.extend(commands.into_iter().map(Request::user));
+                }
+            });
+        });
+    }
+
+    /// The addresses of *Sending addresses*, each with *Edit* and *Remove* (not the account's
+    /// own), and *Add an address*. `true` closes the form.
+    fn address_list(
+        ui: &mut Ui,
+        t: &Tokens,
+        state: &AppState,
+        form: &mut app_front::identities::Form,
+        queue: &mut Vec<Request>,
+    ) -> bool {
+        for row in form.rows(state) {
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.label(ui::text(
+                        &t.type_scale.body_md,
+                        row.email.as_str(),
+                        t.text_strong,
+                    ));
+                    if !row.detail.is_empty() {
+                        ui.label(ui::text(
+                            &t.type_scale.body_sm,
+                            row.detail.as_str(),
+                            t.text_muted,
+                        ));
+                    }
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if !row.own && ui::secondary(ui, t, t.s(Key::Remove), None, true) {
+                        queue.extend(form.remove(&row.email).map(Request::user));
+                    }
+                    if ui::secondary(ui, t, t.s(Key::Edit), None, true) {
+                        form.edit(state, &row.email);
+                    }
+                });
+            });
+            ui.add_space(t.m.space.xs);
+        }
+        ui.add_space(t.m.space.md);
+        let mut close = false;
+        ui.horizontal(|ui| {
+            close = ui::secondary(ui, t, t.s(Key::Close), Some("Esc"), true);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui::primary(ui, t, t.s(Key::AddAddress), None, true) {
+                    form.add();
+                }
+            });
+        });
+        close
     }
 }

@@ -135,10 +135,10 @@ struct SettingsPane: View {
                                 }
                             }
                             if !row.actions.isEmpty {
-                                HStack {
-                                    ForEach(Array(row.actions.enumerated()), id: \.offset) { _, button in
-                                        FrameButton(button: button, send: send).buttonStyle(.bordered)
-                                    }
+                                // An account has five: below each other where a row is too narrow.
+                                ViewThatFits(in: .horizontal) {
+                                    HStack { buttons(row.actions) }
+                                    VStack(alignment: .leading) { buttons(row.actions) }
                                 }
                             }
                         }
@@ -165,6 +165,12 @@ struct SettingsPane: View {
             }
         }
         .listStyle(.plain)
+    }
+
+    private func buttons(_ actions: [ActionButton]) -> some View {
+        ForEach(Array(actions.enumerated()), id: \.offset) { _, button in
+            FrameButton(button: button, send: send).buttonStyle(.bordered)
+        }
     }
 
     /// The tabs, captions and rows start on the text keyline (MISC-24).

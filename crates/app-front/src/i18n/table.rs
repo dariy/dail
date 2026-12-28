@@ -8824,4 +8824,103 @@ strings! {
         "Servidores",
         "Servitores",
         "Server";
+    SendingAddressesTitle:
+        "Sending addresses",
+        "Adresses d’envoi",
+        "Direcciones de envío",
+        "Adrese de trimitere",
+        "Endereços de envio",
+        "Endereços de envio",
+        "Inscriptiones missionis",
+        "Indirizzi di invio";
+    AddressesLink:
+        "Addresses",
+        "Adresses",
+        "Direcciones",
+        "Adrese",
+        "Endereços",
+        "Endereços",
+        "Inscriptiones",
+        "Indirizzi";
+    AddAddress:
+        "Add an address",
+        "Ajouter une adresse",
+        "Añadir una dirección",
+        "Adăugați o adresă",
+        "Adicionar um endereço",
+        "Adicionar um endereço",
+        "Inscriptionem adde",
+        "Aggiungi un indirizzo";
+    EditAddress:
+        "Edit address",
+        "Modifier l’adresse",
+        "Editar dirección",
+        "Editați adresa",
+        "Editar endereço",
+        "Editar endereço",
+        "Inscriptionem muta",
+        "Modifica indirizzo";
+    SignatureOptional:
+        "Signature (optional)",
+        "Signature (facultatif)",
+        "Firma (opcional)",
+        "Semnătură (opțional)",
+        "Assinatura (opcional)",
+        "Assinatura (opcional)",
+        "Subscriptio (ad libitum)",
+        "Firma (facoltativa)";
+    SignatureHint:
+        "Added below the text of new messages from this address.",
+        "Ajoutée sous le texte des nouveaux messages envoyés depuis cette adresse.",
+        "Se añade bajo el texto de los mensajes nuevos desde esta dirección.",
+        "Se adaugă sub textul mesajelor noi de la această adresă.",
+        "Adicionada abaixo do texto das novas mensagens deste endereço.",
+        "Acrescentada abaixo do texto das novas mensagens deste endereço.",
+        "Infra textum novarum epistularum ab hac inscriptione additur.",
+        "Aggiunta sotto il testo dei nuovi messaggi da questo indirizzo.";
+    SignatureTooLong:
+        "The signature is too long: {n} of at most {max} bytes.",
+        "La signature est trop longue : {n} octets sur {max} au plus.",
+        "La firma es demasiado larga: {n} de {max} bytes como máximo.",
+        "Semnătura este prea lungă: {n} din cel mult {max} octeți.",
+        "A assinatura é longa demais: {n} de no máximo {max} bytes.",
+        "A assinatura é demasiado longa: {n} de no máximo {max} bytes.",
+        "Subscriptio nimis longa est: {n} ex summum {max} octetis.",
+        "La firma è troppo lunga: {n} byte su un massimo di {max}.";
+    AddressExists:
+        "This account already sends from {email}.",
+        "Ce compte envoie déjà depuis {email}.",
+        "Esta cuenta ya envía desde {email}.",
+        "Acest cont trimite deja de la {email}.",
+        "Esta conta já envia de {email}.",
+        "Esta conta já envia de {email}.",
+        "Haec ratio iam ab {email} mittit.",
+        "Questo account invia già da {email}.";
+    SendFromDots:
+        "Send from…",
+        "Envoyer depuis…",
+        "Enviar desde…",
+        "Trimiteți de la…",
+        "Enviar de…",
+        "Enviar de…",
+        "Mitte ab…",
+        "Invia da…";
+    AddressesFooter:
+        "j/k move · Enter edit · a add · d remove · Esc close",
+        "j/k déplacer · Entrée modifier · a ajouter · d retirer · Échap fermer",
+        "j/k mover · Intro editar · a añadir · d quitar · Esc cerrar",
+        "j/k mutați · Enter editați · a adăugați · d eliminați · Esc închideți",
+        "j/k mover · Enter editar · a adicionar · d remover · Esc fechar",
+        "j/k mover · Enter editar · a adicionar · d remover · Esc fechar",
+        "j/k move · Enter muta · a adde · d remove · Esc claude",
+        "j/k sposta · Invio modifica · a aggiungi · d rimuovi · Esc chiudi";
+    AddressFooter:
+        "Tab field · Ctrl+S save · Esc back",
+        "Tab champ · Ctrl+S enregistrer · Échap retour",
+        "Tab campo · Ctrl+S guardar · Esc volver",
+        "Tab câmp · Ctrl+S salvați · Esc înapoi",
+        "Tab campo · Ctrl+S salvar · Esc voltar",
+        "Tab campo · Ctrl+S guardar · Esc voltar",
+        "Tab campus · Ctrl+S serva · Esc redi",
+        "Tab campo · Ctrl+S salva · Esc indietro";
 }

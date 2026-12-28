@@ -769,6 +769,9 @@ impl Tui {
             if let Some(account) = outcome.servers {
                 self.setup = Setup::servers(state, account);
             }
+            if let Some(account) = outcome.addresses {
+                self.setup = Setup::addresses(state, account);
+            }
             if outcome.pair {
                 self.pair = Some(PairView::default());
             }

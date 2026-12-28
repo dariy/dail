@@ -155,6 +155,10 @@ pub enum Flow {
     /// Open the *Edit servers* form of this account (`crate::servers`, PAR-5): the account's
     /// *Edit servers…* action leads here, the palette's `update_account` does not.
     Servers(app_core::AccountId),
+    /// Open the *Sending addresses* form of this account (`crate::identities`, PAR-6): the
+    /// account's *Sending addresses…* action leads here, the palette's `set_identity` asks for
+    /// an address and a one-line signature.
+    Addresses(app_core::AccountId),
     /// Not offered in the palette.
     Hidden,
 }
@@ -1128,15 +1132,33 @@ fn draft_from(state: &AppState, id: DraftId) -> Flow {
 }
 
 /// `set_mailbox_identity` of `mailbox`: the account's own address (no identity of its own) or
-/// one of its other addresses.
-fn mailbox_identity(state: &AppState, mailbox: MailboxId) -> Flow {
-    let Some(account) = state.mailboxes.get(&mailbox).map(|m| m.account) else {
+/// one of its other addresses. The one new messages from the folder use now is marked.
+pub fn mailbox_identity(state: &AppState, mailbox: MailboxId) -> Flow {
+    let Some(found) = state.mailboxes.get(&mailbox) else {
         return Flow::Hidden;
     };
-    let picks = addresses(state, account)
+    let addresses = addresses(state, found.account);
+    let now = found
+        .identity
+        .as_deref()
+        .and_then(|now| {
+            addresses
+                .iter()
+                .position(|(email, _)| email.eq_ignore_ascii_case(now))
+        })
+        .unwrap_or(0);
+    let current = crate::i18n::s(Key::Current);
+    let picks = addresses
         .into_iter()
         .enumerate()
-        .map(|(i, (email, detail))| (email.clone(), detail, (i > 0).then_some(email)))
+        .map(|(i, (email, detail))| {
+            let detail = match (i == now, detail.is_empty()) {
+                (false, _) => detail,
+                (true, true) => current.to_owned(),
+                (true, false) => format!("{detail} · {current}"),
+            };
+            (email.clone(), detail, (i > 0).then_some(email))
+        })
         .collect();
     pick(
         crate::i18n::s(Key::SendFromWhichAddress),
@@ -1615,8 +1637,9 @@ pub fn sync_window(state: &AppState, mailbox: MailboxId) -> Flow {
     )
 }
 
-/// `set_identity` of `account`: asks for the address, then its signature.
-pub fn set_identity(account: AccountId) -> Flow {
+/// `set_identity` of `account`: asks for the address, then its signature. An address the account
+/// has already keeps its name (the *Sending addresses* form changes it, PAR-6).
+fn set_identity(account: AccountId) -> Flow {
     ask(
         crate::i18n::s(Key::WhichAddress),
         AskKind::Text("sales@example.org".into()),
@@ -1626,11 +1649,15 @@ pub fn set_identity(account: AccountId) -> Flow {
                 ask(
                     crate::i18n::s(Key::ItsSignatureEmptyNone),
                     AskKind::Text(crate::i18n::s(Key::NameCompany).into()),
-                    move |_, choice| match choice {
+                    move |state, choice| match choice {
                         Choice::Text(signature) => Flow::Run(Command::SetIdentity {
                             account,
                             email: email.clone(),
-                            name: None,
+                            name: state
+                                .accounts
+                                .get(&account)
+                                .and_then(|a| a.identity(&email))
+                                .and_then(|i| i.name),
                             signature: Some(signature.trim().to_owned()).filter(|s| !s.is_empty()),
                         }),
                         _ => Flow::Hidden,
@@ -3037,9 +3064,9 @@ impl Palette {
                 password: Some(account),
                 ..Chosen::default()
             },
-            // A cancelled or empty answer ends the flow. No palette flow leads to the servers
-            // form (only the account's action does).
-            Flow::Servers(_) | Flow::Hidden => Chosen {
+            // A cancelled or empty answer ends the flow. No palette flow leads to the servers or
+            // the addresses form (only the account's actions do).
+            Flow::Servers(_) | Flow::Addresses(_) | Flow::Hidden => Chosen {
                 commands: vec![close],
                 ..Chosen::default()
             },

@@ -79,7 +79,8 @@ const fn recipients(field: Field) -> Option<compose::Field> {
         | Field::Smtp
         | Field::Password
         | Field::Server
-        | Field::Code => None,
+        | Field::Code
+        | Field::Signature => None,
     }
 }
 

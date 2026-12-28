@@ -9,6 +9,7 @@ mod autoread;
 mod body;
 mod connect;
 mod i18n_engine;
+mod identities;
 mod keys;
 mod local_time;
 mod message_actions;

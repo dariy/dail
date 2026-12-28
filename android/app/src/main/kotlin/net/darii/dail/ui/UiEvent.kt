@@ -52,6 +52,9 @@ enum class Field(
 
     @SerialName("code")
     Code("code"),
+
+    @SerialName("signature")
+    Signature("signature"),
 }
 
 /**

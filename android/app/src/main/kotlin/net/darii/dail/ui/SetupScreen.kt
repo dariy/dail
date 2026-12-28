@@ -144,7 +144,12 @@ private fun SetupTextField(
                     autoCorrectEnabled = false,
                 ) to null
             }
+
+            InputKind.Multiline -> {
+                KeyboardOptions(capitalization = KeyboardCapitalization.Sentences) to null
+            }
         }
+    val multiline = field.input == InputKind.Multiline
     OutlinedTextField(
         value = text,
         onValueChange = {
@@ -153,7 +158,9 @@ private fun SetupTextField(
         },
         label = { Text(field.label) },
         placeholder = { if (field.hint.isNotEmpty()) Text(field.hint) },
-        singleLine = true,
+        singleLine = !multiline,
+        minLines = if (multiline) 3 else 1,
+        maxLines = if (multiline) 10 else 1,
         keyboardOptions = keyboard,
         visualTransformation =
             if (field.input == InputKind.Password) PasswordVisualTransformation() else VisualTransformation.None,

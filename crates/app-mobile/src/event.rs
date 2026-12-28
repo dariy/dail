@@ -38,6 +38,8 @@ pub enum Field {
     Server,
     /// *Connect to a dail server*: the 8-character pairing code.
     Code,
+    /// *Sending addresses*: the signature, of several lines.
+    Signature,
 }
 
 /// One event from the host, in the order the user caused it. Kotlin never builds a command: it
