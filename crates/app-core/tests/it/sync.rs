@@ -28,6 +28,7 @@ fn add(engine: &mut Engine, n: u128, email: &str) -> AccountId {
         password: None,
         imap: None,
         smtp: None,
+        login: None,
     };
     engine.dispatch(cmd, &ctx(n, T0)).unwrap();
     AccountId::from_uuid(uuid::Uuid::from_u128(n << 64))

@@ -49,6 +49,7 @@ impl Mail {
                 port: 465,
                 security: app_core::Security::Tls,
             }),
+            login: None,
         };
         engine.dispatch(cmd, &ctx(1)).unwrap();
         let account = AccountId::from_uuid(uuid::Uuid::from_u128(1 << 64));

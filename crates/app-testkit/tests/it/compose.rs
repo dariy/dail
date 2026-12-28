@@ -43,6 +43,7 @@ async fn synced() -> (Arc<MemoryBackend>, Session, AccountId) {
             password: Some(Secret::new("pw")),
             imap: None,
             smtp: None,
+            login: None,
         },
     )
     .await;
@@ -351,6 +352,7 @@ async fn gmail_session(password: &str) -> (Arc<MemoryBackend>, Session, AccountI
             password: Some(Secret::new(password)),
             imap: None,
             smtp: None,
+            login: None,
         },
     )
     .await;

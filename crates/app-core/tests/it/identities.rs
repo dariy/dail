@@ -206,6 +206,7 @@ fn a_draft_moves_to_the_account_of_the_chosen_address() {
         password: None,
         imap: None,
         smtp: None,
+        login: None,
     })
     .unwrap();
     let second = *m

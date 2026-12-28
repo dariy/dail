@@ -62,6 +62,7 @@ pub(crate) async fn server(name: &str, fixture: Fixture) -> TestServer {
             password: Some(Secret::new("pw")),
             imap: None,
             smtp: None,
+            login: None,
         },
         Command::SyncNow { account: None },
     ] {

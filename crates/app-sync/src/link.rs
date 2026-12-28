@@ -1057,6 +1057,7 @@ impl RemoteSession {
         // Refused before anything is applied: the server would refuse it too.
         if let Some(client) = &client {
             claimable(client, origin)?;
+            keeps_login(client.hello(), &cmd)?;
         }
         // Uploaded first while connected; queued with the local path otherwise, uploaded on
         // replay.
@@ -1366,6 +1367,31 @@ fn claimable(client: &RemoteClient, origin: Origin) -> Result<(), SyncError> {
     })
 }
 
+/// Refuses an `add_account` or `update_account` with a `login` for a server that is too old to
+/// know the field: it would ignore it and log in with the email address (RES-1).
+fn keeps_login(hello: &crate::remote::Hello, cmd: &Command) -> Result<(), SyncError> {
+    let login = matches!(
+        cmd,
+        Command::AddAccount { login: Some(_), .. } | Command::UpdateAccount { login: Some(_), .. }
+    );
+    if !login
+        || hello
+            .features
+            .iter()
+            .any(|f| f == crate::serve::ACCOUNT_LOGIN)
+    {
+        return Ok(());
+    }
+    Err(SyncError::Refused {
+        method: "submit".to_owned(),
+        code: crate::rpc::INVALID_PARAMS,
+        message: format!(
+            "it runs dail {}, which does not know usernames; update dail there first",
+            hello.server_version
+        ),
+    })
+}
+
 const fn status_name(status: LinkStatus) -> &'static str {
     match status {
         LinkStatus::Connecting => "connecting",
@@ -1389,4 +1415,45 @@ async fn read_upload(path: &str) -> Result<Vec<u8>, SyncError> {
     tokio::fs::read(path)
         .await
         .map_err(|err| SyncError::Remote(format!("cannot read {path}: {err}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use app_core::{AccountId, DeviceId, DeviceRole, Secret};
+
+    use super::*;
+
+    /// RES-1: a username is not sent to a server that names no features (it would ignore it);
+    /// anything else is.
+    #[test]
+    fn a_username_needs_a_server_that_knows_it() {
+        let hello = |features: &[&str]| crate::remote::Hello {
+            protocol: 1,
+            server_version: "0.1.9".to_owned(),
+            instance: "i".to_owned(),
+            features: features.iter().map(|f| (*f).to_owned()).collect(),
+            device: crate::remote::DeviceInfo {
+                id: DeviceId::from_uuid(uuid::Uuid::from_u128(1)),
+                name: "Phone".to_owned(),
+                role: DeviceRole::User,
+                accounts: app_core::AccountScope::All,
+            },
+        };
+        let update = |login: Option<&str>| Command::UpdateAccount {
+            id: AccountId::from_uuid(uuid::Uuid::from_u128(2)),
+            display_name: Some("Bob".to_owned()),
+            imap: None,
+            smtp: None,
+            login: login.map(Secret::new),
+        };
+        let new = hello(&[crate::serve::ACCOUNT_LOGIN]);
+        keeps_login(&new, &update(Some("u1042"))).unwrap();
+        keeps_login(&hello(&[]), &update(None)).unwrap();
+        let err = keeps_login(&hello(&[]), &update(Some("u1042"))).unwrap_err();
+        assert!(
+            err.to_string().contains("runs dail 0.1.9"),
+            "says what to do: {err}"
+        );
+        assert!(!err.to_string().contains("u1042"));
+    }
 }

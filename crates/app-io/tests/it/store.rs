@@ -38,6 +38,7 @@ pub(super) fn account(n: u128) -> Account {
         id,
         display_name: "Me".into(),
         email: format!("me{n}@example.org"),
+        login: None,
         preset: ProviderPreset::Custom,
         imap: endpoint.clone(),
         smtp: endpoint,

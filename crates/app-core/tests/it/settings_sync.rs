@@ -104,6 +104,7 @@ fn listing_emits_the_read_and_without_the_folder_counts_as_pulled() {
                     port: 465,
                     security: app_core::Security::Tls,
                 }),
+                login: None,
             },
             &ctx(1),
         )
@@ -373,6 +374,7 @@ fn second_account(m: &mut Mail) -> AccountId {
             port: 465,
             security: app_core::Security::Tls,
         }),
+        login: None,
     })
     .unwrap();
     let first = m.account;

@@ -30,6 +30,7 @@ pub fn state(base: &AppState, now_ms: i64) -> AppState {
             password: None,
             imap: None,
             smtp: None,
+            login: None,
         },
         &ctx(1),
     );

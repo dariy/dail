@@ -96,6 +96,7 @@ async fn add_account_from_a_device_stores_its_password_on_the_server_only() {
             password: Some(Secret::new(FIRST_PASSWORD)),
             imap: None,
             smtp: None,
+            login: None,
         },
     )
     .await;
@@ -177,6 +178,7 @@ async fn update_account_and_identities_from_a_device_change_the_servers_account(
             display_name: Some("Alice at work".into()),
             imap: None,
             smtp: None,
+            login: None,
         },
     )
     .await;
@@ -285,4 +287,123 @@ async fn remove_account_from_a_device_deletes_the_servers_keyring_entry() {
         state.accounts.is_empty()
     })
     .await;
+}
+
+/// RES-1 (ADR 0017, Amendment 3): an account whose username is not its address, added and
+/// changed from a device, logs in on the server; the device's state, store and effects hold
+/// neither the username nor the password, also when the mail server quotes the username, and
+/// whether the device carries every account or only this one.
+#[tokio::test]
+async fn device_state_holds_no_username_and_no_password() {
+    const LOGIN: &str = "u1042-bob";
+    const NEW_LOGIN: &str = "u2077-bob";
+    let mut fixture = Fixture::builtin("basic").unwrap();
+    // The fake servers know their accounts by login.
+    let mut bob = fixture.accounts[0].clone();
+    bob.email = LOGIN.to_owned();
+    bob.password = Some(FIRST_PASSWORD.to_owned());
+    fixture.accounts.push(bob);
+    let server = server("acct-username", fixture).await;
+    let device = user_device(&server).await;
+    let receipt = run(
+        &device,
+        Command::AddAccount {
+            preset: ProviderPreset::Hostinger,
+            email: "bob@example.com".into(),
+            display_name: Some("Bob".into()),
+            password: Some(Secret::new(FIRST_PASSWORD)),
+            imap: None,
+            smtp: None,
+            login: Some(Secret::new(LOGIN)),
+        },
+    )
+    .await
+    .to_string();
+    assert!(!receipt.contains(LOGIN) && !receipt.contains(FIRST_PASSWORD));
+    let bob = served_account(&server, "bob@example.com");
+    assert_eq!(bob.login.as_deref(), Some(LOGIN), "not `<redacted>`");
+    run(&device, Command::TestAccount { id: bob.id }).await;
+    wait_status(&server, bob.id, "the username logs in", |status| {
+        matches!(status, AccountStatus::Verified { .. })
+    })
+    .await;
+    run(
+        &device,
+        Command::SyncNow {
+            account: Some(bob.id),
+        },
+    )
+    .await;
+
+    // A device that carries only bob, paired once the username is there.
+    let scoped = server
+        .device_scoped(
+            DeviceRole::User,
+            app_core::AccountScope::Only([bob.id].into_iter().collect()),
+            9,
+            options(),
+        )
+        .await
+        .unwrap();
+    let remote = scoped.session.remote().unwrap();
+    assert_eq!(remote.wait_settled().await, Some(LinkStatus::Online));
+
+    // The mail server quotes the username in its refusal.
+    server
+        .session()
+        .unwrap()
+        .ingest(app_core::Event::AccountVerifyFailed {
+            account: bob.id,
+            error: format!("IMAP LOGIN failed: {LOGIN} is locked"),
+        })
+        .await
+        .unwrap();
+    for device in [&device, &scoped] {
+        until(&device.session, "the mirror sees the refusal", |state| {
+            state.accounts.get(&bob.id).is_some_and(|a| {
+                matches!(&a.status, AccountStatus::Failed { error, .. }
+                    if error == "IMAP LOGIN failed: <username> is locked")
+            })
+        })
+        .await;
+        assert!(
+            device
+                .session
+                .state()
+                .messages
+                .values()
+                .any(|m| m.account == bob.id),
+            "bob's mail is mirrored"
+        );
+    }
+
+    let receipt = run(
+        &device,
+        Command::UpdateAccount {
+            id: bob.id,
+            display_name: None,
+            imap: None,
+            smtp: None,
+            login: Some(Secret::new(NEW_LOGIN)),
+        },
+    )
+    .await
+    .to_string();
+    assert!(!receipt.contains(NEW_LOGIN) && !receipt.contains(LOGIN));
+    let account = served_account(&server, "bob@example.com");
+    assert_eq!(account.login.as_deref(), Some(NEW_LOGIN));
+    for device in [&device, &scoped] {
+        until(&device.session, "the mirror sees the change", |state| {
+            state
+                .accounts
+                .get(&bob.id)
+                .is_some_and(|a| a.status == AccountStatus::Unverified && a.login.is_none())
+        })
+        .await;
+        for secret in [LOGIN, NEW_LOGIN, FIRST_PASSWORD] {
+            device_never_holds(device, secret);
+            let effects = serde_json::to_string(&device.backend.executed()).unwrap();
+            assert!(!effects.contains(secret), "an effect of the device");
+        }
+    }
 }

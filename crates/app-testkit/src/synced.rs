@@ -48,6 +48,7 @@ pub async fn synced_session(fixture: Fixture) -> Result<Synced, TestkitError> {
         password: Some(Secret::new("pw")),
         imap: None,
         smtp: None,
+        login: None,
     };
     let receipt = session
         .submit(add, Origin::Cli)

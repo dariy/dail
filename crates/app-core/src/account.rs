@@ -17,8 +17,13 @@ pub struct Account {
     pub id: AccountId,
     /// Name shown in the UI.
     pub display_name: String,
-    /// Email address; also the IMAP and SMTP login.
+    /// Email address; also the IMAP and SMTP login, unless [`Account::login`] is set.
     pub email: String,
+    /// Username for the IMAP and SMTP login, if it is not the email address (ADR 0017,
+    /// Amendment 3). Kept where the account lives: a dail server leaves it out of everything it
+    /// sends to a device ([`crate::scope_state`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub login: Option<String>,
     /// Provider preset the account was created from.
     pub preset: ProviderPreset,
     /// Incoming (IMAP) server.
@@ -79,6 +84,11 @@ pub struct Identity {
 }
 
 impl Account {
+    /// What the account logs in with: its username, else its email address.
+    pub fn username(&self) -> &str {
+        self.login.as_deref().unwrap_or(&self.email)
+    }
+
     /// The identity for `email` (any case): a configured one, the account's own address, or
     /// `None` if the account does not send from it.
     pub fn identity(&self, email: &str) -> Option<Identity> {
@@ -113,7 +123,7 @@ impl Account {
     /// What the runtime needs to log in to this account's IMAP server.
     pub fn imap_login(&self) -> ImapLogin {
         ImapLogin {
-            login: self.email.clone(),
+            login: self.username().to_owned(),
             server: self.imap.clone(),
             secret: self.secret.clone(),
             trusted: self.trusted_certs.iter().map(|c| c.der.clone()).collect(),
@@ -133,7 +143,7 @@ impl Account {
     /// What the runtime needs to authenticate to this account's SMTP server.
     pub fn smtp_login(&self) -> SmtpLogin {
         SmtpLogin {
-            login: self.email.clone(),
+            login: self.username().to_owned(),
             server: self.smtp.clone(),
             secret: self.secret.clone(),
             trusted: self.trusted_certs.iter().map(|c| c.der.clone()).collect(),
@@ -144,7 +154,7 @@ impl Account {
 /// SMTP submission parameters carried by `SmtpSend`. Holds no secret.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 pub struct SmtpLogin {
-    /// SMTP login (the email address).
+    /// SMTP login ([`Account::username`]).
     pub login: String,
     /// SMTP submission server.
     pub server: Endpoint,
@@ -159,7 +169,7 @@ pub struct SmtpLogin {
 /// password from the keyring entry [`ImapLogin::secret`].
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 pub struct ImapLogin {
-    /// IMAP login (the email address).
+    /// IMAP login ([`Account::username`]).
     pub login: String,
     /// IMAP server.
     pub server: Endpoint,

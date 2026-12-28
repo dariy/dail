@@ -459,7 +459,8 @@ const FAIR_TURN: usize = 8;
 
 /// What the engine loop takes next.
 enum Next {
-    Input(Option<Input>),
+    /// Boxed: an input is much larger than the other causes.
+    Input(Option<Box<Input>>),
     Result(Vec<Event>),
     Timer(Result<Vec<Event>, tokio::task::JoinError>),
     Stop,
@@ -513,7 +514,7 @@ impl EngineLoop {
                     biased;
                     // The owner is gone or shutting down: refuse further inputs.
                     _ = &mut stop, if input_open => Next::Stop,
-                    next = input.recv(), if input_open => Next::Input(next),
+                    next = input.recv(), if input_open => Next::Input(next.map(Box::new)),
                     Some(events) = done_rx.recv() => Next::Result(events),
                     Some(joined) = timers.join_next(), if !timers.is_empty() => Next::Timer(joined),
                     // Input closed and the worker is gone: nothing can make progress any more.
@@ -530,7 +531,7 @@ impl EngineLoop {
                 _ => picks_since_timer.saturating_add(1),
             };
             let effects = match next {
-                Next::Input(next) => match next {
+                Next::Input(next) => match next.map(|input| *input) {
                     Some(Input::Command {
                         cmd,
                         origin,

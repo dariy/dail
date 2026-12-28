@@ -21,6 +21,7 @@ fn two_accounts(width_dp: u32) -> Phone {
         password: None,
         imap: None,
         smtp: None,
+        login: None,
     });
     phone
 }

@@ -222,7 +222,7 @@ pub struct AppState {
                                                        // front-ends keep projections until it moves
 }
 
-pub struct Account  { id, display_name, email, preset: ProviderPreset, imap: Endpoint, smtp: Endpoint,
+pub struct Account  { id, display_name, email, login: Option<String> /* username if not the email, RES-1 */, preset: ProviderPreset, imap: Endpoint, smtp: Endpoint,
                       secret: SecretRef, status: AccountStatus /* Unverified|Verified{at_ms}|Failed{error,at_ms} */,
                       identities: Vec<Identity { email, name?, signature? }> /* aliases; the own address's name/signature */,
                       managesieve: Option<Endpoint> /* own ManageSieve server; Account::managesieve() falls back to the preset's (§5.3) */ }
@@ -554,6 +554,12 @@ A device with a remote profile runs its own engine over a *mirror* of a dail ser
   only, never device-local; a failure is `ServeFailed`). On a device, `Event::LinkIdentified{device}` (the `hello`
   answer's device ID, ingested by the link task before it replays its queue) sets `link.device`; ignored without a
   link.
+- **No username on a device** (ADR 0017 Amendment 3, RES-1; `login.rs`). `Account.login` is the username when it is not
+  the email address (`Account::username()` gives what logs in; `config.toml`'s `[[account]] login`, absent in older
+  profiles). `scope_state` leaves it out for every scope, `all` included; so do the receipts and dry runs of a command
+  with `ctx.device`. The engine replaces it with `<username>` in the failure text of every event it ingests
+  (`hide_logins`), because mail servers quote it. A mirror checks a typed `login` but keeps none. `hello.features` holds
+  `account_login`: a device refuses to send a `login` to a server without it (`ERR213`), which would ignore it.
 - **The server enforces the scope** (ADR 0017 Amendment 1, SRV-16; `scoping.rs`, tests `tests/it/scoped.rs`). `device_scope(state, id)` is a
   device's `accounts` (a device the state does not know carries nothing). `scope_state(state, scope)` is the
   projection a device sees, decided field by field by exhaustive destructuring: `accounts`, `mailboxes`, `messages`,
@@ -1128,7 +1134,7 @@ and `mcp_allow_send` origins may be claimed, so a local client can't pose as the
 `dail tui` claims `tui`, a user origin like `cli`). Secrets travel one way only, from a client to the process that runs
 the command (SRV-14): a client's `submit` and `preview`, here and from a device to its dail server, send the command's
 wire form (`app_sync::wire`), which carries the value of every `Secret` field: the password of `add_account` and
-`set_password`, the code of `trust_server` (they must reach the owner's keyring; the socket is user-only, the server's
+`set_password`, the `login` of `add_account` and `update_account` (RES-1), the code of `trust_server` (they must reach the owner's keyring; the socket is user-only, the server's
 link is TLS with a pinned certificate). The fields are named by an exhaustive match over `Command` (no `_ =>`), and a
 test checks it against the `writeOnly` fields of the command schema. Everywhere else `Secret` serializes as
 `<redacted>`, so nothing an owner or a server sends back (receipts, previews, errors, `state`, `watch` diffs, approvals,
@@ -1560,7 +1566,8 @@ steps + final state with `insta` and checks that replaying twice is identical.
   `status.quarantined` and shown as a problem (`status::problems`) by every front-end; it is never dropped (STORE-6).
   The golden profiles in `crates/app-io/testdata/golden/` (`app-io`'s `tests/it/golden.rs`) are opened by every
   build with nothing lost; a store build adds its own with `DAIL_GOLDEN_FREEZE=<version>` (a name ending in `-remote`
-  freezes a remote profile, checked for its `[remote]` link instead of mail).
+  freezes a remote profile, checked for its `[remote]` link instead of mail; one ending in `-login` an account with a
+  username of its own, RES-1).
 - `BlobDir` (`blobs/`): `blob_id` = lower-case hex SHA-256; stored at `blobs/<2 hex>/<62 hex>.eml`, written via a temporary
   file and rename, deduplicated by content. IDs other than 64 lower-case hex digits are rejected, so an ID can't escape the dir.
 - Persistence is an `Effect` (`PersistState{delta}`), so the engine stays pure. `PersistDelta` is `Settings`, `Account`,
@@ -2004,7 +2011,7 @@ and that every `Palette` entry is offered by the palette.
   with `config.toml` + `state.redb` + `blobs/` (`ProfileStore`), the OS keyring and real IMAP/SMTP.
   `--backend`, `--fixture`, `--profile`, `--profile-dir` and `--pretty` are global flags. Every subcommand attaches to
   a running owner of the profile first (§5.4); `--backend memory --profile-dir <dir>` makes a memory session attachable.
-- `dail account add --preset <hostinger|gmail|custom> --email <addr> [--display-name …] [--imap host:port[:tls|starttls]]
+- `dail account add --preset <hostinger|gmail|custom> --email <addr> [--login <username>] [--display-name …] [--imap host:port[:tls|starttls]]
   [--smtp …]` dispatches `add_account`, then `test_account`, waits for the result and prints a third line
   `{"ok":…,"name":"account_status","id":…,"status":{…}}`; exit code `1` if verification failed. Without a suffix, ports
   143/587 use STARTTLS, others TLS. The password comes from a no-echo prompt or, with `--password-stdin`, from the first
@@ -2998,9 +3005,9 @@ credential store and the logs. It builds and is tested on every host; the iOS-on
 | `set_theme` | Mutation | `mode?: system | light | dark, light?, dark?` (theme names, slugs; at least one field); sets `theme`, `theme_light`, `theme_dark` in one undo step; agents allowed (only the look changes); an unknown name falls back to the mode's default in the GUI with a notice | UI-11 |
 | `undo` / `redo` | Mutation (not recorded) | — | M0 |
 | `open_palette` / `close_palette` | View | — | M0 |
-| `add_account` | Mutation | `preset, email, display_name?, password?, imap?, smtp?` (password → keyring via `StoreSecret`; user only, §9); from a paired device with an `only` scope (`Ctx.device`) the account joins that scope (`SetDeviceAccounts`, SRV-15) | M1 |
+| `add_account` | Mutation | `preset, email, display_name?, password?, imap?, smtp?, login?` (a username that is not the email, write-only; password → keyring via `StoreSecret`; user only, §9); from a paired device with an `only` scope (`Ctx.device`) the account joins that scope (`SetDeviceAccounts`, SRV-15) | M1 |
 | `test_account` | Query | `id` (emits `VerifyAccount`; result lands in `Account.status`) | M1 |
-| `update_account` | Mutation | `id, display_name?, imap?, smtp?` (a server change resets status to `unverified`; user only, §9) | M1 |
+| `update_account` | Mutation | `id, display_name?, imap?, smtp?, login?` (`login` empty: the email again; a server or username change resets status to `unverified`; user only, §9) | M1 |
 | `set_password` | Mutation (no history; user only, §9) | `id, password` (write-only `Secret`) → status `unverified`, emits `PersistState`, `StoreSecret`, `VerifyAccount`; the result lands in `Account.status` | Wave 2 |
 | `remove_account` | Destructive | `id, confirm` (also emits `DeleteSecret`; the account leaves every device scope, each stored with `SetDeviceAccounts`, SRV-15) | M1 |
 | `discover_servers` | Query | `email` → emits `DiscoverServers{email, domain}`: HTTPS autoconfig at `autoconfig.<domain>`, `<domain>/.well-known/autoconfig`, then Mozilla's ISPDB (ADR 0006); the servers (or why not) land in `status.discovery`, and asking again for the same address returns the servers found (`state: found`, no new lookup); nothing is configured | Wave 2 |

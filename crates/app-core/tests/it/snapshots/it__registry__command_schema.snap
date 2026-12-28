@@ -1260,7 +1260,7 @@ expression: command_schema()
               ]
             },
             "email": {
-              "description": "Email address; also the IMAP and SMTP login.",
+              "description": "Email address; also the IMAP and SMTP login unless `login` is given.",
               "type": "string"
             },
             "imap": {
@@ -1273,6 +1273,14 @@ expression: command_schema()
                 }
               ],
               "description": "IMAP server. Overrides the preset; required for `custom`."
+            },
+            "login": {
+              "description": "Username for the IMAP and SMTP login, for a provider whose username is not the email\naddress (missing: the email address). Write-only: never echoed, and a device of a dail\nserver never gets it back.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "writeOnly": true
             },
             "password": {
               "description": "Password or App Password. Write-only: stored in the OS keyring and never echoed.",
@@ -1368,7 +1376,7 @@ expression: command_schema()
       "type": "object"
     },
     {
-      "description": "Change an account's display name or servers. Give at least one field. Changing a server\nresets the account's status to `unverified`. Undoable. Only the user can change accounts\n(GUI or CLI); agents (MCP) get `error_008_origin_not_allowed`.",
+      "description": "Change an account's display name, servers or username. Give at least one field. Changing\na server or the username resets the account's status to `unverified`. Undoable. Only the\nuser can change accounts (GUI or CLI); agents (MCP) get `error_008_origin_not_allowed`.",
       "properties": {
         "args": {
           "properties": {
@@ -1393,6 +1401,14 @@ expression: command_schema()
                 }
               ],
               "description": "New IMAP server."
+            },
+            "login": {
+              "description": "New username for the IMAP and SMTP login, for a provider whose username is not the email\naddress (empty: the email address again). Write-only: never echoed, and a device of a dail\nserver never gets it back.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "writeOnly": true
             },
             "smtp": {
               "anyOf": [

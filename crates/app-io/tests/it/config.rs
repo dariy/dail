@@ -25,6 +25,7 @@ fn account(n: u128, email: &str) -> Account {
         id,
         display_name: format!("Account {n}"),
         email: email.to_owned(),
+        login: None,
         preset: ProviderPreset::Custom,
         imap: Endpoint {
             host: "mail.example.org".into(),

@@ -51,11 +51,17 @@ impl Engine {
     pub fn preview(&self, cmd: Command, ctx: &Ctx) -> Result<Preview, CoreError> {
         let mut trial = self.clone();
         let outcome = trial.dispatch(cmd, ctx)?;
+        // What a paired device reads never holds a username (ADR 0017, Amendment 3).
+        let shown = |state: &AppState| match ctx.device {
+            Some(_) => crate::scope_state(state, &crate::AccountScope::All),
+            None => state.clone(),
+        };
+        let (before, after) = (shown(&self.state), shown(&trial.state));
         let changes = outcome
             .receipt
             .affected
             .iter()
-            .filter_map(|entity| change(&self.state, &trial.state, entity))
+            .filter_map(|entity| change(&before, &after, entity))
             .collect();
         Ok(Preview {
             would_run: outcome

@@ -22,6 +22,7 @@ fn the_unified_inbox_lists_every_accounts_inbox() {
                 password: None,
                 imap: None,
                 smtp: None,
+                login: None,
             },
             &ctx(40),
         )

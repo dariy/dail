@@ -157,8 +157,11 @@ pub struct AccountConfig {
     pub id: AccountId,
     /// Name shown in the UI.
     pub display_name: String,
-    /// Email address and login.
+    /// Email address; also the login unless `login` is set.
     pub email: String,
+    /// Username of the login, if it is not the email address (RES-1). Absent from older configs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub login: Option<String>,
     /// Provider preset.
     pub preset: ProviderPreset,
     /// IMAP server.
@@ -189,6 +192,7 @@ impl From<&Account> for AccountConfig {
             id: account.id,
             display_name: account.display_name.clone(),
             email: account.email.clone(),
+            login: account.login.clone(),
             preset: account.preset,
             imap: account.imap.clone(),
             smtp: account.smtp.clone(),
@@ -207,6 +211,7 @@ impl AccountConfig {
             id: self.id,
             display_name: self.display_name.clone(),
             email: self.email.clone(),
+            login: self.login.clone(),
             preset: self.preset,
             imap: self.imap.clone(),
             smtp: self.smtp.clone(),

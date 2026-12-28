@@ -37,6 +37,7 @@ fn engine_with_gmail() -> (Engine, AccountId) {
         password: None,
         imap: None,
         smtp: None,
+        login: None,
     };
     let user = Ctx {
         origin: Origin::Cli,

@@ -31,6 +31,7 @@ async fn synced() -> Session {
             password: Some(Secret::new("pw")),
             imap: None,
             smtp: None,
+            login: None,
         },
         Command::SyncNow { account: None },
     ] {

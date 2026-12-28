@@ -198,6 +198,7 @@ fn search_pages_and_filters_by_account() {
         password: None,
         imap: None,
         smtp: None,
+        login: None,
     })
     .unwrap();
     let other = *m.engine.state().accounts.keys().last().unwrap();

@@ -109,6 +109,7 @@ pub async fn add(global: &GlobalArgs, args: &AccountAddArgs) -> anyhow::Result<E
         password,
         imap,
         smtp,
+        login: args.login.clone().map(app_core::Secret::new),
     };
 
     let front = connect(global, Listen::No).await?;

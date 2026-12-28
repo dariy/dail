@@ -129,7 +129,7 @@ impl Engine {
         if let Some(entry) = self.state.accounts.get(&account) {
             applied.outcome = applied.outcome.with_effect(Effect::VerifyAccount {
                 account,
-                login: entry.email.clone(),
+                login: entry.username().to_owned(),
                 imap: entry.imap.clone(),
                 smtp: entry.smtp.clone(),
                 secret: entry.secret.clone(),

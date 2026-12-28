@@ -176,6 +176,7 @@ fn add_alice(password: Option<&str>) -> Command {
         password: password.map(Secret::new),
         imap: None,
         smtp: None,
+        login: None,
     }
 }
 
@@ -276,6 +277,7 @@ async fn verify_fails_without_password_or_unknown_user() {
         password: Some(Secret::new("x")),
         imap: None,
         smtp: None,
+        login: None,
     };
     let receipt = session.submit(unknown, Origin::Cli).await.unwrap().unwrap();
     let id: AccountId = serde_json::from_value(receipt.data["id"].clone()).unwrap();

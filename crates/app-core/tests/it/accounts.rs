@@ -36,6 +36,7 @@ fn add(preset: ProviderPreset, email: &str) -> Command {
         password: Some(Secret::new("hunter2")),
         imap: None,
         smtp: None,
+        login: None,
     }
 }
 
@@ -112,6 +113,7 @@ fn add_account_without_password_emits_no_keyring_effect() {
         password: None,
         imap: None,
         smtp: None,
+        login: None,
     };
     let outcome = engine.dispatch(cmd, &ctx()).unwrap();
     let account = &engine.state().accounts[&first_id(SEED)];
@@ -131,6 +133,7 @@ fn custom_preset_takes_explicit_servers() {
         password: None,
         imap: Some(endpoint("mail.example.org", 143, Security::StartTls)),
         smtp: Some(endpoint("mail.example.org", 587, Security::StartTls)),
+        login: None,
     };
     engine.dispatch(cmd, &ctx()).unwrap();
     let account = &engine.state().accounts[&first_id(SEED)];
@@ -153,6 +156,7 @@ fn add_account_rejects_bad_input_without_changing_state() {
                 password: None,
                 imap: Some(endpoint("mail.example.org", 993, Security::Tls)),
                 smtp: None,
+                login: None,
             },
             "smtp",
         ),
@@ -164,6 +168,7 @@ fn add_account_rejects_bad_input_without_changing_state() {
                 password: None,
                 imap: Some(endpoint("bad host", 993, Security::Tls)),
                 smtp: None,
+                login: None,
             },
             "imap",
         ),
@@ -175,6 +180,7 @@ fn add_account_rejects_bad_input_without_changing_state() {
                 password: None,
                 imap: None,
                 smtp: Some(endpoint("smtp.gmail.com", 0, Security::Tls)),
+                login: None,
             },
             "smtp",
         ),
@@ -186,6 +192,7 @@ fn add_account_rejects_bad_input_without_changing_state() {
                 password: None,
                 imap: None,
                 smtp: None,
+                login: None,
             },
             "display_name",
         ),
@@ -197,6 +204,7 @@ fn add_account_rejects_bad_input_without_changing_state() {
                 password: Some(Secret::new("")),
                 imap: None,
                 smtp: None,
+                login: None,
             },
             "password",
         ),
@@ -321,6 +329,7 @@ fn unknown_account_is_not_found() {
             display_name: Some("x".into()),
             imap: None,
             smtp: None,
+            login: None,
         },
         Command::RemoveAccount { id, confirm: true },
     ];
@@ -527,6 +536,7 @@ fn update_account_changes_fields_and_round_trips() {
                 display_name: Some("Personal".into()),
                 imap: None,
                 smtp: None,
+                login: None,
             },
             &ctx(),
         )
@@ -547,6 +557,7 @@ fn update_account_changes_fields_and_round_trips() {
                 display_name: None,
                 imap: Some(endpoint("imap.example.net", 993, Security::Tls)),
                 smtp: None,
+                login: None,
             },
             &ctx(),
         )
@@ -575,6 +586,7 @@ fn update_account_rejects_empty_and_invalid_patches() {
                 display_name: None,
                 imap: None,
                 smtp: None,
+                login: None,
             },
             "display_name",
         ),
@@ -584,6 +596,7 @@ fn update_account_rejects_empty_and_invalid_patches() {
                 display_name: Some("\u{7}".into()),
                 imap: None,
                 smtp: None,
+                login: None,
             },
             "display_name",
         ),
@@ -593,6 +606,7 @@ fn update_account_rejects_empty_and_invalid_patches() {
                 display_name: None,
                 imap: None,
                 smtp: Some(endpoint("", 465, Security::Tls)),
+                login: None,
             },
             "smtp",
         ),
@@ -716,4 +730,80 @@ fn no_preset_has_a_managesieve_server_but_an_account_can_set_one() {
     let sieve = Endpoint::parse("mail.self.example:4190:starttls").unwrap();
     account.managesieve = Some(sieve.clone());
     assert_eq!(account.managesieve(), Some(sieve));
+}
+
+/// RES-1: a username of its own logs in instead of the address; it is a secret on the way in,
+/// undoable, and empty (or the address itself) means the address again.
+#[test]
+fn an_account_logs_in_with_its_username_if_it_has_one() {
+    let mut engine = Engine::default();
+    let mut cmd = Command::AddAccount {
+        preset: ProviderPreset::Hostinger,
+        email: "me@example.org".into(),
+        display_name: None,
+        password: Some(Secret::new("hunter2")),
+        imap: None,
+        smtp: None,
+        login: Some(Secret::new(" u1042 ")),
+    };
+    let sent = serde_json::to_string(&cmd).unwrap();
+    assert!(!sent.contains("u1042"), "write-only: {sent}");
+    engine.dispatch(cmd.clone(), &ctx_seed(1 << 64)).unwrap();
+    let id = *engine.state().accounts.keys().next().unwrap();
+    let account = &engine.state().accounts[&id];
+    assert_eq!(account.login.as_deref(), Some("u1042"));
+    assert_eq!(account.imap_login().login, "u1042");
+    assert_eq!(account.smtp_login().login, "u1042");
+    assert_eq!(
+        account.identity("me@example.org").unwrap().email,
+        "me@example.org"
+    );
+    let tested = engine
+        .dispatch(Command::TestAccount { id }, &ctx_seed(2 << 64))
+        .unwrap();
+    assert!(matches!(
+        &tested.effects[..],
+        [Effect::VerifyAccount { login, .. }] if login == "u1042"
+    ));
+    // Empty: the address again; undo brings the username back.
+    let update = |login: &str| Command::UpdateAccount {
+        id,
+        display_name: None,
+        imap: None,
+        smtp: None,
+        login: Some(Secret::new(login)),
+    };
+    for address in ["", "me@example.org"] {
+        engine
+            .dispatch(update(address), &ctx_seed(3 << 64))
+            .unwrap();
+        assert_eq!(engine.state().accounts[&id].login, None);
+        assert_eq!(engine.state().accounts[&id].username(), "me@example.org");
+        engine
+            .dispatch(Command::Undo {}, &ctx_seed(4 << 64))
+            .unwrap();
+        assert_eq!(engine.state().accounts[&id].login.as_deref(), Some("u1042"));
+    }
+    // A new username is not tested yet.
+    engine
+        .ingest(Event::AccountVerified { account: id }, &ctx_seed(5 << 64))
+        .unwrap();
+    engine.dispatch(update("u7"), &ctx_seed(6 << 64)).unwrap();
+    assert_eq!(
+        engine.state().accounts[&id].status,
+        AccountStatus::Unverified
+    );
+    for bad in ["a\nb".to_owned(), "x".repeat(321)] {
+        let err = engine
+            .dispatch(update(&bad), &ctx_seed(7 << 64))
+            .unwrap_err();
+        assert!(matches!(err, CoreError::InvalidArgument { ref field, .. } if field == "login"));
+    }
+    // Without one the address logs in, as before the field.
+    if let Command::AddAccount { email, login, .. } = &mut cmd {
+        *email = "you@example.org".into();
+        *login = None;
+    }
+    let added = engine.dispatch(cmd, &ctx_seed(8 << 64)).unwrap();
+    assert!(added.receipt.data.get("login").is_none());
 }

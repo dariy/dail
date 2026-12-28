@@ -55,6 +55,7 @@ async fn every_input_is_logged_redacted_and_replays_to_the_same_state() {
                 password: Some(Secret::new("hunter2")),
                 imap: None,
                 smtp: None,
+                login: None,
             },
             Origin::Cli,
         )

@@ -1744,6 +1744,7 @@ pub fn flow(name: CommandName, state: &AppState) -> Flow {
                     display_name: Some(name),
                     imap: None,
                     smtp: None,
+                    login: None,
                 }
             })
         }),

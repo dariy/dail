@@ -14,7 +14,7 @@
 //! ```text
 //! → pair {code}                      ← {token, device: {id, name, role, accounts?}, protocol, instance}  (then closed)
 //! → hello {token, protocol, client_version}
-//!                                    ← {protocol, server_version, instance, device: {id, name, role, accounts?}}
+//!                                    ← {protocol, server_version, instance, features, device: {id, name, role, accounts?}}
 //! → submit {origin, command, request_id, seed}  ← {"ok": receipt} | {"rejected": CoreError}
 //! → preview {origin, command}        ← {"ok": Preview} | {"rejected": CoreError}
 //! → flush                            ← null
@@ -68,6 +68,11 @@ use crate::tls::encode_hex;
 
 /// The protocol version. In version 1 a client's `hello.protocol` must equal it.
 pub const PROTOCOL: u32 = 1;
+
+/// `hello.features`: the server keeps a username apart from an account's email address
+/// (`add_account` and `update_account` with `login`, RES-1). An older server names no features and
+/// would silently ignore the argument, so a device does not send it there.
+pub const ACCOUNT_LOGIN: &str = "account_login";
 
 /// The largest file a device may upload with `put_file` (25 MiB, what most mail servers take
 /// in one message).
@@ -805,9 +810,10 @@ struct Feed {
     sender: broadcast::Sender<Arc<Value>>,
 }
 
-/// `state` as a device with `scope` sees it ([`scope_state`]); the state itself for `All`.
+/// `state` as a device with `scope` sees it ([`scope_state`]); the state itself for `All` when no
+/// account has a username to leave out.
 fn project(state: &Arc<AppState>, scope: &AccountScope) -> Arc<AppState> {
-    if scope.is_all() {
+    if scope.is_all() && state.accounts.values().all(|a| a.login.is_none()) {
         Arc::clone(state)
     } else {
         Arc::new(scope_state(state, scope))
@@ -1121,6 +1127,7 @@ fn hello<'a>(shared: &'a Shared, request: &Request) -> Result<(Attached<'a>, Val
             "protocol": PROTOCOL,
             "server_version": env!("CARGO_PKG_VERSION"),
             "instance": shared.instance,
+            "features": [ACCOUNT_LOGIN],
             "device": device_info(&device.to_device()),
         }),
     );

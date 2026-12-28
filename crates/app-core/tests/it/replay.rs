@@ -88,6 +88,7 @@ fn audit_records_hide_secrets_and_message_text() {
             password: Some(Secret::new("hunter2")),
             imap: None,
             smtp: None,
+            login: None,
         }),
     );
     let text = add.redacted_line();

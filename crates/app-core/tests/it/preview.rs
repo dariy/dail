@@ -70,6 +70,7 @@ fn a_new_entity_has_no_before_and_rejections_are_the_same() {
                 password: None,
                 imap: None,
                 smtp: None,
+                login: None,
             },
             &ctx(9),
         )
@@ -91,6 +92,7 @@ fn a_new_entity_has_no_before_and_rejections_are_the_same() {
                 password: None,
                 imap: None,
                 smtp: None,
+                login: None,
             },
             &agent,
         )

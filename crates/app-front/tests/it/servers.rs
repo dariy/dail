@@ -37,6 +37,7 @@ fn the_form_starts_from_the_account_and_sends_what_changed() {
                     port: 587,
                     security: Security::StartTls,
                 }),
+                login: None,
             },
             Command::TestAccount { id },
         ]

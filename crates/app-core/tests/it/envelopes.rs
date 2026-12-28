@@ -65,6 +65,7 @@ fn setup() -> (Engine, AccountId, MailboxId, MailboxId) {
         password: None,
         imap: None,
         smtp: None,
+        login: None,
     };
     engine
         .dispatch(
@@ -119,6 +120,7 @@ fn listing_requests_a_fetch_per_mailbox() {
         password: None,
         imap: None,
         smtp: None,
+        login: None,
     };
     let user = Ctx {
         origin: Origin::Cli,

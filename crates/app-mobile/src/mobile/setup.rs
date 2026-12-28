@@ -313,6 +313,7 @@ impl Setup {
             password: Some(self.take_password()),
             imap,
             smtp,
+            login: None,
         })
     }
 

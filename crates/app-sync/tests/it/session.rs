@@ -262,6 +262,7 @@ async fn a_slow_server_delays_only_its_own_account() {
                     password: None,
                     imap: Some(app_core::Endpoint::parse("imap.example.org:993").unwrap()),
                     smtp: Some(app_core::Endpoint::parse("smtp.example.org:465").unwrap()),
+                    login: None,
                 },
                 Origin::Cli,
             )
@@ -341,6 +342,7 @@ async fn an_open_promotes_a_queued_pre_load_and_each_body_is_fetched_once() {
                 password: None,
                 imap: Some(app_core::Endpoint::parse("imap.example.org:993").unwrap()),
                 smtp: Some(app_core::Endpoint::parse("smtp.example.org:465").unwrap()),
+                login: None,
             },
             Origin::Cli,
         )

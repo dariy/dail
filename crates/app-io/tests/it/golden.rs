@@ -6,7 +6,8 @@
 //!
 //! `DAIL_GOLDEN_FREEZE=<name> cargo test -p app-io --test it golden::freeze -- --ignored` writes a
 //! new one with this build. A name ending in `-remote` writes a remote profile (ADR 0017:
-//! `[remote]`, no accounts) instead, with [`remote_contents`]; it is checked against those.
+//! `[remote]`, no accounts) instead, with [`remote_contents`]; it is checked against those. A name
+//! ending in `-login` gives the account a username of its own (RES-1).
 
 // reason: helpers outside `#[test]` fns may panic; clippy.toml only exempts `#[test]` bodies.
 #![allow(clippy::unwrap_used)]
@@ -46,7 +47,7 @@ fn copy_dir(from: &Path, to: &Path) {
 
 /// What every golden profile holds; [`freeze`] writes it and [`every_golden_profile_opens_intact`]
 /// checks it.
-fn contents() -> Vec<PersistDelta> {
+fn contents(login: Option<&str>) -> Vec<PersistDelta> {
     let settings = Settings {
         poll_secs: 300,
         undo_send_ms: 15_000,
@@ -64,7 +65,10 @@ fn contents() -> Vec<PersistDelta> {
     }];
     vec![
         PersistDelta::Settings(settings),
-        PersistDelta::Account(account(1)),
+        PersistDelta::Account(app_core::Account {
+            login: login.map(str::to_owned),
+            ..account(1)
+        }),
         PersistDelta::Mail(mail),
     ]
 }
@@ -72,6 +76,12 @@ fn contents() -> Vec<PersistDelta> {
 /// Whether the golden profile `name` is a remote profile.
 fn is_remote(name: &str) -> bool {
     name.ends_with("-remote")
+}
+
+/// The username of the account of the golden profile `name`: missing in every profile written
+/// before `Account::login`, which then logs in with the email address.
+fn golden_login(name: &str) -> Option<&'static str> {
+    name.ends_with("-login").then_some("u1042")
 }
 
 /// The pinned dail server of the remote golden profiles.
@@ -121,7 +131,7 @@ fn freeze() {
         let deltas = if is_remote(&name) {
             remote_contents()
         } else {
-            contents()
+            contents(golden_login(&name))
         };
         for delta in deltas {
             store.apply(&delta).unwrap();
@@ -150,7 +160,7 @@ fn every_golden_profile_opens_intact() {
         .collect();
     names.sort();
     assert!(!names.is_empty(), "no golden profile");
-    let expected: Vec<MailDelta> = contents()
+    let expected: Vec<MailDelta> = contents(None)
         .into_iter()
         .filter_map(|delta| match delta {
             PersistDelta::Mail(mail) => Some(mail),
@@ -185,6 +195,9 @@ fn every_golden_profile_opens_intact() {
         assert_eq!(state.settings.undo_send_ms, 15_000, "{at}");
         let account = &state.accounts[&AccountId::from_uuid(uuid(1))];
         assert_eq!(account.email, "me1@example.org", "{at}");
+        let login = golden_login(&golden.file_name().unwrap().to_string_lossy());
+        assert_eq!(account.login.as_deref(), login, "{at}");
+        assert_eq!(account.username(), login.unwrap_or("me1@example.org"));
         assert_eq!(account.imap.host, "mail.example.org", "{at}");
         assert_eq!(state.drafts.len(), 1, "{at}");
         let kept = &state.drafts[&DraftId::from_uuid(uuid(800))];

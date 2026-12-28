@@ -144,6 +144,7 @@ async fn email_content_appears_only_inside_untrusted_content() {
                 password: Some(Secret::new("pw")),
                 imap: None,
                 smtp: None,
+                login: None,
             },
             Origin::Cli,
         )

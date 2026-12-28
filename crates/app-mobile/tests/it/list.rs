@@ -68,6 +68,7 @@ fn rows_carry_the_account_tag_with_two_accounts() {
         password: None,
         imap: None,
         smtp: None,
+        login: None,
     });
     assert!(
         phone

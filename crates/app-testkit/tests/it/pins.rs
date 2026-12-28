@@ -38,6 +38,7 @@ async fn synced(keywords: bool) -> (Arc<MemoryBackend>, Session) {
             password: Some(Secret::new("pw")),
             imap: None,
             smtp: None,
+            login: None,
         },
     )
     .await;

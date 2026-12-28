@@ -101,6 +101,7 @@ pub(crate) fn add(password: &str) -> Command {
         password: Some(Secret::new(password)),
         imap: None,
         smtp: None,
+        login: None,
     }
 }
 

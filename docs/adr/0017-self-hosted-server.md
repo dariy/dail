@@ -254,7 +254,8 @@ What the code does today, where it matters here:
   device leaves it out, also for the scope `all`, where `scope_state` returns early today. Receipts and previews for a
   device leave it out too. The argument `login` of `add_account` and `update_account` is a `Secret`, so the exhaustive
   `wire::secrets`, the redacted logs and the rule "never in the offline queue" cover it. A mirror that applies such a
-  command does not store it. Failure texts may quote a server's answer, so the runtime removes the login from them.
+  command does not store it. Failure texts may quote a server's answer, so the login
+  is taken out of them (`<username>`).
 - **Two commands.** `set_device_credentials {account, login?, password}` and `forget_device_credentials {account}`, both
   `UserOnly`, `Placement::Client` and `OfflinePolicy::Local`. `login` and `password` are `Secret`s. `RemoteClient`
   refuses to send a `Client` command, and a test pins it. The local profile socket does carry them, as it carries
@@ -404,6 +405,13 @@ message it quotes, and the open thread and the selection use it too. What has no
   protocol stays at version 1: a device sees nothing new. A device does not send `login` to a server whose
   `hello.server_version` is older than the field, because that server would ignore it.
 - Every new text ships in all UI languages.
+
+### Settled while building
+- RES-1: the engine, not the runtime, takes the usernames out of failure texts (`app_core::login`, `<username>`), when it
+  ingests the event: one place, covered by the replays. What the engine runs for a scoped device's query keeps the
+  username (`carried_state`), and only what is sent leaves it out (`scope_state`). `hello` names `features`, with
+  `account_login` for a server that knows the field; a device checks that instead of comparing versions, and refuses a
+  `login` for an older server (`ERR213`). An empty `login` in `update_account` means the e-mail address again.
 
 ### Answers of the user (2026-12-28)
 The proposal asked five questions. The user accepted the proposed answer to each:

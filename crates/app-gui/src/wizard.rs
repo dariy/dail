@@ -890,6 +890,7 @@ impl Wizard {
             password: Some(Secret::new(std::mem::take(&mut self.password))),
             imap: endpoint(&self.imap),
             smtp: endpoint(&self.smtp),
+            login: None,
         })
     }
 

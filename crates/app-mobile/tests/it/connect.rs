@@ -614,6 +614,7 @@ fn the_scanner_is_offered_only_where_a_phone_can_pair() {
         password: None,
         imap: None,
         smtp: None,
+        login: None,
     });
     phone.externals();
     phone.tap(button(&address, "Scan QR code"));

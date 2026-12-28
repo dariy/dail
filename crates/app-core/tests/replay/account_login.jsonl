@@ -1,0 +1,9 @@
+# RES-1: an account with a username of its own: added, tested with it, a refusal that quotes it hidden,
+# changed, cleared (the address again) and undone. Line 3's seed is 3 << 64: the account's ID.
+{"t": 1700000000000, "origin": "cli", "input": {"command": {"cmd": "add_account", "args": {"preset": "hostinger", "email": "me@example.org", "login": "u1042"}}}}
+{"t": 1700000001000, "origin": "cli", "input": {"command": {"cmd": "test_account", "args": {"id": "00000000-0000-0003-0000-000000000000"}}}}
+{"t": 1700000002000, "origin": "runtime", "input": {"event": {"event": "account_verify_failed", "args": {"account": "00000000-0000-0003-0000-000000000000", "error": "IMAP LOGIN failed: unknown user U1042"}}}}
+{"t": 1700000003000, "origin": "gui", "input": {"command": {"cmd": "update_account", "args": {"id": "00000000-0000-0003-0000-000000000000", "login": "u2077"}}}}
+{"t": 1700000004000, "origin": "gui", "input": {"command": {"cmd": "update_account", "args": {"id": "00000000-0000-0003-0000-000000000000", "login": ""}}}}
+{"t": 1700000005000, "origin": "gui", "input": {"command": {"cmd": "undo", "args": {}}}}
+{"t": 1700000006000, "origin": "mcp", "input": {"command": {"cmd": "update_account", "args": {"id": "00000000-0000-0003-0000-000000000000", "login": "drop"}}}}

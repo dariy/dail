@@ -53,6 +53,7 @@ async fn ready(backend: &Arc<MemoryBackend>) -> (Session, AccountId, DraftId) {
             password: Some(Secret::new("pw")),
             imap: None,
             smtp: None,
+            login: None,
         },
     )
     .await;

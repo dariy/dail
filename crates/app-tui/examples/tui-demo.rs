@@ -42,6 +42,7 @@ fn main() {
                 password: Some(Secret::new("demo")),
                 imap: None,
                 smtp: None,
+                login: None,
             },
             Command::SyncNow { account: None },
         ] {

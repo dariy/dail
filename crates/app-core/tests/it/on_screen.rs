@@ -59,6 +59,7 @@ fn second_account(m: &mut Mail) -> (AccountId, MailboxId) {
             password: None,
             imap: None,
             smtp: None,
+            login: None,
         })
         .unwrap();
     let second: AccountId = serde_json::from_value(added.receipt.data["id"].clone()).unwrap();

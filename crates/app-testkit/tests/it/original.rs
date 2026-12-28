@@ -35,6 +35,7 @@ async fn the_original_is_a_private_sanitized_page() {
             password: Some(Secret::new("pw")),
             imap: None,
             smtp: None,
+            login: None,
         },
     )
     .await;

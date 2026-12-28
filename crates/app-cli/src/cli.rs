@@ -270,9 +270,12 @@ pub struct AccountAddArgs {
     /// Provider preset.
     #[arg(long, value_enum)]
     pub preset: PresetArg,
-    /// Email address (also the login).
+    /// Email address (also the login unless `--login` is given).
     #[arg(long)]
     pub email: String,
+    /// Username for the login, if it is not the email address.
+    #[arg(long)]
+    pub login: Option<String>,
     /// Name shown in the UI (default: the email address).
     #[arg(long)]
     pub display_name: Option<String>,

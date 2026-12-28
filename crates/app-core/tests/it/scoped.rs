@@ -65,6 +65,7 @@ impl Server {
                     password: None,
                     imap: None,
                     smtp: None,
+                    login: None,
                 })
                 .unwrap();
         }
@@ -922,6 +923,7 @@ fn an_account_added_from_a_scoped_device_is_its_own() {
                 password: None,
                 imap: None,
                 smtp: None,
+                login: None,
             },
         )
         .unwrap();
@@ -1053,4 +1055,117 @@ fn an_account_leaving_the_mirror_drops_its_cached_bodies() {
             }
         )));
     }
+}
+
+/// RES-1 (ADR 0017, Amendment 3): no device gets a username, whatever its scope: not in the
+/// projection, a receipt, a dry run or a failure text. What the server runs for a device's
+/// query still logs in with it.
+#[test]
+fn no_device_gets_a_username() {
+    const LOGIN: &str = "u1042-alpha";
+    let mut server = Server::new();
+    let a = server.a;
+    let update = |login: &str| Command::UpdateAccount {
+        id: a,
+        display_name: None,
+        imap: None,
+        smtp: None,
+        login: Some(app_core::Secret::new(login)),
+    };
+    let local = server.local(update(LOGIN)).unwrap();
+    assert_eq!(
+        local.receipt.data["login"], LOGIN,
+        "the server's own user sees it"
+    );
+    server.feed(Event::AccountVerifyFailed {
+        account: a,
+        error: format!("IMAP LOGIN failed: no such user {LOGIN} for alpha@example.org"),
+    });
+    let inbox = server.mailbox(a, "INBOX");
+    server.feed(Event::SyncFailed {
+        account: a,
+        mailbox: Some(inbox),
+        error: format!("[AUTHENTICATIONFAILED] {}", LOGIN.to_uppercase()),
+    });
+    assert_eq!(server.state().accounts[&a].username(), LOGIN);
+    let failed = serde_json::to_string(&server.state().accounts[&a].status).unwrap();
+    assert!(
+        failed.contains("no such user <username> for alpha@example.org"),
+        "{failed}"
+    );
+    for scope in [
+        AccountScope::All,
+        only(&[a]),
+        only(&[a, server.b]),
+        only(&[]),
+    ] {
+        let seen = scope_state(server.state(), &scope);
+        assert!(
+            seen.accounts
+                .values()
+                .all(|account| account.login.is_none())
+        );
+        let json = serde_json::to_string(&seen).unwrap().to_lowercase();
+        assert!(!json.contains(LOGIN), "{scope:?}");
+        let diff = StateDiff::snapshot(&seen);
+        let json = serde_json::to_string(&diff).unwrap().to_lowercase();
+        assert!(!json.contains(LOGIN), "{scope:?}");
+    }
+    for device in [PHONE, LAPTOP, DESKTOP] {
+        let tested = server.from(device, Command::TestAccount { id: a }).unwrap();
+        assert!(
+            matches!(&tested.effects[..], [Effect::VerifyAccount { login, .. }] if login == LOGIN),
+            "{device}: {:?}",
+            tested.effects
+        );
+        let renamed = Command::UpdateAccount {
+            id: a,
+            display_name: Some(format!("Alpha {device}")),
+            imap: None,
+            smtp: None,
+            login: None,
+        };
+        let ctx = server.next_ctx(Origin::Cli, Some(device));
+        for cmd in [renamed.clone(), update("u1042-alpha-new")] {
+            let preview = server.engine.preview(cmd, &ctx).unwrap();
+            let json = serde_json::to_string(&preview).unwrap();
+            assert!(!json.contains(LOGIN), "{device}: {json}");
+        }
+        let receipt = server.from(device, renamed).unwrap().receipt;
+        let undone = server.from(device, Command::Undo {}).unwrap().receipt;
+        for receipt in [receipt, undone] {
+            let json = serde_json::to_string(&receipt).unwrap();
+            assert!(!json.contains(LOGIN), "{device}: {json}");
+        }
+    }
+}
+
+/// RES-1: a mirror checks a username the user types there but keeps none; the command that
+/// carries it is refused offline, so it never waits in the queue either.
+#[test]
+fn a_mirror_keeps_no_username() {
+    let mut mirror = Server::new();
+    let a = mirror.a;
+    mirror.feed(Event::LinkChanged {
+        status: LinkStatus::Online,
+    });
+    let update = Command::UpdateAccount {
+        id: a,
+        display_name: None,
+        imap: None,
+        smtp: None,
+        login: Some(app_core::Secret::new("u1042-alpha")),
+    };
+    mirror.local(update.clone()).unwrap();
+    let json = serde_json::to_string(mirror.state()).unwrap();
+    assert!(!json.contains("u1042-alpha"));
+    mirror.feed(Event::LinkChanged {
+        status: LinkStatus::Offline,
+    });
+    assert!(matches!(
+        mirror.local(update),
+        Err(CoreError::RefusedOffline { .. })
+    ));
+    let json = serde_json::to_string(mirror.state()).unwrap();
+    assert!(!json.contains("u1042-alpha"));
 }

@@ -43,6 +43,7 @@ fn add(email: &str) -> Command {
         password: Some(Secret::new("hunter2")),
         imap: None,
         smtp: None,
+        login: None,
     }
 }
 

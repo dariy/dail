@@ -270,6 +270,10 @@ pub struct Hello {
     /// The server process: another value than last time means it restarted, and its revisions
     /// started over.
     pub instance: String,
+    /// What this server can do beyond protocol version 1 (`crate::serve::ACCOUNT_LOGIN`); empty from
+    /// a server older than the field.
+    #[serde(default)]
+    pub features: Vec<String>,
     /// This device.
     pub device: DeviceInfo,
 }

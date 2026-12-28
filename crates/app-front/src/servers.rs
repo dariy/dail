@@ -92,6 +92,7 @@ impl Form {
                 display_name: None,
                 imap,
                 smtp,
+                login: None,
             });
         }
         out.push(Command::TestAccount { id });

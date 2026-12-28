@@ -411,6 +411,7 @@ fn move_threads_stays_within_one_account() {
         password: None,
         imap: None,
         smtp: None,
+        login: None,
     })
     .unwrap();
     let other = app_core::AccountId::from_uuid(uuid::Uuid::from_u128(seed << 64));

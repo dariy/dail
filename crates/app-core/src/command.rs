@@ -86,7 +86,7 @@ pub enum Command {
         /// Provider preset. `gmail` needs an App Password (2-step verification on);
         /// `custom` needs `imap` and `smtp`.
         preset: ProviderPreset,
-        /// Email address; also the IMAP and SMTP login.
+        /// Email address; also the IMAP and SMTP login unless `login` is given.
         email: String,
         /// Name shown in the UI. Defaults to the email address.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -100,6 +100,11 @@ pub enum Command {
         /// SMTP submission server. Overrides the preset; required for `custom`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         smtp: Option<Endpoint>,
+        /// Username for the IMAP and SMTP login, for a provider whose username is not the email
+        /// address (missing: the email address). Write-only: never echoed, and a device of a dail
+        /// server never gets it back.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        login: Option<Secret>,
     },
     /// Look up the IMAP and SMTP servers of an address's domain (ADR 0006): the provider's
     /// autoconfig file over HTTPS, else Mozilla's database of providers. Only the domain is sent.
@@ -117,9 +122,9 @@ pub enum Command {
         /// The account to test.
         id: AccountId,
     },
-    /// Change an account's display name or servers. Give at least one field. Changing a server
-    /// resets the account's status to `unverified`. Undoable. Only the user can change accounts
-    /// (GUI or CLI); agents (MCP) get `error_008_origin_not_allowed`.
+    /// Change an account's display name, servers or username. Give at least one field. Changing
+    /// a server or the username resets the account's status to `unverified`. Undoable. Only the
+    /// user can change accounts (GUI or CLI); agents (MCP) get `error_008_origin_not_allowed`.
     UpdateAccount {
         /// The account to change.
         id: AccountId,
@@ -132,6 +137,11 @@ pub enum Command {
         /// New SMTP submission server.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         smtp: Option<Endpoint>,
+        /// New username for the IMAP and SMTP login, for a provider whose username is not the email
+        /// address (empty: the email address again). Write-only: never echoed, and a device of a dail
+        /// server never gets it back.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        login: Option<Secret>,
     },
     /// Replace an account's password (e.g. after its login failed, or with a new App Password):
     /// stored in the OS keyring only, then the login is tested; the result arrives in the

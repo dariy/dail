@@ -42,6 +42,7 @@ async fn synced() -> (Arc<MemoryBackend>, Session) {
             password: Some(Secret::new("pw")),
             imap: None,
             smtp: None,
+            login: None,
         },
     )
     .await;
@@ -146,6 +147,7 @@ async fn rich_body_adds_the_document_of_bodies() {
             password: Some(Secret::new("pw")),
             imap: None,
             smtp: None,
+            login: None,
         },
     )
     .await;
@@ -364,6 +366,7 @@ async fn hostinger_archive_folder_is_created_on_first_use() {
             password: Some(Secret::new("pw")),
             imap: None,
             smtp: None,
+            login: None,
         },
     )
     .await;
@@ -471,6 +474,7 @@ async fn attachments_are_saved_into_the_fake_file_system() {
             password: Some(Secret::new("pw")),
             imap: None,
             smtp: None,
+            login: None,
         },
     )
     .await;
@@ -546,6 +550,7 @@ async fn new_mail_arrives_by_push() {
             password: Some(Secret::new("pw")),
             imap: None,
             smtp: None,
+            login: None,
         },
     )
     .await;
@@ -650,6 +655,7 @@ async fn a_whole_mailbox_is_backfilled_in_the_background() {
             password: Some(Secret::new("pw")),
             imap: None,
             smtp: None,
+            login: None,
         },
     )
     .await;
@@ -732,6 +738,7 @@ async fn empty_trash_expunges_cached_and_uncached_mail_on_the_fake_server() {
             password: Some(Secret::new("pw")),
             imap: None,
             smtp: None,
+            login: None,
         },
     )
     .await;
@@ -808,6 +815,7 @@ async fn junk_and_not_junk_move_mail_with_their_keyword_on_the_fake_server() {
             password: Some(Secret::new("pw")),
             imap: None,
             smtp: None,
+            login: None,
         },
     )
     .await;

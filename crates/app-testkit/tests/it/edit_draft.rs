@@ -53,6 +53,7 @@ async fn a_server_drafts_attachments_are_carried_and_sent() {
             password: Some(Secret::new("pw")),
             imap: None,
             smtp: None,
+            login: None,
         },
     )
     .await;

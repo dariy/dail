@@ -76,6 +76,7 @@ fn agents_cannot_change_which_servers_get_the_password() {
                 display_name: None,
                 imap: Some(attacker()),
                 smtp: None,
+                login: None,
             },
             origin,
         )
@@ -90,6 +91,7 @@ fn agents_cannot_change_which_servers_get_the_password() {
                 password: None,
                 imap: Some(attacker()),
                 smtp: Some(attacker()),
+                login: None,
             },
             origin,
         )
@@ -186,6 +188,7 @@ fn agents_still_undo_and_redo_through_user_only_inverses() {
             display_name: None,
             imap: Some(new.clone()),
             smtp: None,
+            login: None,
         },
         Origin::Cli,
     )

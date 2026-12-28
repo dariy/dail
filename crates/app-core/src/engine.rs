@@ -284,8 +284,10 @@ impl Engine {
         scope: &crate::link::AccountScope,
     ) -> Result<Outcome, CoreError> {
         let query = cmd.kind() == crate::CommandKind::Query;
+        // With the usernames: the effects of a query (a login test, a fetch) need them, and no
+        // query's receipt holds an account.
         let mut projected = Self {
-            state: crate::scoping::scope_state(&self.state, scope),
+            state: crate::scoping::carried_state(&self.state, scope),
             ..Self::default()
         };
         let ctx = Ctx {
@@ -383,8 +385,9 @@ impl Engine {
     }
 
     /// [`Engine::ingest`] within the rule on the kept rows.
-    fn ingest_kept(&mut self, event: Event, ctx: &Ctx) -> Result<Outcome, CoreError> {
+    fn ingest_kept(&mut self, mut event: Event, ctx: &Ctx) -> Result<Outcome, CoreError> {
         self.state.revision.bump();
+        crate::login::hide_logins(&mut event, &self.state);
         let prefs = self.state.view.prefs();
         let queue = self.queue_mark();
         let mut outcome = self.ingest_unsettled(event, ctx)?;
@@ -856,6 +859,7 @@ impl Engine {
                 password,
                 imap,
                 smtp,
+                login,
             } => self.add_account(
                 accounts::NewAccount {
                     preset,
@@ -864,6 +868,7 @@ impl Engine {
                     password,
                     imap,
                     smtp,
+                    login,
                 },
                 ctx,
                 receipt,
@@ -874,13 +879,16 @@ impl Engine {
                 display_name,
                 imap,
                 smtp,
+                login,
             } => self.update_account(
                 accounts::AccountPatch {
                     id,
                     display_name,
                     imap,
                     smtp,
+                    login,
                 },
+                ctx,
                 receipt,
             ),
             Command::SetPassword { id, password } => {

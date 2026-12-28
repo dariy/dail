@@ -52,6 +52,7 @@ pub fn add_alice() -> Command {
         password: Some(Secret::new("pw")),
         imap: None,
         smtp: None,
+        login: None,
     }
 }
 

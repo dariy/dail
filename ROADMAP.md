@@ -1589,9 +1589,14 @@ is accepted (2026-12-28). All new text ships in the 8 languages.
   the return, and the revoked-device caveat *(accepted by the user on 2026-12-28 with five answers: grace of 60 s and
   two failed dials; a changed endpoint or pin waits for a confirmation on the device; no agents in direct mode, unlike
   the design notes; offline on another protocol version; message IDs translated once at the return)*
-- [ ] RES-1 (M) [core][io]: `Account.login` (the username; missing means the e-mail address), kept on the server and
+- [x] RES-1 (M) [core][io]: `Account.login` (the username; missing means the e-mail address), kept on the server and
   left out of every device's state by `scope_state`; a golden profile and its migration (STORE-6); a test that device
-  state carries no username and no secret
+  state carries no username and no secret *(`Account::username()` logs in; `login` is an argument
+  of `add_account` and `update_account`, a `Secret`, and `dail account add --login`; no form asks for it yet. The
+  engine hides it in failure texts (`app_core::login`), and a device refuses to send it to a server too old to know it
+  (`hello.features`). No migration step: the field is optional, so older profiles open unchanged; golden profile
+  `v0.1.17-login`. Tests: `app-core/tests/it/scoped.rs`, `accounts.rs`, `app-testkit/tests/it/remote_accounts.rs`;
+  replay `account_login.jsonl`. ARCHITECTURE §4)*
 - [ ] RES-2 (M) [core][sync][front]: `set_device_credentials` and `forget_device_credentials` (`UserOnly`,
   `Placement::Client`, never on the wire: a test), stored in the device's `SecretStore`, one test login on entry;
   `set_password` from a device offers to keep the new password too; a revoked device or an account leaving its scope

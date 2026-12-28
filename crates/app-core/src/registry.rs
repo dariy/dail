@@ -1795,6 +1795,7 @@ impl CommandName {
                 password: None,
                 imap: None,
                 smtp: None,
+                login: None,
             },
             Self::DiscoverServers => Command::DiscoverServers {
                 email: "me@example.org".to_owned(),
@@ -1807,6 +1808,7 @@ impl CommandName {
                 display_name: Some("Work".to_owned()),
                 imap: None,
                 smtp: None,
+                login: None,
             },
             Self::SetPassword => Command::SetPassword {
                 id: EXAMPLE_ACCOUNT,

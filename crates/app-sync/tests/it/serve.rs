@@ -515,6 +515,7 @@ fn add_account() -> Command {
         password: Some(Secret::new("pw")),
         imap: None,
         smtp: None,
+        login: None,
     }
 }
 

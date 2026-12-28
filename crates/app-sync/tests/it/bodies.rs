@@ -83,6 +83,7 @@ async fn thread_of_three(backend: Arc<Blobs>) -> (Session, ThreadId, Vec<app_cor
                 password: None,
                 imap: Some(app_core::Endpoint::parse("imap.example.org:993").unwrap()),
                 smtp: Some(app_core::Endpoint::parse("smtp.example.org:465").unwrap()),
+                login: None,
             },
             Origin::Cli,
         )

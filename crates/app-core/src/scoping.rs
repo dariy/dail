@@ -10,6 +10,8 @@
 //! Every field of [`AppState`] is decided here, by exhaustive destructuring (a new field does
 //! not compile until it is decided):
 //!
+//! - an account's `login` (its username) is left out for every device, whatever its scope
+//!   (ADR 0017, Amendment 3): a device never gets one from the server;
 //! - the keyed mail collections (`accounts`, `mailboxes`, `messages`, `threads`, `drafts`,
 //!   `outbox`, `approvals`) keep the entries of the accounts in the scope;
 //! - `devices` keeps every device (a user device lists them to revoke one), each one's `only`
@@ -45,8 +47,19 @@ pub fn device_scope(state: &AppState, device: DeviceId) -> AccountScope {
 }
 
 /// `state` as a device with `scope` may see it: only its accounts and what belongs to them (see
-/// the module documentation for every field). `All` gives `state` unchanged.
+/// the module documentation for every field), and never a username ([`crate::Account::login`]),
+/// also for `All`.
 pub fn scope_state(state: &AppState, scope: &AccountScope) -> AppState {
+    let mut state = carried_state(state, scope);
+    for account in state.accounts.values_mut() {
+        account.login = None;
+    }
+    state
+}
+
+/// [`scope_state`] with the usernames, for the engine's own use: what it runs for a device's
+/// query logs in with them. Never sent. `All` gives `state` unchanged.
+pub(crate) fn carried_state(state: &AppState, scope: &AccountScope) -> AppState {
     let AccountScope::Only(carried) = scope else {
         return state.clone();
     };

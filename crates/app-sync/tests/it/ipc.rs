@@ -173,6 +173,7 @@ async fn the_password_of_add_account_reaches_the_owner() {
         password: Some(Secret::new("app password")),
         imap: None,
         smtp: None,
+        login: None,
     };
     client.submit(&cmd, Origin::Cli).await.unwrap().unwrap();
     client.flush().await.unwrap();
@@ -222,6 +223,7 @@ async fn the_password_of_set_password_reaches_the_owner() {
         password: Some(Secret::new(PASSWORD)),
         imap: None,
         smtp: None,
+        login: None,
     };
     client.submit(&add, Origin::Cli).await.unwrap().unwrap();
     client.flush().await.unwrap();

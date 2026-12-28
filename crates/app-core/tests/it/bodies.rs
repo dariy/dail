@@ -63,6 +63,7 @@ fn setup() -> (Engine, AccountId, MailboxId, MailboxId) {
         password: None,
         imap: None,
         smtp: None,
+        login: None,
     };
     // The user adds the account (`add_account` is user only).
     let user = Ctx {

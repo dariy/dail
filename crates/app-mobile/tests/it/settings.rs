@@ -864,6 +864,7 @@ fn edit_servers_changes_a_server_and_tests_the_login() {
                 display_name: None,
                 imap: None,
                 smtp: Some(app_core::Endpoint::parse("mail.example.org:587").unwrap()),
+                login: None,
             },
             Command::TestAccount { id: account },
         ]

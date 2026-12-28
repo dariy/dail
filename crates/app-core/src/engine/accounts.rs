@@ -13,6 +13,9 @@ use crate::receipt::{CommandReceipt, EntityRef, Outcome};
 
 use super::{Applied, Engine, invalid, not_found};
 
+/// The longest username accepted, in bytes.
+const MAX_LOGIN: usize = 320;
+
 /// Arguments of `add_account`.
 pub(super) struct NewAccount {
     pub preset: ProviderPreset,
@@ -21,6 +24,7 @@ pub(super) struct NewAccount {
     pub password: Option<Secret>,
     pub imap: Option<Endpoint>,
     pub smtp: Option<Endpoint>,
+    pub login: Option<Secret>,
 }
 
 /// Arguments of `update_account`.
@@ -29,6 +33,7 @@ pub(super) struct AccountPatch {
     pub display_name: Option<String>,
     pub imap: Option<Endpoint>,
     pub smtp: Option<Endpoint>,
+    pub login: Option<Secret>,
 }
 
 impl Engine {
@@ -62,6 +67,10 @@ impl Engine {
         {
             return Err(invalid("password", "must not be empty"));
         }
+        let login = match &new.login {
+            Some(login) => self.kept_login(login, &email)?,
+            None => None,
+        };
         let id: AccountId = ctx.ids().next_id();
         if self.state.accounts.contains_key(&id) {
             return Err(CoreError::AlreadyExists {
@@ -74,6 +83,7 @@ impl Engine {
             id,
             display_name,
             email,
+            login,
             preset: new.preset,
             imap,
             smtp,
@@ -89,7 +99,7 @@ impl Engine {
         let mut outcome = Outcome::new(
             receipt
                 .affecting(EntityRef::Account(id))
-                .with_data(account_json(&account)),
+                .with_data(account_json(&account, ctx)),
         )
         .with_effect(Effect::PersistState {
             delta: PersistDelta::Account(account.clone()),
@@ -127,7 +137,7 @@ impl Engine {
         )
         .with_effect(Effect::VerifyAccount {
             account: id,
-            login: account.email.clone(),
+            login: account.username().to_owned(),
             imap: account.imap.clone(),
             smtp: account.smtp.clone(),
             secret: account.secret.clone(),
@@ -166,7 +176,7 @@ impl Engine {
         })
         .with_effect(Effect::VerifyAccount {
             account: id,
-            login: tested.email.clone(),
+            login: tested.username().to_owned(),
             imap: tested.imap.clone(),
             smtp: tested.smtp.clone(),
             trusted: tested.imap_login().trusted,
@@ -177,12 +187,17 @@ impl Engine {
     pub(super) fn update_account(
         &mut self,
         patch: AccountPatch,
+        ctx: &Ctx,
         receipt: CommandReceipt,
     ) -> Result<Applied, CoreError> {
-        if patch.display_name.is_none() && patch.imap.is_none() && patch.smtp.is_none() {
+        if patch.display_name.is_none()
+            && patch.imap.is_none()
+            && patch.smtp.is_none()
+            && patch.login.is_none()
+        {
             return Err(invalid(
                 "display_name",
-                "nothing to update: give display_name, imap or smtp",
+                "nothing to update: give display_name, imap, smtp or login",
             ));
         }
         let previous = self.account(patch.id)?.clone();
@@ -208,7 +223,13 @@ impl Engine {
         if let Some(smtp) = patch.smtp.clone() {
             account.smtp = smtp;
         }
-        if account.imap != previous.imap || account.smtp != previous.smtp {
+        if let Some(login) = &patch.login {
+            account.login = self.kept_login(login, &account.email)?;
+        }
+        if account.imap != previous.imap
+            || account.smtp != previous.smtp
+            || account.login != previous.login
+        {
             account.status = AccountStatus::Unverified;
         }
         self.state.accounts.insert(account.id, account.clone());
@@ -218,11 +239,15 @@ impl Engine {
             display_name: patch.display_name.map(|_| previous.display_name.clone()),
             imap: patch.imap.map(|_| previous.imap.clone()),
             smtp: patch.smtp.map(|_| previous.smtp.clone()),
+            // Empty: the email address again.
+            login: patch
+                .login
+                .map(|_| Secret::new(previous.login.clone().unwrap_or_default())),
         };
         let outcome = Outcome::new(
             receipt
                 .affecting(EntityRef::Account(account.id))
-                .with_data(account_json(&account)),
+                .with_data(account_json(&account, ctx)),
         )
         .with_effect(Effect::PersistState {
             delta: PersistDelta::Account(account.clone()),
@@ -399,6 +424,21 @@ impl Engine {
         Outcome::new(receipt)
     }
 
+    /// The username to keep for an account with the address `email`: `None` when it is empty or
+    /// the address itself. A mirror of a dail server checks it but keeps none: usernames live on
+    /// the server (ADR 0017, Amendment 3).
+    fn kept_login(&self, login: &Secret, email: &str) -> Result<Option<String>, CoreError> {
+        let login = login.expose().trim();
+        if login.len() > MAX_LOGIN || login.chars().any(char::is_control) {
+            return Err(invalid(
+                "login",
+                format!("at most {MAX_LOGIN} bytes, without control characters"),
+            ));
+        }
+        let kept = !login.is_empty() && login != email && self.state.link.is_none();
+        Ok(kept.then(|| login.to_owned()))
+    }
+
     fn account(&self, id: AccountId) -> Result<&Account, CoreError> {
         self.state
             .accounts
@@ -407,9 +447,14 @@ impl Engine {
     }
 }
 
-fn account_json(account: &Account) -> serde_json::Value {
+/// The account in the receipt of `ctx`'s command: without its username for a paired device.
+fn account_json(account: &Account, ctx: &Ctx) -> serde_json::Value {
+    let shown = Account {
+        login: account.login.clone().filter(|_| ctx.device.is_none()),
+        ..account.clone()
+    };
     // reason: serializing a plain struct cannot fail; `Null` is a harmless fallback.
-    serde_json::to_value(account).unwrap_or_default()
+    serde_json::to_value(shown).unwrap_or_default()
 }
 
 /// Trims the address and checks that it looks like `local@domain`.

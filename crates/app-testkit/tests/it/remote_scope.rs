@@ -51,6 +51,7 @@ fn add(email: &str) -> Command {
         password: Some(Secret::new("fake-password")),
         imap: None,
         smtp: None,
+        login: None,
     }
 }
 

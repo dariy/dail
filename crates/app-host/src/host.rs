@@ -763,6 +763,7 @@ async fn open_demo(fixture: &str) -> Result<Session, HostError> {
         password: Some(Secret::new("demo")),
         imap: None,
         smtp: None,
+        login: None,
     };
     for cmd in [add, Command::SyncNow { account: None }] {
         let _ = session.submit(cmd, Origin::Cli).await?;

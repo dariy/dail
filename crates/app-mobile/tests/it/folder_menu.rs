@@ -44,6 +44,7 @@ fn only_real_mailboxes_have_a_long_press() {
             password: None,
             imap: None,
             smtp: None,
+            login: None,
         });
         let drawer = phone.frame().drawer.unwrap();
         assert!(drawer.all_inboxes.unwrap().long_press.is_none());

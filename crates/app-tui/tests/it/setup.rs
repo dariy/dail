@@ -224,6 +224,7 @@ fn edit_servers_sends_what_changed_and_tests() {
                 display_name: None,
                 imap: None,
                 smtp: Some(Endpoint::parse("mail.example.org:587").unwrap()),
+                login: None,
             },
             Command::TestAccount { id },
         ]

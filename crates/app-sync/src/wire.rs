@@ -20,8 +20,16 @@ use crate::error::SyncError;
 /// which of its fields are secrets.
 pub(crate) fn secrets(cmd: &Command) -> Vec<(&'static str, &Secret)> {
     match cmd {
-        Command::AddAccount { password, .. } => {
-            password.iter().map(|secret| ("password", secret)).collect()
+        Command::AddAccount {
+            password, login, ..
+        } => {
+            let password = password.iter().map(|secret| ("password", secret));
+            password
+                .chain(login.iter().map(|secret| ("login", secret)))
+                .collect()
+        }
+        Command::UpdateAccount { login, .. } => {
+            login.iter().map(|secret| ("login", secret)).collect()
         }
         Command::SetPassword { password, .. } => vec![("password", password)],
         Command::TrustServer { code, .. } => vec![("code", code)],
@@ -36,7 +44,6 @@ pub(crate) fn secrets(cmd: &Command) -> Vec<(&'static str, &Secret)> {
         | Command::ClosePalette { .. }
         | Command::DiscoverServers { .. }
         | Command::TestAccount { .. }
-        | Command::UpdateAccount { .. }
         | Command::SetIdentity { .. }
         | Command::RemoveIdentity { .. }
         | Command::TrustCertificate { .. }
@@ -241,7 +248,12 @@ mod tests {
         }
         assert_eq!(
             holders,
-            BTreeSet::from(["add_account", "set_password", "trust_server"])
+            BTreeSet::from([
+                "add_account",
+                "set_password",
+                "trust_server",
+                "update_account"
+            ])
         );
     }
 

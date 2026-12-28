@@ -598,6 +598,7 @@ impl Setup {
                 password: Some(password),
                 imap: endpoint(imap),
                 smtp: endpoint(smtp),
+                login: None,
             },
         }
     }

@@ -108,6 +108,7 @@ fn server(dir: &Path) -> (tokio::runtime::Runtime, TestServer) {
             password: Some(Secret::new("pw")),
             imap: None,
             smtp: None,
+            login: None,
         };
         for cmd in [add, Command::SyncNow { account: None }] {
             session.submit(cmd, Origin::Cli).await.unwrap().unwrap();
