@@ -185,6 +185,23 @@ jobs:
           else
             echo "ready=true" >>"$GITHUB_OUTPUT"
           fi
+      - if: steps.account.outputs.ready == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: src
+          persist-credentials: false
+      # The release notes `release bump` wrote for the AAB's version code (STORE-18), as the upload action names them.
+      - name: Collect the release notes
+        if: steps.account.outputs.ready == 'true'
+        run: |
+          IFS=. read -r major minor patch <<<"${GITHUB_REF_NAME#v}"
+          code=$((major * 100000000 + minor * 100000 + patch * 10))
+          mkdir whatsnew
+          for dir in src/fastlane/metadata/android/*/; do
+            note="${dir}changelogs/$code.txt"
+            if [ -f "$note" ]; then cp "$note" "whatsnew/whatsnew-$(basename "$dir")"; fi
+          done
+          ls whatsnew
       # `status` is `draft` until the app's first release is out of draft in the Console (the API refuses anything
       # else before); then set the repository variable DAIL_PLAY_STATUS to `completed`.
       - if: steps.account.outputs.ready == 'true'
@@ -194,6 +211,7 @@ jobs:
           packageName: net.darii.dail
           releaseFiles: aab/*.aab
           track: internal
+          whatsNewDirectory: whatsnew
           status: ${{ vars.DAIL_PLAY_STATUS || 'draft' }}
 
   # Tags only (DIST-3): the new version's MSI to winget, as a pull request on microsoft/winget-pkgs from the

@@ -1,0 +1,21 @@
+O dail é um cliente de correio para contas IMAP e SMTP que mantém as suas mensagens entre o telemóvel e os seus servidores de correio. Não há servidores do dail, contas connosco, rastreio nem publicidade.
+
+<b>Funciona com o seu correio</b>
+• Qualquer conta IMAP e SMTP com palavra-passe ou palavra-passe de aplicação: Gmail (palavra-passe de aplicação), Hostinger, Yahoo, iCloud, Fastmail, GMX, mailbox.org, o seu próprio servidor e outros.
+• Aviso imediato por IMAP IDLE, uma verificação periódica ou só com a aplicação aberta: a escolha é sua.
+• Várias contas, e respostas a partir de qualquer uma delas.
+
+<b>Rápido a organizar</b>
+• Deslize para arquivar ou eliminar, e anule o que acabou de fazer.
+• Anular envio: a mensagem espera alguns segundos antes de sair.
+• Pesquisa nas mensagens do telemóvel e no servidor.
+
+<b>Privado por conceção</b>
+• As palavras-passe ficam apenas num armazenamento protegido pelo Android Keystore.
+• As imagens remotas nunca são carregadas sozinhas, e as ligações mostram o destino real antes de abrir.
+• TLS em todas as ligações, com verificação de certificados.
+
+<b>Software livre</b>
+O dail é de código aberto. O mesmo motor funciona no Linux, no Windows e num terminal.
+
+Ainda não suportadas: as contas Microsoft (Outlook, Hotmail), que exigem um tipo de início de sessão que o dail ainda não tem.

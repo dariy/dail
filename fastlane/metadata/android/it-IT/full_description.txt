@@ -1,0 +1,21 @@
+dail è un client email per account IMAP e SMTP che tiene la tua posta tra il telefono e i tuoi server di posta. Nessun server di dail, nessun account presso di noi, nessun tracciamento e nessuna pubblicità.
+
+<b>Funziona con la tua posta</b>
+• Qualsiasi account IMAP e SMTP con una password o una password per le app: Gmail (password per le app), Hostinger, Yahoo, iCloud, Fastmail, GMX, mailbox.org, il tuo server e altri.
+• Notifiche immediate con IMAP IDLE, un controllo periodico oppure solo con l’app aperta: scegli tu.
+• Più account, e risposte da ognuno di essi.
+
+<b>Veloce da smistare</b>
+• Scorri per archiviare o eliminare, e annulla ciò che hai appena fatto.
+• Annulla invio: un messaggio attende qualche secondo prima di partire.
+• Ricerca nella posta del telefono e sul server.
+
+<b>Privato per scelta</b>
+• Le password sono conservate solo in uno spazio protetto da Android Keystore.
+• Le immagini remote non si caricano mai da sole, e i link mostrano la vera destinazione prima di aprirsi.
+• TLS per ogni connessione, con verifica dei certificati.
+
+<b>Software libero</b>
+dail è open source. Lo stesso motore funziona su Linux, su Windows e in un terminale.
+
+Non ancora supportati: gli account Microsoft (Outlook, Hotmail), che richiedono un tipo di accesso che dail non ha ancora.

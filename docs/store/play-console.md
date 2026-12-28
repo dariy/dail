@@ -1,6 +1,6 @@
 # Play Console: drafted answers (STORE-19)
 
-Drafts for the declarations STORE-22 submits. They follow the code as of 2026-11-03; check each against the app before
+Drafts for the declarations STORE-22 submits. They follow the code as of 2026-12-28; check each against the app before
 submitting, and update this file when the app changes what it does.
 
 ## Data safety
@@ -8,9 +8,11 @@ submitting, and update this file when the app changes what it does.
 - **Does your app collect or share any of the required user data types?** No.
   - Mail, contacts and account details are processed on the device and sent only to the mail servers the user adds.
     Google's definition excludes data sent to a server the user chose as the app's function, and data processed only
-    on the device: dail has no server of its own.
+    on the device: dail has no server of its own. A user who links the app to a dail server (`dail serve`) runs that
+    server themselves; the same rule applies.
+  - The camera image of the QR code scanner is decoded on the device and never stored or sent.
 - **Is all of the user data collected by your app encrypted in transit?** Not applicable (nothing collected); every
-  connection to mail servers uses TLS, and plaintext is refused.
+  connection to mail servers and to a dail server uses TLS, and plaintext is refused.
 - **Do you provide a way for users to request that their data is deleted?** Not applicable: dail holds no data off the
   device. Uninstalling deletes everything on it.
 - **Privacy policy URL:** <https://github.com/dariy/dail/blob/main/PRIVACY.md>.
@@ -53,4 +55,5 @@ IMAP / SMTP*. The demo build is not uploaded to Play.
 - **COVID-19 contact tracing:** No.
 - **Permissions:** `INTERNET`, `ACCESS_NETWORK_STATE`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`,
   `RECEIVE_BOOT_COMPLETED` (re-arms the check and push after a reboot), `POST_NOTIFICATIONS` (new mail, failed sends;
-  asked for at run time). xtask's `APK_PERMISSIONS` pins the list.
+  asked for at run time), `CAMERA` (only the QR code scanner that links the app to the user's own dail server; asked
+  for when it opens, and the camera is optional hardware). xtask's `APK_PERMISSIONS` pins the list.

@@ -1,0 +1,21 @@
+dail este un client de e-mail pentru conturi IMAP și SMTP care vă păstrează mesajele între telefon și serverele de e-mail. Nu există servere dail, conturi la noi, urmărire sau reclame.
+
+<b>Funcționează cu e-mailul dumneavoastră</b>
+• Orice cont IMAP și SMTP cu parolă sau parolă de aplicație: Gmail (parolă de aplicație), Hostinger, Yahoo, iCloud, Fastmail, GMX, mailbox.org, propriul server și altele.
+• Notificări imediate prin IMAP IDLE, o verificare periodică sau doar cu aplicația deschisă: dumneavoastră alegeți.
+• Mai multe conturi și răspunsuri din oricare dintre ele.
+
+<b>Triere rapidă</b>
+• Glisați pentru a arhiva sau a șterge și anulați ce tocmai ați făcut.
+• Anularea trimiterii: un mesaj așteaptă câteva secunde înainte să plece.
+• Căutare în e-mailurile de pe telefon și pe server.
+
+<b>Privat prin concepție</b>
+• Parolele sunt păstrate doar într-un spațiu protejat de Android Keystore.
+• Imaginile de la distanță nu se încarcă niciodată singure, iar linkurile își arată destinația reală înainte de a se deschide.
+• TLS pentru fiecare conexiune, cu verificarea certificatelor.
+
+<b>Software liber</b>
+dail este open source. Același motor rulează pe Linux, pe Windows și într-un terminal.
+
+Încă neacceptate: conturile Microsoft (Outlook, Hotmail), care cer un tip de autentificare pe care dail nu îl are încă.
