@@ -6,7 +6,7 @@ use indexmap::IndexSet;
 
 use crate::ctx::Ctx;
 use crate::error::CoreError;
-use crate::event::{Effect, MailDelta, PersistDelta};
+use crate::event::{Effect, EffectClass, MailDelta, PersistDelta};
 use crate::ids::{AccountId, ApprovalId, DraftId, IdGen, MailboxId, MessageId, OpId, ThreadId};
 use crate::mailbox::{Mailbox, MailboxRole, RemoteMailbox, assign_roles};
 use crate::message::{BodyState, Flags, RemoteEnvelope, Thread, UidFlags, UidRange};
@@ -122,7 +122,8 @@ impl Engine {
             // The account was removed while the listing was in flight.
             return Outcome::new(receipt);
         };
-        // `sync_now`'s fetches ahead of this listing ran before it on the account's lane.
+        // `sync_now`'s fetches ahead of this listing ran before it on the account's lane, or beside
+        // it and reported first (the lane holds the listing's result, FLOW-18).
         let early = self
             .state
             .status
@@ -378,7 +379,7 @@ impl Engine {
             .collect();
         fetched
             .into_iter()
-            .filter_map(|id| self.refresh(id))
+            .filter_map(|id| self.refresh_shown_now(id))
             .collect()
     }
 
@@ -532,6 +533,25 @@ impl Engine {
         self.start_fetch(mailbox)
     }
 
+    /// [`Self::refresh`] of the mailbox the user just opened or sees (`open_mailbox`,
+    /// `sync_now`'s open mailbox, FLOW-9): interactive, so it runs before the work queued ahead
+    /// of it on the account's lane (ADR 0018).
+    pub(super) fn refresh_shown_now(&mut self, mailbox: MailboxId) -> Option<Effect> {
+        let mut effect = self.refresh(mailbox)?;
+        effect.raise_class(EffectClass::Interactive);
+        Some(effect)
+    }
+
+    /// `PromoteEnvelopes` for `mailbox` while a fetch of it is in flight (FLOW-18): the lane
+    /// raises that fetch to `interactive` if it still waits, as if the open had emitted it.
+    pub(super) fn promote_envelopes(&self, mailbox: MailboxId) -> Option<Effect> {
+        if !self.state.status.fetching.contains(&mailbox) {
+            return None;
+        }
+        let account = self.state.mailboxes.get(&mailbox)?.account;
+        Some(Effect::PromoteEnvelopes { account, mailbox })
+    }
+
     /// One sync effect of `account` completed (or failed). When none are left, the round is
     /// done.
     fn end_sync_effect(&mut self, account: AccountId, now_ms: i64) {
@@ -558,6 +578,7 @@ impl Engine {
             uid_validity: mailbox.uid_validity,
             since_uid: mailbox.uid_validity.and(mailbox.uid_next),
             limit,
+            class: EffectClass::Maintenance,
         })
     }
 
@@ -735,8 +756,12 @@ impl Engine {
     ) -> (MessageId, Merged) {
         if let Some(id) = target.by_uid.get(&remote.uid).copied() {
             let flags = self.with_pending_flags(id, remote.flags);
-            if let Some(known) = self.state.messages.get_mut(&id)
-                && known.flags != flags
+            if self
+                .state
+                .messages
+                .get(&id)
+                .is_some_and(|m| m.flags != flags)
+                && let Some(known) = self.state.messages.get_mut(&id)
             {
                 known.flags = flags;
                 changes.messages.insert(id);
@@ -820,9 +845,13 @@ impl Engine {
     /// server no longer has (expunged). Ignored if UIDVALIDITY changed meanwhile.
     ///
     /// The server's mod-sequence is kept for the next resync only if this one covered every
-    /// cached message of the mailbox. An account's effects run in order, so a cached message
-    /// outside the range came from a fetch that ran before this resync's `SELECT` but was merged
-    /// after the resync was emitted: a change between that fetch and the `SELECT` lies below the
+    /// cached message of the mailbox. The lane reports each result before the next effect
+    /// starts; a fetch queued before the resync still runs before it (the resync keeps its
+    /// order, ADR 0018), and a fetch that passes it runs before its `SELECT` too, or beside it
+    /// on the connection for the user, where the lane holds the resync's result until the
+    /// fetch has reported (FLOW-18). So a cached
+    /// message outside the range came from a fetch that ran before this resync's `SELECT` but
+    /// was merged after the resync was emitted: a change between that fetch and the `SELECT` lies below the
     /// new mod-sequence, and `CHANGEDSINCE` would never report it. The old one stays (that fetch
     /// ran after the resync it came from); lowering it is always safe.
     pub(super) fn ingest_flags_changed(
@@ -895,8 +924,12 @@ impl Engine {
                 None if unlisted_exists(uid) => {}
                 Some(flags) => {
                     let flags = self.with_pending_flags(id, *flags);
-                    if let Some(envelope) = self.state.messages.get_mut(&id)
-                        && envelope.flags != flags
+                    if self
+                        .state
+                        .messages
+                        .get(&id)
+                        .is_some_and(|m| m.flags != flags)
+                        && let Some(envelope) = self.state.messages.get_mut(&id)
                     {
                         envelope.flags = flags;
                         changes.messages.insert(id);
@@ -938,7 +971,9 @@ impl Engine {
         receipt: CommandReceipt,
     ) -> Outcome {
         self.state.status.bodies_in_flight.remove(&message);
-        let Some(envelope) = self.state.messages.get_mut(&message) else {
+        self.preloaded.remove(&message);
+        self.prefetched.remove(&message);
+        let Some(envelope) = self.state.messages.get(&message) else {
             return Outcome::new(receipt.affecting(EntityRef::Status));
         };
         // A second fetch of a body that arrived meanwhile (FLOW-2) cannot unmake it: its failure
@@ -948,12 +983,14 @@ impl Engine {
         {
             return Outcome::new(receipt.affecting(EntityRef::Status));
         }
-        envelope.body = body;
-        if let Some((has_attachments, snippet)) = parsed {
-            envelope.has_attachments = has_attachments;
-            envelope.snippet = snippet.as_deref().and_then(crate::message::snippet);
-        }
         let thread = envelope.thread;
+        if let Some(envelope) = self.state.messages.get_mut(&message) {
+            envelope.body = body;
+            if let Some((has_attachments, snippet)) = parsed {
+                envelope.has_attachments = has_attachments;
+                envelope.snippet = snippet.as_deref().and_then(crate::message::snippet);
+            }
+        }
         let mut changes = CacheChanges::default();
         changes.messages.insert(message);
         changes.threads.insert(thread);
@@ -989,45 +1026,54 @@ impl Engine {
                 self.state.messages.get(&id).is_some_and(|m| {
                     m.body == BodyState::NotFetched && m.size <= PREFETCH_MAX_BYTES
                 });
-            if wanted && let Some(fetch) = self.start_background_fetch(id) {
+            if wanted && let Some(fetch) = self.start_body_fetch(id, EffectClass::Maintenance) {
+                self.prefetched.insert(id);
                 effects.push(fetch);
             }
         }
         effects
     }
 
-    /// The `FetchBody` effect for `message`, unless it is already in flight.
-    pub(super) fn start_body_fetch(&mut self, message: MessageId) -> Option<Effect> {
+    /// The `FetchBody` effect for `message` of `class` (ADR 0018), unless it is already in
+    /// flight.
+    pub(super) fn start_body_fetch(
+        &mut self,
+        message: MessageId,
+        class: EffectClass,
+    ) -> Option<Effect> {
         if self.state.status.bodies_in_flight.contains(&message) {
             return None;
         }
-        let effect = self.body_fetch_effect(message)?;
+        let effect = self.body_fetch_effect(message, class)?;
         self.state.status.bodies_in_flight.insert(message);
         Some(effect)
     }
 
-    /// The foreground `FetchBody` effect for a body the user wants to read (`open_thread`,
-    /// `expand_messages`), emitted even while the body is in flight (FLOW-2): a background
-    /// pre-load of it may still wait in its lane behind other work, and the lane promotes it. The
-    /// lane keeps one fetch per message, so a duplicate of a fetch it has queued or runs is
-    /// dropped there.
+    /// The interactive `FetchBody` effect for a body the user wants to read (`open_thread`,
+    /// `expand_messages`), emitted even while the body is in flight (FLOW-2): a pre-load of it
+    /// may still wait in its lane behind other work, and the lane raises its class (ADR 0018).
+    /// The lane keeps one fetch per message, so a duplicate of a fetch it has queued or runs is
+    /// dropped there. The message is no longer a pre-load the next navigation may drop.
     pub(super) fn start_wanted_fetch(&mut self, message: MessageId) -> Option<Effect> {
-        let effect = self.body_fetch_effect(message)?;
+        let effect = self.body_fetch_effect(message, EffectClass::Interactive)?;
         self.state.status.bodies_in_flight.insert(message);
+        self.claim_body(message);
         Some(effect)
     }
 
-    /// As [`Self::start_body_fetch`], marked as a background pre-load (MISC-29).
-    pub(super) fn start_background_fetch(&mut self, message: MessageId) -> Option<Effect> {
-        let mut effect = self.start_body_fetch(message)?;
-        if let Effect::FetchBody { background, .. } = &mut effect {
-            *background = true;
-        }
-        Some(effect)
+    /// Someone waits for `message`'s body (the reader, a draft, a reply's quote, a query): its
+    /// download is no longer a pre-load that a navigation may re-class or drop (ADR 0018).
+    pub(super) fn claim_body(&mut self, message: MessageId) {
+        self.preloaded.remove(&message);
+        self.prefetched.remove(&message);
     }
 
-    /// The `FetchBody` effect for `message` (not recorded as in flight).
-    pub(super) fn body_fetch_effect(&self, message: MessageId) -> Option<Effect> {
+    /// The `FetchBody` effect for `message` of `class` (not recorded as in flight).
+    pub(super) fn body_fetch_effect(
+        &self,
+        message: MessageId,
+        class: EffectClass,
+    ) -> Option<Effect> {
         let envelope = self.state.messages.get(&message)?;
         if envelope.is_placeholder() {
             return None;
@@ -1041,7 +1087,7 @@ impl Engine {
             imap: account.imap_login(),
             uid_validity: mailbox.uid_validity?,
             uid: envelope.uid,
-            background: false,
+            class,
         })
     }
 
@@ -1178,10 +1224,17 @@ impl Engine {
         for message in messages {
             self.remove_message(message, changes);
         }
-        for envelope in self.state.messages.values_mut() {
-            if envelope.moved_to == Some(id) {
+        let shown_here: Vec<MessageId> = self
+            .state
+            .messages
+            .values()
+            .filter(|m| m.moved_to == Some(id))
+            .map(|m| m.id)
+            .collect();
+        for message in shown_here {
+            if let Some(envelope) = self.state.messages.get_mut(&message) {
                 envelope.moved_to = None;
-                changes.messages.insert(envelope.id);
+                changes.messages.insert(message);
             }
         }
         self.state.mailboxes.shift_remove(&id);
@@ -1310,8 +1363,13 @@ impl Engine {
             .map(|e| e.subject.clone())
             .unwrap_or_default();
         let last_date_ms = members.iter().map(|(date, _)| *date).max().unwrap_or(0);
-        if let Some(thread) = self.state.threads.get_mut(&id) {
-            thread.messages = members.into_iter().map(|(_, m)| m).collect();
+        let messages: Vec<MessageId> = members.into_iter().map(|(_, m)| m).collect();
+        // Most changes (a body, a flag) leave the thread as it is: then nothing is written.
+        let same = thread.messages == messages
+            && thread.subject == subject
+            && thread.last_date_ms == last_date_ms;
+        if !same && let Some(thread) = self.state.threads.get_mut(&id) {
+            thread.messages = messages;
             thread.subject = subject;
             thread.last_date_ms = last_date_ms;
         }

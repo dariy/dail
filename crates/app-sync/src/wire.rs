@@ -70,6 +70,7 @@ pub(crate) fn secrets(cmd: &Command) -> Vec<(&'static str, &Secret)> {
         | Command::CloseThread { .. }
         | Command::ExpandMessages { .. }
         | Command::CollapseMessages { .. }
+        | Command::ShowBodyAs { .. }
         | Command::GetThread { .. }
         | Command::GetMessage { .. }
         | Command::ShowImagesFrom { .. }

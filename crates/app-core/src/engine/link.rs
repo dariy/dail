@@ -9,7 +9,7 @@ use super::{Engine, invalid, not_found};
 use crate::account::{Secret, SecretRef};
 use crate::command::Command;
 use crate::ctx::Ctx;
-use crate::diff::StateDiff;
+use crate::diff::{MapDiff, StateDiff};
 use crate::error::CoreError;
 use crate::event::{Effect, MailDelta, PersistDelta};
 use crate::history::History;
@@ -551,7 +551,7 @@ impl Engine {
             let old_accounts = self.state.accounts.clone();
             StateDiff::clear(&mut self.state);
             diff.apply(&mut self.state);
-            let (upsert, removed) = changed(&old_accounts, &self.state.accounts);
+            let (upsert, removed) = split(MapDiff::diff(&old_accounts, &self.state.accounts));
             let dropped = dropped_bodies(old.messages.values(), &removed, &self.state);
             (
                 old.delta_to(&self.state),
@@ -664,29 +664,16 @@ fn mail_delta(diff: &StateDiff) -> MailDelta {
 /// The mirror's mail before a snapshot, to persist only what the snapshot changed.
 struct MirroredMail {
     mailboxes: indexmap::IndexMap<crate::ids::MailboxId, crate::mailbox::Mailbox>,
-    messages: indexmap::IndexMap<crate::ids::MessageId, crate::message::Envelope>,
-    threads: indexmap::IndexMap<crate::ids::ThreadId, crate::message::Thread>,
+    messages: crate::SharedMap<crate::ids::MessageId, crate::message::Envelope>,
+    threads: crate::SharedMap<crate::ids::ThreadId, crate::message::Thread>,
     outbox: indexmap::IndexMap<crate::ids::OpId, crate::ops::PendingOp>,
     drafts: indexmap::IndexMap<crate::ids::DraftId, crate::draft::Draft>,
     approvals: indexmap::IndexMap<crate::ids::ApprovalId, crate::approval::ApprovalRequest>,
 }
 
-/// Upserts of what is new or changed in `new`, removals of what is gone from it.
-fn changed<K: Copy + std::hash::Hash + Eq, V: Clone + PartialEq>(
-    old: &indexmap::IndexMap<K, V>,
-    new: &indexmap::IndexMap<K, V>,
-) -> (Vec<V>, Vec<K>) {
-    let upsert = new
-        .iter()
-        .filter(|(key, value)| old.get(*key) != Some(*value))
-        .map(|(_, value)| value.clone())
-        .collect();
-    let removed = old
-        .keys()
-        .filter(|key| !new.contains_key(*key))
-        .copied()
-        .collect();
-    (upsert, removed)
+/// What a collection's change upserts and removes.
+fn split<K: std::hash::Hash + Eq, V>(diff: MapDiff<K, V>) -> (Vec<V>, Vec<K>) {
+    (diff.upsert.into_values().collect(), diff.remove)
 }
 
 impl MirroredMail {
@@ -702,12 +689,15 @@ impl MirroredMail {
     }
 
     fn delta_to(&self, state: &crate::state::AppState) -> MailDelta {
-        let (mailboxes, removed_mailboxes) = changed(&self.mailboxes, &state.mailboxes);
-        let (messages, removed_messages) = changed(&self.messages, &state.messages);
-        let (threads, removed_threads) = changed(&self.threads, &state.threads);
-        let (ops, removed_ops) = changed(&self.outbox, &state.outbox);
-        let (drafts, removed_drafts) = changed(&self.drafts, &state.drafts);
-        let (approvals, removed_approvals) = changed(&self.approvals, &state.approvals);
+        let (mailboxes, removed_mailboxes) =
+            split(MapDiff::diff(&self.mailboxes, &state.mailboxes));
+        let (messages, removed_messages) =
+            split(MapDiff::diff_shared(&self.messages, &state.messages));
+        let (threads, removed_threads) = split(MapDiff::diff_shared(&self.threads, &state.threads));
+        let (ops, removed_ops) = split(MapDiff::diff(&self.outbox, &state.outbox));
+        let (drafts, removed_drafts) = split(MapDiff::diff(&self.drafts, &state.drafts));
+        let (approvals, removed_approvals) =
+            split(MapDiff::diff(&self.approvals, &state.approvals));
         MailDelta {
             mailboxes,
             removed_mailboxes,

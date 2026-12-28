@@ -12,4 +12,5 @@ mod live_it;
 mod saves;
 mod serve;
 mod session;
+mod user_connection;
 mod zone;

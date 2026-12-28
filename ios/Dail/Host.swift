@@ -35,6 +35,8 @@ final class Host: ObservableObject {
     private var listener: Listener?
     /// The theme of the last frame that carried one (frames carry it only when it changes).
     private var theme: FrameTheme?
+    /// The body blocks the frames carried, by key (FLOW-15). Touched on `ui` only.
+    private let bodies = HeldBodies()
     /// The `tick` the newest frame armed (FLOW-7). Touched on `ui` only.
     private var tick: DispatchWorkItem?
 
@@ -137,7 +139,10 @@ final class Host: ObservableObject {
         frameLabels = answer.frame.labels ?? [:]
         if let theme = answer.frame.theme { self.theme = theme }
         arm(answer.frame.nextTickMs)
-        publish(.ready(answer.frame, theme))
+        let taken = bodies.take(answer.frame)
+        publish(.ready(taken.frame, theme))
+        // A body this app does not hold (a frame was lost): the answer carries it (FLOW-15).
+        if taken.missing { send(.missingBodies) }
         let externals = answer.externals ?? []
         if !externals.isEmpty {
             DispatchQueue.main.async { externals.forEach(self.perform) }

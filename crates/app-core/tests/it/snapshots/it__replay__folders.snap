@@ -531,6 +531,13 @@ expression: first
           "effects": [
             {
               "args": {
+                "account": "00000000-0000-0001-0000-000000000000",
+                "mailbox": "00000000-0000-0002-0000-000000000001"
+              },
+              "effect": "promote_envelopes"
+            },
+            {
+              "args": {
                 "delta": {
                   "table": "view",
                   "value": {
@@ -574,7 +581,15 @@ expression: first
       "line": 10,
       "result": {
         "ok": {
-          "effects": [],
+          "effects": [
+            {
+              "args": {
+                "account": "00000000-0000-0001-0000-000000000000",
+                "mailbox": "00000000-0000-0002-0000-000000000002"
+              },
+              "effect": "promote_envelopes"
+            }
+          ],
           "receipt": {
             "affected": [
               {
@@ -602,6 +617,13 @@ expression: first
       "result": {
         "ok": {
           "effects": [
+            {
+              "args": {
+                "account": "00000000-0000-0001-0000-000000000000",
+                "mailbox": "00000000-0000-0002-0000-000000000000"
+              },
+              "effect": "promote_envelopes"
+            },
             {
               "args": {
                 "delta": {

@@ -220,6 +220,20 @@ impl Term {
     /// Answers the queued `get_thread` body request for the open thread with `texts` (one per
     /// message, oldest first) as the session would, and draws.
     pub fn deliver_bodies(&mut self, texts: &[&str]) {
+        let bodies = texts.iter().map(|text| {
+            serde_json::json!({
+                "text": text,
+                "text_source": "plain",
+                "attachments": [
+                    {"filename": "q3.pdf", "content_type": "application/pdf", "size": 120_000, "inline": false}
+                ],
+            })
+        });
+        self.deliver(bodies.collect());
+    }
+
+    /// [`Term::deliver_bodies`] with whole `body` values.
+    pub fn deliver(&mut self, bodies_of: Vec<serde_json::Value>) {
         let requests = std::mem::take(&mut self.out);
         let (bodies, rest): (Vec<Request>, Vec<Request>) = requests
             .into_iter()
@@ -232,19 +246,10 @@ impl Term {
         let messages: Vec<serde_json::Value> = self.engine.state().threads[&thread]
             .messages
             .iter()
-            .zip(texts)
-            .map(|(id, text)| {
-                serde_json::json!({
-                    "id": id,
-                    "untrusted_content": {"body": {
-                        "text": text,
-                        "text_source": "plain",
-                        "attachments": [
-                            {"filename": "q3.pdf", "content_type": "application/pdf", "size": 120_000, "inline": false}
-                        ],
-                    }},
-                })
-            })
+            .zip(bodies_of)
+            .map(
+                |(id, body)| serde_json::json!({ "id": id, "untrusted_content": { "body": body } }),
+            )
             .collect();
         let receipt = app_core::CommandReceipt {
             ok: true,

@@ -10,19 +10,20 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use app_core::{
-    AccountId, AppState, Command, CommandReceipt, CoreError, Ctx, DeviceId, Effect, Engine, Event,
-    Origin, ReplayInput, ReplayRecord,
+    AccountId, AppState, Command, CommandReceipt, CoreError, Ctx, DeviceId, Effect, EffectClass,
+    Engine, Event, Origin, ReplayInput, ReplayRecord,
 };
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::{JoinHandle, JoinSet};
+use tokio::time::Instant;
 
 use crate::audit::{AuditLog, AuditWriter};
-use crate::backend::Backend;
+use crate::backend::{Backend, BoxFuture};
 use crate::bodies::BodyCache;
 use crate::clock::{Clock, SeedSource};
 use crate::connection::Connection;
 use crate::error::SyncError;
-use crate::executor::run_effect;
+use crate::executor::{run_beside, run_effect};
 use crate::link::{RemoteBackend, RemoteLink, RemoteOptions, RemoteSession};
 use crate::secrets::SecretStore;
 
@@ -666,9 +667,11 @@ impl EngineLoop {
         }
     }
 
+    /// Publishes the state if the input changed it. The published state shares `messages` and
+    /// `threads` with the engine's until the next write (ADR 0019).
     fn publish(&self) {
         let state = self.engine.state();
-        if self.state_tx.borrow().as_ref() != state {
+        if state.changed_since(&self.state_tx.borrow()) {
             self.state_tx.send_replace(Arc::new(state.clone()));
         }
     }
@@ -704,7 +707,10 @@ fn lane(effect: &Effect) -> Lane {
         | Effect::WriteSettingsBlob { account, .. }
         | Effect::SearchMailbox { account, .. }
         | Effect::SmtpSend { account, .. }
-        | Effect::WatchMailbox { account, .. } => Lane::Account(*account),
+        | Effect::WatchMailbox { account, .. }
+        // The lane of the fetches they drop or raise (ADR 0018, FLOW-18).
+        | Effect::DropPreloads { account, .. }
+        | Effect::PromoteEnvelopes { account, .. } => Lane::Account(*account),
         Effect::PersistState { .. }
         | Effect::ScheduleTick { .. }
         | Effect::InspectAttachment { .. }
@@ -779,12 +785,25 @@ impl Lanes {
     }
 }
 
-/// Runs one lane's effects one at a time, in order, except that a body fetch the user waits on
-/// (`FetchBody { background: false }`, FLOW-1) goes before everything else queued, and a
-/// background one (`FetchBody { background: true }`, MISC-29) waits until nothing else is. It
-/// takes new effects while one runs, so that a duplicate of the body fetch that runs is dropped
-/// (FLOW-2). Every effect it takes reports to `done` exactly once, a dropped one with no events,
-/// or the engine loop's `in_flight` count and `flush` go wrong.
+/// Runs one lane's effects one at a time, the order chosen by [`LaneQueue`] (ADR 0018): higher
+/// classes first among the effects that may run, writes in the lane's order. Beside that, one
+/// effect at a time that is interactive and passes runs on the account's connection for the
+/// user when the backend has one (FLOW-18, [`Backend::runs_beside`]), so a step that runs on the
+/// shared connection never delays an open; if that connection cannot be opened, the effect goes
+/// back to the queue for the shared one. It takes new effects while one runs, so that a
+/// duplicate of a body fetch that runs is dropped (FLOW-2), a `DropPreloads` removes the
+/// pre-loads that still wait and a `PromoteEnvelopes` raises a waiting fetch. Every effect it
+/// takes reports to `done` exactly once, a dropped one with no events, or the engine loop's
+/// `in_flight` count and `flush` go wrong.
+///
+/// Ordering with the connection for the user: the engine relies on a shared step's result
+/// reporting after every read that ran beside it (the modseq rule, pending flags overlaid on a
+/// search, FLOW-9's early fetch before the listing). So a shared result that is ready while an
+/// effect runs beside is held, and the next shared effect waits, until that effect has
+/// reported; then the held result reports. A beside result is never held. A read declined
+/// while a shared step runs or its result is held runs next on the shared connection, before
+/// any other effect, and reports before the held result; one declined while the shared
+/// connection is free goes back to the queue, first.
 async fn worker(
     backend: Arc<dyn Backend>,
     clock: Arc<dyn Clock>,
@@ -793,47 +812,159 @@ async fn worker(
 ) {
     let mut queue = LaneQueue::default();
     let mut open = true;
+    let mut shared: Option<BoxFuture<'_, Vec<Event>>> = None;
+    let mut beside: Option<BoxFuture<'_, Result<Vec<Event>, Box<Effect>>>> = None;
+    // A shared result held until the beside effect that overlapped it has reported.
+    let mut held: Option<Vec<Event>> = None;
+    // A read the connection for the user declined while a shared step ran or was held: it runs
+    // next on the shared connection, before the held result reports. Its body key stays
+    // recorded as running beside until it has run.
+    let mut declined: Option<Effect> = None;
+    // The shared slot runs `declined`.
+    let mut declined_running = false;
     loop {
         let mut dropped = 0;
         while let Ok(effect) = work.try_recv() {
             dropped += queue.push(effect);
         }
         if !report_dropped(&done, dropped) {
-            break;
+            return;
         }
-        let effect = match queue.pop() {
-            Some(effect) => effect,
-            None if open => match work.recv().await {
-                Some(effect) => {
-                    if !report_dropped(&done, queue.push(effect)) {
-                        break;
-                    }
-                    continue;
+        if beside.is_none()
+            && declined.is_none()
+            && !declined_running
+            && let Some(effect) = queue.pop_beside(|effect| backend.runs_beside(effect))
+        {
+            let opened = opened_body(&effect);
+            beside = Some(Box::pin(timed(
+                opened,
+                run_beside(backend.as_ref(), effect),
+            )));
+        }
+        if shared.is_none() {
+            if held.is_some() {
+                if let Some(effect) = declined.take() {
+                    declined_running = true;
+                    let opened = opened_body(&effect);
+                    let run = run_effect(backend.as_ref(), clock.as_ref(), effect);
+                    shared = Some(Box::pin(timed(opened, run)));
                 }
-                None => break,
-            },
-            None => break,
-        };
-        let run = run_effect(backend.as_ref(), clock.as_ref(), effect);
-        tokio::pin!(run);
-        let events = loop {
-            tokio::select! {
-                events = &mut run => break events,
-                next = work.recv(), if open => match next {
-                    Some(effect) => {
-                        if !report_dropped(&done, queue.push(effect)) {
+            } else if let Some(effect) = queue.pop() {
+                let opened = opened_body(&effect);
+                let run = run_effect(backend.as_ref(), clock.as_ref(), effect);
+                shared = Some(Box::pin(timed(opened, run)));
+            }
+        }
+        if shared.is_none() && beside.is_none() && held.is_none() && !open {
+            return;
+        }
+        tokio::select! {
+            events = running(&mut shared), if shared.is_some() => {
+                shared = None;
+                if declined_running {
+                    // The declined read, then the shared result it overlapped.
+                    declined_running = false;
+                    queue.finish_beside();
+                    if done.send(events).is_err() {
+                        return;
+                    }
+                    if let Some(events) = held.take() {
+                        queue.finish();
+                        if done.send(events).is_err() {
                             return;
                         }
                     }
-                    None => open = false,
-                },
+                } else if beside.is_some() || declined.is_some() {
+                    // Its body key stays running, so a duplicate is still answered by it.
+                    held = Some(events);
+                } else {
+                    queue.finish();
+                    if done.send(events).is_err() {
+                        return;
+                    }
+                }
             }
-        };
-        queue.finish();
-        if done.send(events).is_err() {
-            break;
+            result = running(&mut beside), if beside.is_some() => {
+                beside = None;
+                match result {
+                    Ok(events) => {
+                        queue.finish_beside();
+                        if done.send(events).is_err() {
+                            return;
+                        }
+                        if let Some(events) = held.take() {
+                            queue.finish();
+                            if done.send(events).is_err() {
+                                return;
+                            }
+                        }
+                    }
+                    // Declined while a shared step runs or is held: it runs before that
+                    // step's result reports.
+                    Err(effect) if shared.is_some() || held.is_some() => {
+                        declined = Some(*effect);
+                    }
+                    // Declined with the shared connection free: the lane's order.
+                    Err(effect) => {
+                        queue.finish_beside();
+                        if !report_dropped(&done, queue.requeue(*effect)) {
+                            return;
+                        }
+                    }
+                }
+            }
+            next = work.recv(), if open => match next {
+                Some(effect) => {
+                    if !report_dropped(&done, queue.push(effect)) {
+                        return;
+                    }
+                }
+                None => open = false,
+            },
         }
     }
+}
+
+/// Awaits the effect that runs in `slot` (a `select!` arm guards it with `slot.is_some()`).
+async fn running<T>(slot: &mut Option<BoxFuture<'_, T>>) -> T {
+    match slot {
+        Some(run) => run.await,
+        None => std::future::pending().await,
+    }
+}
+
+/// The message whose body the user waits for, if `effect` fetches one: what `time_to_body`
+/// traces (FLOW-21). Debug builds only.
+fn opened_body(effect: &Effect) -> Option<app_core::MessageId> {
+    match effect {
+        Effect::FetchBody {
+            message,
+            class: EffectClass::Interactive,
+            ..
+        } if cfg!(debug_assertions) => Some(*message),
+        _ => None,
+    }
+}
+
+/// Logs that a body the user waits for leaves the lane, and how long it waited there since it
+/// was asked for (`time_to_body`, FLOW-21).
+fn trace_wait(effect: &Effect, asked: Instant) {
+    if let Some(message) = opened_body(effect) {
+        let waited_ms = asked.elapsed().as_millis();
+        tracing::info!(%message, waited_ms, "time_to_body: left the lane");
+    }
+}
+
+/// Awaits `run`; if it fetches the body `opened`, logs how long it took (`time_to_body`,
+/// FLOW-21). A read the connection for the user declined logs twice: it runs twice.
+async fn timed<T>(opened: Option<app_core::MessageId>, run: impl Future<Output = T>) -> T {
+    let started = Instant::now();
+    let result = run.await;
+    if let Some(message) = opened {
+        let took_ms = started.elapsed().as_millis();
+        tracing::info!(%message, took_ms, "time_to_body: fetch ended");
+    }
+    result
 }
 
 /// Reports `count` dropped effects to `done`, each as an empty result; `false` if the engine
@@ -892,59 +1023,141 @@ impl BodyKey {
     }
 }
 
-/// A lane's waiting effects in three tiers, each first in, first out: body fetches the user
-/// waits on (FLOW-1), then every other effect in the lane's order, then background body fetches
-/// (MISC-29). Only `FetchBody` changes place: it is read-only (`BODY.PEEK[]`, UIDVALIDITY
-/// checked) and its result merges the same in any order, whereas draft deletes, the op queue and
-/// the modseq rule rely on the order of everything else.
+/// Picks in a row that may pass over the oldest candidate before it runs whatever its class
+/// (ADR 0018), the engine loop's fairness bound ([`FAIR_TURN`], FLOW-4).
+const AGEING: usize = FAIR_TURN;
+
+/// One waiting effect of a lane, with what the scheduler needs of it.
+struct Queued {
+    class: EffectClass,
+    passes: bool,
+    /// The connection for the user declined it (FLOW-18): it runs on the shared one.
+    declined: bool,
+    /// When it was queued, or last raised to its class (`time_to_body`).
+    asked: Instant,
+    effect: Effect,
+}
+
+/// A lane's waiting effects, in arrival order, and the scheduler over them (ADR 0018).
 ///
-/// It keeps one `FetchBody` per message, queued or running, in the higher tier (FLOW-2): a
-/// foreground fetch replaces a queued background one, and a fetch of a message that is already
-/// queued in the foreground or runs is dropped, as its `BodyFetched` answers both.
+/// A pick looks at the *candidates*: the oldest effect that does not pass
+/// ([`Effect::passes`]) and every effect that passes. It takes the candidate of the highest
+/// class ([`Effect::class`]), the oldest among equals. So a higher class goes first, first in,
+/// first out holds within a class, and an effect that does not pass never runs before an
+/// earlier one that does not pass: draft deletes, the op queue and the modseq rule (§5.2 step
+/// 3) rely on that order. The oldest candidate is always the oldest queued effect. After
+/// [`AGEING`] picks in a row that passed over it, the next pick takes it, so bulk and
+/// maintenance work is never starved.
+///
+/// It keeps one `FetchBody` per message, queued or running (FLOW-2): a fetch of a queued
+/// message keeps the queued entry and its place, raises its class to the higher of the two and
+/// is dropped; a fetch of the message that runs is dropped, as its `BodyFetched` answers both.
+/// A `DropPreloads` is never queued: it removes the queued fetches of its messages of class
+/// `soon` or lower and is dropped itself. A `PromoteEnvelopes` is never queued either: it raises
+/// the queued `FetchEnvelopes` of its mailbox to `interactive`, which then passes (FLOW-18), and
+/// is dropped itself; a fetch that runs is left alone.
+///
+/// [`Self::pop_beside`] takes the oldest effect that is interactive and passes for the
+/// account's connection for the user (FLOW-18); it runs beside the one [`Self::pop`] gave.
 #[derive(Default)]
 struct LaneQueue {
-    foreground: std::collections::VecDeque<Effect>,
-    ordered: std::collections::VecDeque<Effect>,
-    background: std::collections::VecDeque<Effect>,
+    queued: std::collections::VecDeque<Queued>,
     /// The body fetch that runs, taken by [`Self::pop`] and ended by [`Self::finish`].
     running: Option<BodyKey>,
+    /// The body fetch that runs on the connection for the user, taken by
+    /// [`Self::pop_beside`] and ended by [`Self::finish_beside`].
+    beside: Option<BodyKey>,
+    /// Picks in a row that did not take the oldest candidate.
+    passed_over: usize,
 }
 
 impl LaneQueue {
-    /// Queues `effect`; returns how many effects it dropped (the new one, or a queued background
-    /// fetch it replaces), each of which owes the engine loop an empty result.
+    /// Queues `effect`; returns how many effects it dropped (the new one, a `DropPreloads` and
+    /// the fetches it removed), each of which owes the engine loop an empty result.
     fn push(&mut self, effect: Effect) -> usize {
-        let Some(key) = BodyKey::of(&effect) else {
-            self.ordered.push_back(effect);
-            return 0;
-        };
-        let same = |queued: &Effect| key.fetched_by(queued);
-        if self.running.as_ref() == Some(&key) || self.foreground.iter().any(same) {
+        if let Effect::DropPreloads { account, messages } = &effect {
+            let before = self.queued.len();
+            self.queued.retain(|queued| match &queued.effect {
+                Effect::FetchBody {
+                    account: of,
+                    message,
+                    ..
+                } => {
+                    !(of == account
+                        && messages.contains(message)
+                        && queued.class <= EffectClass::Soon)
+                }
+                _ => true,
+            });
+            return before - self.queued.len() + 1;
+        }
+        if let Effect::PromoteEnvelopes { account, mailbox } = &effect {
+            for queued in &mut self.queued {
+                if matches!(&queued.effect, Effect::FetchEnvelopes {
+                    account: of,
+                    mailbox: fetched,
+                    ..
+                } if of == account && fetched == mailbox)
+                {
+                    queued.effect.raise_class(EffectClass::Interactive);
+                    queued.class = queued.effect.class();
+                    queued.passes = queued.effect.passes();
+                }
+            }
             return 1;
         }
-        if let Effect::FetchBody {
-            background: true, ..
-        } = effect
-        {
-            if self.background.iter().any(same) {
+        if let Some(key) = BodyKey::of(&effect) {
+            if self.running.as_ref() == Some(&key) || self.beside.as_ref() == Some(&key) {
                 return 1;
             }
-            self.background.push_back(effect);
-            return 0;
+            let class = effect.class();
+            if let Some(queued) = self.queued.iter_mut().find(|q| key.fetched_by(&q.effect)) {
+                if class > queued.class {
+                    queued.asked = Instant::now();
+                }
+                queued.effect.raise_class(class);
+                queued.class = queued.effect.class();
+                return 1;
+            }
         }
-        let before = self.background.len();
-        self.background.retain(|queued| !same(queued));
-        self.foreground.push_back(effect);
-        before - self.background.len()
+        self.queued.push_back(Queued {
+            class: effect.class(),
+            passes: effect.passes(),
+            declined: false,
+            asked: Instant::now(),
+            effect,
+        });
+        0
     }
 
     /// The next effect to run, recorded as running until [`Self::finish`].
     fn pop(&mut self) -> Option<Effect> {
-        let effect = self
-            .foreground
-            .pop_front()
-            .or_else(|| self.ordered.pop_front())
-            .or_else(|| self.background.pop_front())?;
+        let at = if self.passed_over >= AGEING {
+            0
+        } else {
+            let mut best: Option<(usize, EffectClass)> = None;
+            let mut ordered_seen = false;
+            for (at, queued) in self.queued.iter().enumerate() {
+                if !queued.passes {
+                    // Only the oldest effect that does not pass is a candidate.
+                    if ordered_seen {
+                        continue;
+                    }
+                    ordered_seen = true;
+                }
+                if best.is_none_or(|(_, class)| queued.class > class) {
+                    best = Some((at, queued.class));
+                }
+            }
+            best?.0
+        };
+        if at == 0 {
+            self.passed_over = 0;
+        } else {
+            self.passed_over += 1;
+        }
+        let Queued { effect, asked, .. } = self.queued.remove(at)?;
+        trace_wait(&effect, asked);
         self.running = BodyKey::of(&effect);
         Some(effect)
     }
@@ -953,123 +1166,255 @@ impl LaneQueue {
     fn finish(&mut self) {
         self.running = None;
     }
+
+    /// The oldest effect that is interactive and passes and that `beside` accepts, for the
+    /// account's connection for the user (FLOW-18); recorded as running there until
+    /// [`Self::finish_beside`]. Such an effect may run before every other, so taking it
+    /// breaks no order, and it does not count as a pick for ageing.
+    fn pop_beside(&mut self, beside: impl Fn(&Effect) -> bool) -> Option<Effect> {
+        let at = self.queued.iter().position(|queued| {
+            queued.class == EffectClass::Interactive
+                && queued.passes
+                && !queued.declined
+                && beside(&queued.effect)
+        })?;
+        let Queued { effect, asked, .. } = self.queued.remove(at)?;
+        trace_wait(&effect, asked);
+        self.beside = BodyKey::of(&effect);
+        Some(effect)
+    }
+
+    /// The effect [`Self::pop_beside`] gave has run, or was declined.
+    fn finish_beside(&mut self) {
+        self.beside = None;
+    }
+
+    /// Queues again, first, an effect the connection for the user declined (FLOW-18), marked
+    /// so that [`Self::pop_beside`] leaves it to the shared connection; returns how many
+    /// effects it dropped, as [`Self::push`] does.
+    fn requeue(&mut self, effect: Effect) -> usize {
+        let dropped = self.push(effect);
+        if dropped == 0
+            && let Some(mut last) = self.queued.pop_back()
+        {
+            last.declined = true;
+            self.queued.push_front(last);
+        }
+        dropped
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::LaneQueue;
-    use app_core::{AccountId, Effect, Endpoint, ImapLogin, MessageId, SecretRef, Security};
+    use super::{AGEING, LaneQueue};
+    use EffectClass::{Bulk, Interactive, Maintenance, Soon};
+    use app_core::{
+        AccountId, Effect, EffectClass, Endpoint, ImapLogin, MessageId, SecretRef, Security,
+    };
 
-    fn body(uid: u32, background: bool) -> Effect {
-        let account = AccountId::from_uuid(uuid::Uuid::from_u128(1));
-        Effect::FetchBody {
-            account,
-            message: MessageId::from_uuid(uuid::Uuid::from_u128(u128::from(uid))),
-            path: "INBOX".into(),
-            imap: ImapLogin {
-                login: "me@example.com".into(),
-                server: Endpoint {
-                    host: "imap.example.com".into(),
-                    port: 993,
-                    security: Security::Tls,
-                },
-                secret: SecretRef::for_account(account),
-                trusted: Vec::new(),
+    fn account() -> AccountId {
+        AccountId::from_uuid(uuid::Uuid::from_u128(1))
+    }
+
+    fn imap() -> ImapLogin {
+        ImapLogin {
+            login: "me@example.com".into(),
+            server: Endpoint {
+                host: "imap.example.com".into(),
+                port: 993,
+                security: Security::Tls,
             },
-            uid_validity: 1,
-            uid,
-            background,
+            secret: SecretRef::for_account(account()),
+            trusted: Vec::new(),
         }
     }
 
-    fn uid(effect: Option<Effect>) -> Option<u32> {
-        match effect {
-            Some(Effect::FetchBody { uid, .. }) => Some(uid),
-            _ => None,
+    fn message(uid: u32) -> MessageId {
+        MessageId::from_uuid(uuid::Uuid::from_u128(u128::from(uid)))
+    }
+
+    fn body(uid: u32, class: EffectClass) -> Effect {
+        Effect::FetchBody {
+            account: account(),
+            message: message(uid),
+            path: "INBOX".into(),
+            imap: imap(),
+            uid_validity: 1,
+            uid,
+            class,
         }
+    }
+
+    /// An effect that does not pass, of class `maintenance` (a flag resync of UID `n`).
+    fn resync(n: u32) -> Effect {
+        Effect::ResyncFlags {
+            account: account(),
+            mailbox: app_core::MailboxId::from_uuid(uuid::Uuid::from_u128(9)),
+            path: "INBOX".into(),
+            imap: imap(),
+            uid_validity: 1,
+            from_uid: n,
+            to_uid: n,
+            changed_since: None,
+        }
+    }
+
+    /// An effect that does not pass, of class `soon` (a remote op).
+    fn op(n: u128) -> Effect {
+        Effect::RunRemoteOp {
+            op: app_core::OpId::from_uuid(uuid::Uuid::from_u128(n)),
+            account: account(),
+            imap: imap(),
+            steps: Vec::new(),
+        }
+    }
+
+    /// An effect that does not pass, of class `bulk` (a backfill step).
+    fn older(n: u32) -> Effect {
+        Effect::FetchOlder {
+            account: account(),
+            mailbox: app_core::MailboxId::from_uuid(uuid::Uuid::from_u128(9)),
+            path: "INBOX".into(),
+            imap: imap(),
+            uid_validity: 1,
+            before_uid: n,
+            limit: 50,
+        }
+    }
+
+    fn drop_preloads(uids: &[u32]) -> Effect {
+        Effect::DropPreloads {
+            account: account(),
+            messages: uids.iter().copied().map(message).collect(),
+        }
+    }
+
+    fn label(effect: Option<Effect>) -> Option<String> {
+        Some(match effect? {
+            Effect::FetchBody { uid, class, .. } => {
+                let class = match class {
+                    Interactive => "i",
+                    Soon => "s",
+                    Maintenance => "m",
+                    Bulk => "b",
+                };
+                format!("{class}{uid}")
+            }
+            Effect::ResyncFlags { from_uid, .. } => format!("resync{from_uid}"),
+            Effect::RunRemoteOp { op, .. } => format!("op{}", op.as_uuid().as_u128()),
+            Effect::FetchOlder { before_uid, .. } => format!("older{before_uid}"),
+            other => format!("{other:?}"),
+        })
+    }
+
+    fn drain(queue: &mut LaneQueue) -> Vec<String> {
+        std::iter::from_fn(|| {
+            let next = label(queue.pop());
+            queue.finish();
+            next
+        })
+        .collect()
     }
 
     #[test]
     fn background_fetches_wait_behind_every_other_effect_in_order() {
+        // The old pre-load (`background: true`) is the lowest class now.
         let mut queue = LaneQueue::default();
-        for effect in [body(1, true), body(2, false), body(3, true), body(4, false)] {
+        for effect in [
+            body(1, Bulk),
+            body(2, Interactive),
+            body(3, Bulk),
+            body(4, Interactive),
+        ] {
             assert_eq!(queue.push(effect), 0);
         }
-        let order: Vec<_> = std::iter::from_fn(|| uid(queue.pop())).collect();
-        assert_eq!(order, vec![2, 4, 1, 3]);
+        assert_eq!(drain(&mut queue), ["i2", "i4", "b1", "b3"]);
     }
 
-    fn tick(at_ms: i64) -> Effect {
-        Effect::ScheduleTick { at_ms }
+    #[test]
+    fn a_higher_class_goes_first_and_fifo_holds_within_a_class() {
+        let mut queue = LaneQueue::default();
+        for effect in [
+            body(1, Maintenance),
+            body(2, Soon),
+            body(3, Interactive),
+            body(4, Soon),
+            body(5, Maintenance),
+            body(6, Interactive),
+        ] {
+            assert_eq!(queue.push(effect), 0);
+        }
+        assert_eq!(drain(&mut queue), ["i3", "i6", "s2", "s4", "m1", "m5"]);
+    }
+
+    #[test]
+    fn effects_that_do_not_pass_keep_their_order() {
+        let mut queue = LaneQueue::default();
+        // A soon op behind a maintenance resync waits for it; a passing fetch does not.
+        queue.push(resync(1));
+        queue.push(op(2));
+        queue.push(body(3, Maintenance));
+        queue.push(resync(4));
+        queue.push(body(5, Soon));
+        assert_eq!(drain(&mut queue), ["s5", "resync1", "op2", "m3", "resync4"]);
     }
 
     #[test]
     fn user_fetches_go_first_and_other_effects_keep_their_order() {
         let mut queue = LaneQueue::default();
-        queue.push(tick(10));
-        queue.push(body(1, true));
-        queue.push(tick(20));
-        queue.push(body(2, false));
-        queue.push(tick(30));
-        queue.push(body(3, false));
-        queue.push(body(4, true));
-        let order: Vec<_> = std::iter::from_fn(|| queue.pop())
-            .map(|effect| match effect {
-                Effect::FetchBody {
-                    uid, background, ..
-                } => format!("{}{uid}", if background { "bg" } else { "fg" }),
-                Effect::ScheduleTick { at_ms } => format!("tick{at_ms}"),
-                other => format!("{other:?}"),
-            })
-            .collect();
+        queue.push(resync(10));
+        queue.push(body(1, Soon));
+        queue.push(resync(20));
+        queue.push(body(2, Interactive));
+        queue.push(resync(30));
+        queue.push(body(3, Interactive));
+        queue.push(body(4, Maintenance));
         assert_eq!(
-            order,
-            vec!["fg2", "fg3", "tick10", "tick20", "tick30", "bg1", "bg4"]
+            drain(&mut queue),
+            ["i2", "i3", "s1", "resync10", "resync20", "resync30", "m4"]
         );
     }
 
-    fn label(effect: Option<Effect>) -> Option<String> {
-        match effect? {
-            Effect::FetchBody {
-                uid, background, ..
-            } => Some(format!("{}{uid}", if background { "bg" } else { "fg" })),
-            other => Some(format!("{other:?}")),
-        }
-    }
-
     #[test]
-    fn a_user_fetch_promotes_the_queued_pre_load_of_its_message() {
+    fn a_user_fetch_promotes_the_queued_pre_load_of_its_message_in_place() {
         let mut queue = LaneQueue::default();
-        assert_eq!(queue.push(body(1, true)), 0);
-        assert_eq!(queue.push(tick(10)), 0);
-        assert_eq!(queue.push(body(2, true)), 0);
-        // The pre-load of UID 2 is dropped (it owes an empty result) and the fetch goes first.
-        assert_eq!(queue.push(body(2, false)), 1);
-        let order: Vec<_> = std::iter::from_fn(|| label(queue.pop())).collect();
-        assert_eq!(order, vec!["fg2", "ScheduleTick { at_ms: 10 }", "bg1"]);
+        assert_eq!(queue.push(body(1, Soon)), 0);
+        assert_eq!(queue.push(body(5, Interactive)), 0);
+        assert_eq!(queue.push(resync(10)), 0);
+        assert_eq!(queue.push(body(2, Maintenance)), 0);
+        // The new fetch of UID 2 is dropped (it owes an empty result); the queued one keeps its
+        // place and becomes interactive, behind UID 5, which was interactive before it.
+        assert_eq!(queue.push(body(2, Interactive)), 1);
+        // A lower class never lowers it.
+        assert_eq!(queue.push(body(2, Bulk)), 1);
+        assert_eq!(drain(&mut queue), ["i5", "i2", "s1", "resync10"]);
+        // Raised to the higher of the two, in place: UID 3 stays ahead of UID 4.
+        queue.push(body(3, Maintenance));
+        queue.push(body(4, Soon));
+        assert_eq!(queue.push(body(3, Soon)), 1);
+        assert_eq!(drain(&mut queue), ["s3", "s4"]);
     }
 
     #[test]
     fn a_lane_keeps_one_fetch_per_message() {
         let mut queue = LaneQueue::default();
-        assert_eq!(queue.push(body(1, false)), 0);
-        // A second fetch of a message queued in the foreground, in either tier, is dropped.
-        assert_eq!(queue.push(body(1, false)), 1);
-        assert_eq!(queue.push(body(1, true)), 1);
-        assert_eq!(queue.push(body(2, true)), 0);
-        assert_eq!(queue.push(body(2, true)), 1);
-        assert_eq!(label(queue.pop()).as_deref(), Some("fg1"));
+        assert_eq!(queue.push(body(1, Interactive)), 0);
+        assert_eq!(queue.push(body(1, Interactive)), 1);
+        assert_eq!(queue.push(body(1, Soon)), 1);
+        assert_eq!(queue.push(body(2, Soon)), 0);
+        assert_eq!(queue.push(body(2, Soon)), 1);
+        assert_eq!(label(queue.pop()).as_deref(), Some("i1"));
         // UID 1 runs: its `BodyFetched` answers a fetch of it pushed meanwhile.
-        assert_eq!(queue.push(body(1, false)), 1);
-        assert_eq!(queue.push(body(1, true)), 1);
+        assert_eq!(queue.push(body(1, Interactive)), 1);
+        assert_eq!(queue.push(body(1, Soon)), 1);
         queue.finish();
         // Once it has run, a new fetch of it is queued again.
-        assert_eq!(queue.push(body(1, false)), 0);
-        assert_eq!(label(queue.pop()).as_deref(), Some("fg1"));
+        assert_eq!(queue.push(body(1, Interactive)), 0);
+        assert_eq!(label(queue.pop()).as_deref(), Some("i1"));
         queue.finish();
-        assert_eq!(label(queue.pop()).as_deref(), Some("bg2"));
+        assert_eq!(label(queue.pop()).as_deref(), Some("s2"));
         // The pre-load that runs answers the user's fetch too.
-        assert_eq!(queue.push(body(2, false)), 1);
+        assert_eq!(queue.push(body(2, Interactive)), 1);
         queue.finish();
         assert_eq!(label(queue.pop()), None);
     }
@@ -1077,15 +1422,15 @@ mod tests {
     #[test]
     fn fetches_of_one_message_from_two_places_are_not_duplicates() {
         let mut queue = LaneQueue::default();
-        assert_eq!(queue.push(body(1, true)), 0);
-        let moved = match body(1, false) {
+        assert_eq!(queue.push(body(1, Soon)), 0);
+        let moved = match body(1, Interactive) {
             Effect::FetchBody {
                 account,
                 message,
                 imap,
                 uid_validity,
                 uid,
-                background,
+                class,
                 ..
             } => Effect::FetchBody {
                 account,
@@ -1094,12 +1439,497 @@ mod tests {
                 imap,
                 uid_validity,
                 uid,
-                background,
+                class,
             },
             other => other,
         };
         assert_eq!(queue.push(moved), 0);
-        let order: Vec<_> = std::iter::from_fn(|| label(queue.pop())).collect();
-        assert_eq!(order, vec!["fg1", "bg1"]);
+        assert_eq!(drain(&mut queue), ["i1", "s1"]);
+    }
+
+    #[test]
+    fn the_oldest_candidate_runs_after_eight_picks_that_passed_it_over() {
+        assert_eq!(AGEING, 8);
+        let mut queue = LaneQueue::default();
+        queue.push(older(1));
+        for uid in 1..=12 {
+            queue.push(body(uid, Interactive));
+        }
+        let order = drain(&mut queue);
+        let expected: Vec<String> = (1..=8)
+            .map(|uid| format!("i{uid}"))
+            .chain(["older1".to_owned()])
+            .chain((9..=12).map(|uid| format!("i{uid}")))
+            .collect();
+        assert_eq!(order, expected);
+        // A pick of the oldest candidate resets the count.
+        let mut queue = LaneQueue::default();
+        queue.push(older(1));
+        queue.push(older(2));
+        for uid in 1..=10 {
+            queue.push(body(uid, Soon));
+        }
+        let order = drain(&mut queue);
+        assert_eq!(order[8], "older1");
+        assert_eq!(
+            &order[..8],
+            ["s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8"]
+        );
+        assert_eq!(&order[9..], ["s9", "s10", "older2"]);
+        // Ageing chooses among candidates only: a waiting op never passes the resync before it.
+        let mut queue = LaneQueue::default();
+        queue.push(resync(1));
+        queue.push(op(2));
+        for uid in 1..=9 {
+            queue.push(body(uid, Interactive));
+        }
+        let order = drain(&mut queue);
+        let resync_at = order.iter().position(|l| l == "resync1").unwrap();
+        let op_at = order.iter().position(|l| l == "op2").unwrap();
+        assert_eq!(resync_at, 8);
+        assert!(op_at > resync_at);
+    }
+
+    #[test]
+    fn drop_preloads_removes_queued_soon_or_lower_fetches_and_reports_each() {
+        let mut queue = LaneQueue::default();
+        queue.push(body(1, Soon));
+        queue.push(body(2, Maintenance));
+        queue.push(body(3, Interactive));
+        queue.push(body(4, Soon));
+        queue.push(resync(10));
+        // UID 5 runs: a drop does not stop it.
+        queue.push(body(5, Soon));
+        let mut ran = Vec::new();
+        while let Some(effect) = queue.pop() {
+            let label = label(Some(effect)).unwrap();
+            let is_five = label == "s5";
+            ran.push(label);
+            if is_five {
+                break;
+            }
+            queue.finish();
+        }
+        assert_eq!(ran, ["i3", "s1", "s4", "s5"]);
+        // Left: m2, resync10. A promoted fetch stays; a fetch of another message stays.
+        queue.push(body(6, Soon));
+        queue.push(body(6, Interactive));
+        queue.push(body(7, Soon));
+        // Drops UID 2 (maintenance), not UID 5 (running), not UID 6 (interactive), not UID 8
+        // (not queued): two removed, plus the drop itself, each owes an empty result.
+        assert_eq!(queue.push(drop_preloads(&[2, 5, 6, 8, 7])), 3);
+        queue.finish();
+        assert_eq!(drain(&mut queue), ["i6", "resync10"]);
+        // A fetch of another account is not touched.
+        let mut queue = LaneQueue::default();
+        let other = match body(1, Soon) {
+            Effect::FetchBody {
+                message,
+                path,
+                imap,
+                uid_validity,
+                uid,
+                class,
+                ..
+            } => Effect::FetchBody {
+                account: AccountId::from_uuid(uuid::Uuid::from_u128(2)),
+                message,
+                path,
+                imap,
+                uid_validity,
+                uid,
+                class,
+            },
+            other => other,
+        };
+        queue.push(other);
+        assert_eq!(queue.push(drop_preloads(&[1])), 1);
+        assert_eq!(drain(&mut queue), ["s1"]);
+    }
+
+    fn envelopes(n: u128, class: EffectClass) -> Effect {
+        Effect::FetchEnvelopes {
+            account: account(),
+            mailbox: app_core::MailboxId::from_uuid(uuid::Uuid::from_u128(n)),
+            path: format!("M{n}"),
+            imap: imap(),
+            uid_validity: Some(1),
+            since_uid: Some(1),
+            limit: 500,
+            class,
+        }
+    }
+
+    fn promote(n: u128) -> Effect {
+        Effect::PromoteEnvelopes {
+            account: account(),
+            mailbox: app_core::MailboxId::from_uuid(uuid::Uuid::from_u128(n)),
+        }
+    }
+
+    fn envelopes_label(effect: Option<Effect>) -> Option<String> {
+        Some(match effect? {
+            Effect::FetchEnvelopes { path, class, .. } => format!("{path}:{class:?}"),
+            other => label(Some(other))?,
+        })
+    }
+
+    #[test]
+    fn promote_envelopes_raises_the_queued_fetch_of_its_mailbox_so_it_passes() {
+        let mut queue = LaneQueue::default();
+        queue.push(older(1));
+        queue.push(envelopes(1, Maintenance));
+        queue.push(envelopes(2, Maintenance));
+        queue.push(envelopes(3, Maintenance));
+        // Never queued: it owes an empty result itself.
+        assert_eq!(queue.push(promote(3)), 1);
+        let raised = queue
+            .queued
+            .iter()
+            .find(|q| matches!(&q.effect, Effect::FetchEnvelopes { path, .. } if path == "M3"));
+        let raised = raised.map(|q| (q.class, q.passes));
+        assert_eq!(raised, Some((Interactive, true)));
+        let order: Vec<String> = std::iter::from_fn(|| {
+            let next = envelopes_label(queue.pop());
+            queue.finish();
+            next
+        })
+        .collect();
+        assert_eq!(
+            order,
+            [
+                "M3:Interactive",
+                "older1",
+                "M1:Maintenance",
+                "M2:Maintenance"
+            ]
+        );
+    }
+
+    #[test]
+    fn promote_envelopes_leaves_a_running_fetch_and_other_mailboxes_alone() {
+        let mut queue = LaneQueue::default();
+        queue.push(envelopes(1, Maintenance));
+        queue.push(envelopes(2, Maintenance));
+        // M1 runs on the shared connection: nothing is queued for it to raise.
+        assert_eq!(
+            envelopes_label(queue.pop()).as_deref(),
+            Some("M1:Maintenance")
+        );
+        assert_eq!(queue.push(promote(1)), 1);
+        assert_eq!(queue.push(promote(9)), 1);
+        queue.finish();
+        let left: Vec<(EffectClass, bool)> =
+            queue.queued.iter().map(|q| (q.class, q.passes)).collect();
+        assert_eq!(left, [(Maintenance, false)]);
+    }
+
+    #[test]
+    fn only_interactive_effects_that_pass_go_to_the_connection_for_the_user() {
+        let send = Effect::SmtpSend {
+            draft: app_core::DraftId::from_uuid(uuid::Uuid::from_u128(1)),
+            account: account(),
+            smtp: app_core::SmtpLogin {
+                login: "me@example.com".into(),
+                server: imap().server,
+                secret: SecretRef::for_account(account()),
+                trusted: Vec::new(),
+            },
+            message: Box::new(app_core::OutgoingMessage {
+                from: app_core::Addr {
+                    name: None,
+                    email: "me@example.com".into(),
+                },
+                to: Vec::new(),
+                cc: Vec::new(),
+                bcc: Vec::new(),
+                subject: "S".into(),
+                body_text: "B".into(),
+                message_id: "m@x".into(),
+                in_reply_to: None,
+                references: Vec::new(),
+                date_ms: 1,
+                quote: None,
+                attachments: Vec::new(),
+            }),
+            sent_copy: None,
+        };
+        assert_eq!(send.class(), Interactive);
+        let mut queue = LaneQueue::default();
+        queue.push(send);
+        queue.push(op(1));
+        queue.push(resync(1));
+        queue.push(older(1));
+        queue.push(body(1, Soon));
+        queue.push(envelopes(1, Maintenance));
+        queue.push(body(2, Interactive));
+        queue.push(envelopes(2, Interactive));
+        let mut beside = Vec::new();
+        while let Some(effect) = queue.pop_beside(|_| true) {
+            beside.push(envelopes_label(Some(effect)).unwrap_or_default());
+            queue.finish_beside();
+        }
+        // Writes, the send, ordered reads and lower classes stay for the shared connection.
+        assert_eq!(beside, ["i2", "M2:Interactive"]);
+        assert_eq!(queue.queued.len(), 6);
+        // A backend without the connection takes none.
+        queue.push(body(3, Interactive));
+        assert!(queue.pop_beside(|_| false).is_none());
+    }
+
+    #[test]
+    fn a_body_on_the_connection_for_the_user_is_fetched_once_and_a_declined_one_goes_first() {
+        let mut queue = LaneQueue::default();
+        queue.push(resync(1));
+        queue.push(body(1, Interactive));
+        assert_eq!(label(queue.pop_beside(|_| true)).as_deref(), Some("i1"));
+        // While it runs there, a fetch of it is dropped.
+        assert_eq!(queue.push(body(1, Soon)), 1);
+        assert_eq!(queue.push(body(1, Interactive)), 1);
+        // Declined: queued again, first, and owes no empty result.
+        queue.finish_beside();
+        assert_eq!(queue.requeue(body(1, Interactive)), 0);
+        queue.push(body(2, Interactive));
+        assert_eq!(drain(&mut queue), ["i1", "i2", "resync1"]);
+        // Declined while the same body was asked for again meanwhile on the shared side.
+        queue.push(body(3, Interactive));
+        assert_eq!(label(queue.pop()).as_deref(), Some("i3"));
+        assert_eq!(queue.requeue(body(3, Interactive)), 1);
+    }
+
+    /// Runs shared effects and interactive body fetches beside, each held until its gate
+    /// opens; every result is one `Tick` tagged by the effect (shared 1, beside 2, a body on
+    /// the shared connection 3).
+    #[derive(Default)]
+    struct Gated {
+        shared_started: tokio::sync::Notify,
+        shared_go: tokio::sync::Notify,
+        beside_started: tokio::sync::Notify,
+        beside_go: tokio::sync::Notify,
+        /// Decline every beside effect once its gate opens (its connection is refused).
+        decline: bool,
+        ran: std::sync::Mutex<Vec<&'static str>>,
+    }
+
+    impl crate::backend::Backend for Gated {
+        fn name(&self) -> &'static str {
+            "gated"
+        }
+
+        fn load_state(
+            &self,
+        ) -> crate::backend::BoxFuture<'_, Result<Option<app_core::AppState>, crate::SyncError>>
+        {
+            Box::pin(async { Ok(None) })
+        }
+
+        fn execute(
+            &self,
+            effect: Effect,
+        ) -> crate::backend::BoxFuture<'_, Result<Vec<app_core::Event>, crate::SyncError>> {
+            Box::pin(async move {
+                self.ran.lock().unwrap().push(effect.name());
+                if matches!(effect, Effect::FetchBody { .. }) {
+                    return Ok(vec![app_core::Event::Tick { now_ms: 3 }]);
+                }
+                self.shared_started.notify_one();
+                self.shared_go.notified().await;
+                Ok(vec![app_core::Event::Tick { now_ms: 1 }])
+            })
+        }
+
+        fn runs_beside(&self, effect: &Effect) -> bool {
+            matches!(effect, Effect::FetchBody { .. })
+        }
+
+        fn execute_beside(
+            &self,
+            effect: Effect,
+        ) -> crate::backend::BoxFuture<'_, crate::backend::Beside> {
+            Box::pin(async move {
+                self.ran.lock().unwrap().push("beside");
+                self.beside_started.notify_one();
+                self.beside_go.notified().await;
+                if self.decline {
+                    return Err(Box::new(effect));
+                }
+                Ok(Ok(vec![app_core::Event::Tick { now_ms: 2 }]))
+            })
+        }
+    }
+
+    type Done = tokio::sync::mpsc::UnboundedReceiver<Vec<app_core::Event>>;
+
+    fn start(
+        backend: &std::sync::Arc<Gated>,
+    ) -> (
+        tokio::sync::mpsc::UnboundedSender<Effect>,
+        Done,
+        tokio::task::JoinHandle<()>,
+    ) {
+        let (work, rx) = tokio::sync::mpsc::unbounded_channel();
+        let (done, results) = tokio::sync::mpsc::unbounded_channel();
+        let worker = tokio::spawn(super::worker(
+            std::sync::Arc::clone(backend) as std::sync::Arc<dyn crate::backend::Backend>,
+            std::sync::Arc::new(crate::clock::SystemClock),
+            rx,
+            done,
+        ));
+        (work, results, worker)
+    }
+
+    fn tags(results: &mut Done) -> Vec<i64> {
+        std::iter::from_fn(|| results.try_recv().ok())
+            .map(|events| match events.as_slice() {
+                [app_core::Event::Tick { now_ms }] => *now_ms,
+                // An empty result (a dropped effect) or anything else: no tag.
+                _ => 0,
+            })
+            .collect()
+    }
+
+    async fn settle() {
+        for _ in 0..50 {
+            tokio::task::yield_now().await;
+        }
+    }
+
+    /// A shared step that ends while a read runs beside reports after that read (the modseq
+    /// rule, pending flags, FLOW-9's early fetch), and each reports once.
+    async fn shared_result_waits_for_the_read_beside(shared: Effect) {
+        let backend = std::sync::Arc::new(Gated::default());
+        let (work, mut results, worker) = start(&backend);
+        work.send(shared).unwrap();
+        backend.shared_started.notified().await;
+        work.send(body(1, Interactive)).unwrap();
+        backend.beside_started.notified().await;
+        // The shared step ends first: its result is held.
+        backend.shared_go.notify_one();
+        settle().await;
+        assert_eq!(tags(&mut results), Vec::<i64>::new());
+        // A shared effect queued meanwhile waits for the held one.
+        work.send(older(7)).unwrap();
+        settle().await;
+        assert_eq!(backend.ran.lock().unwrap().len(), 2);
+        backend.beside_go.notify_one();
+        settle().await;
+        assert_eq!(tags(&mut results), [2, 1]);
+        backend.shared_go.notify_one();
+        drop(work);
+        worker.await.unwrap();
+        assert_eq!(tags(&mut results), [1]);
+    }
+
+    #[tokio::test]
+    async fn a_resync_that_ends_during_a_read_beside_reports_after_it() {
+        shared_result_waits_for_the_read_beside(resync(1)).await;
+    }
+
+    #[tokio::test]
+    async fn a_remote_op_that_ends_during_a_read_beside_reports_after_it() {
+        shared_result_waits_for_the_read_beside(op(1)).await;
+    }
+
+    #[tokio::test]
+    async fn a_read_beside_that_ends_first_reports_at_once_and_holds_nothing() {
+        let backend = std::sync::Arc::new(Gated::default());
+        let (work, mut results, worker) = start(&backend);
+        work.send(resync(1)).unwrap();
+        backend.shared_started.notified().await;
+        work.send(body(1, Interactive)).unwrap();
+        backend.beside_started.notified().await;
+        backend.beside_go.notify_one();
+        settle().await;
+        assert_eq!(tags(&mut results), [2]);
+        backend.shared_go.notify_one();
+        drop(work);
+        worker.await.unwrap();
+        assert_eq!(tags(&mut results), [1]);
+    }
+
+    #[tokio::test]
+    async fn a_read_beside_that_started_first_still_reports_before_the_shared_step() {
+        // FLOW-9's order: the early fetch starts beside, then the listing on the shared slot.
+        let backend = std::sync::Arc::new(Gated::default());
+        let (work, mut results, worker) = start(&backend);
+        work.send(body(1, Interactive)).unwrap();
+        backend.beside_started.notified().await;
+        work.send(resync(1)).unwrap();
+        backend.shared_started.notified().await;
+        backend.shared_go.notify_one();
+        settle().await;
+        assert_eq!(tags(&mut results), Vec::<i64>::new());
+        backend.beside_go.notify_one();
+        drop(work);
+        worker.await.unwrap();
+        assert_eq!(tags(&mut results), [2, 1]);
+    }
+
+    fn declining() -> std::sync::Arc<Gated> {
+        std::sync::Arc::new(Gated {
+            decline: true,
+            ..Gated::default()
+        })
+    }
+
+    #[tokio::test]
+    async fn a_read_declined_while_the_shared_result_is_held_reports_before_it() {
+        let backend = declining();
+        let (work, mut results, worker) = start(&backend);
+        work.send(resync(1)).unwrap();
+        backend.shared_started.notified().await;
+        work.send(body(1, Interactive)).unwrap();
+        backend.beside_started.notified().await;
+        backend.shared_go.notify_one();
+        settle().await;
+        assert_eq!(tags(&mut results), Vec::<i64>::new());
+        // Declined: it runs next on the shared connection, then the held result reports.
+        backend.beside_go.notify_one();
+        drop(work);
+        worker.await.unwrap();
+        assert_eq!(tags(&mut results), [3, 1]);
+        assert_eq!(
+            *backend.ran.lock().unwrap(),
+            ["resync_flags", "beside", "fetch_body"]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_read_declined_while_the_shared_step_runs_reports_before_it() {
+        let backend = declining();
+        let (work, mut results, worker) = start(&backend);
+        work.send(resync(1)).unwrap();
+        backend.shared_started.notified().await;
+        work.send(body(1, Interactive)).unwrap();
+        backend.beside_started.notified().await;
+        // Declined first; a shared effect queued meanwhile waits behind it.
+        backend.beside_go.notify_one();
+        work.send(older(7)).unwrap();
+        settle().await;
+        assert_eq!(tags(&mut results), Vec::<i64>::new());
+        backend.shared_go.notify_one();
+        settle().await;
+        assert_eq!(tags(&mut results), [3, 1]);
+        backend.shared_go.notify_one();
+        drop(work);
+        worker.await.unwrap();
+        assert_eq!(tags(&mut results), [1]);
+        assert_eq!(
+            *backend.ran.lock().unwrap(),
+            ["resync_flags", "beside", "fetch_body", "fetch_older"]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_read_declined_with_the_shared_connection_free_goes_back_to_the_queue() {
+        let backend = declining();
+        let (work, mut results, worker) = start(&backend);
+        work.send(body(1, Interactive)).unwrap();
+        backend.beside_started.notified().await;
+        backend.beside_go.notify_one();
+        drop(work);
+        worker.await.unwrap();
+        assert_eq!(tags(&mut results), [3]);
+        assert_eq!(*backend.ran.lock().unwrap(), ["beside", "fetch_body"]);
     }
 }

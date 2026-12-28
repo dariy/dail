@@ -15,7 +15,10 @@ use crate::ids::{AccountId, ApprovalId, DraftId, MailboxId, MessageId, OpId, Thr
 use crate::mailbox::{FolderKey, Mailbox};
 use crate::message::{Envelope, Thread};
 use crate::ops::PendingOp;
+use crate::shared::SharedMap;
 
+// The collections that grow with the mail are `SharedMap`s: a clone shares them until one side writes
+// (ADR 0019). Not in the doc comment, which is part of the wire schema's hash (`ipc::wire_schema`).
 /// The whole application state. `Clone + Serialize`, no interior mutability.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AppState {
@@ -24,9 +27,9 @@ pub struct AppState {
     /// Mailboxes of all accounts, as last listed by their servers.
     pub mailboxes: IndexMap<MailboxId, Mailbox>,
     /// Cached message envelopes of all mailboxes (metadata only; bodies are blobs in the store).
-    pub messages: IndexMap<MessageId, Envelope>,
+    pub messages: SharedMap<MessageId, Envelope>,
     /// Conversations over `messages`.
-    pub threads: IndexMap<ThreadId, Thread>,
+    pub threads: SharedMap<ThreadId, Thread>,
     /// Messages being written, oldest first.
     #[serde(default)]
     pub drafts: IndexMap<DraftId, Draft>,
@@ -67,6 +70,45 @@ pub struct AppState {
 }
 
 impl AppState {
+    /// Whether this state may differ from `published`, a clone taken of it earlier: what a
+    /// session asks before it publishes (ADR 0019). `messages` and `threads` count as changed
+    /// once they were written to, whatever was written; no entry is compared. The other fields
+    /// are small and compare by value.
+    pub fn changed_since(&self, published: &Self) -> bool {
+        // Every field is named, so that a new one has to be placed here.
+        let Self {
+            accounts,
+            mailboxes,
+            messages,
+            threads,
+            drafts,
+            outbox,
+            approvals,
+            devices,
+            view,
+            settings,
+            status,
+            update,
+            synced,
+            link,
+            revision: _,
+        } = self;
+        !messages.ptr_eq(&published.messages)
+            || !threads.ptr_eq(&published.threads)
+            || *view != published.view
+            || *status != published.status
+            || *accounts != published.accounts
+            || *mailboxes != published.mailboxes
+            || *drafts != published.drafts
+            || *outbox != published.outbox
+            || *approvals != published.approvals
+            || *devices != published.devices
+            || *settings != published.settings
+            || *update != published.update
+            || *synced != published.synced
+            || *link != published.link
+    }
+
     /// Whether a cached message is an unsent draft: flagged `\Draft`, or held in its account's
     /// Drafts mailbox (MISC-44).
     pub fn is_draft(&self, envelope: &Envelope) -> bool {
@@ -151,6 +193,10 @@ pub struct ViewState {
     /// thread opens.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub expanded: BTreeMap<MessageId, bool>,
+    /// Messages of the open thread the reader shows from their plain-text version
+    /// (`show_body_as`); the others show their HTML version. Cleared when another thread opens.
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub plain_text: BTreeSet<MessageId>,
     /// The search whose results the thread list shows instead of `mailbox` (`set_search`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub search: Option<String>,
@@ -212,6 +258,17 @@ impl SettingsSection {
         Self::Accounts,
         Self::About,
     ];
+}
+
+/// Which version of a message's body the reader shows (`show_body_as`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum BodyFormat {
+    /// The HTML version, as headings, lists, tables and links; never its styles or remote images.
+    #[default]
+    Html,
+    /// The plain-text version.
+    Plain,
 }
 
 /// A pane of the main window.
@@ -341,6 +398,7 @@ impl ViewState {
         if self.thread.is_some_and(|id| !thread_exists(&id)) {
             self.thread = None;
             self.expanded.clear();
+            self.plain_text.clear();
         }
         *self != before
     }

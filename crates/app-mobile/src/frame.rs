@@ -456,13 +456,28 @@ pub struct ReaderMessage {
     pub toggle: ActionId,
     /// The start of the text, for a collapsed message.
     pub snippet: String,
-    /// The body as blocks, once downloaded (expanded messages only): an HTML body's document,
-    /// or the plain text's paragraphs with its signature and quote folded.
+    /// The key of the body's blocks, once downloaded (expanded messages only; FLOW-15). It names
+    /// one exact list of blocks, their action IDs included: another list, or the same one built
+    /// again after it left the screen, gets another key, and a key is never given again. The app
+    /// keeps the blocks it was sent by key and draws them while a frame names the key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body_key: Option<String>,
+    /// The body as blocks (an HTML body's document, or the plain text's paragraphs with its
+    /// signature and quote folded), only in the first frame that names its `body_key` (and after
+    /// `missing_bodies`): a frame without a change carries none. An app that does not hold the
+    /// blocks of a `body_key` sends `missing_bodies`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub body: Option<Vec<DocBlock>>,
-    /// Why the body is missing (`Loading…`, a download error).
+    /// Why the body is missing (FLOW-16): nothing for its first 300 ms, then `Loading…` for at
+    /// least 400 ms; *Waiting for the connection* while its account is offline; a download error
+    /// that says a pull down tries again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
+    /// The message is expanded and its body is not drawn (FLOW-16): the app draws a placeholder
+    /// of at least one height under the header, holding `status` if any, so the card keeps its
+    /// place while the body loads.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub placeholder: bool,
     /// Its attachments.
     pub attachments: Vec<Attachment>,
     /// *Save all*, with two attachments or more.

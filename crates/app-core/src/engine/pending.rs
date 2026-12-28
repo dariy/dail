@@ -110,27 +110,35 @@ impl Engine {
                         matches!(&other.op, RemoteOp::SetFlag { flag: f, messages: m, .. }
                             if f == flag && m.contains(message))
                     });
-                    if let Some(envelope) = self.state.messages.get_mut(message) {
-                        if !later && flag.get(&envelope.flags) == *value {
-                            flag.set(&mut envelope.flags, !*value);
-                            reverted.push(*message);
-                            changes.messages.insert(*message);
-                        }
-                        push_unique(&mut resync, envelope.mailbox);
+                    let Some(envelope) = self.state.messages.get(message) else {
+                        continue;
+                    };
+                    push_unique(&mut resync, envelope.mailbox);
+                    if !later
+                        && flag.get(&envelope.flags) == *value
+                        && let Some(envelope) = self.state.messages.get_mut(message)
+                    {
+                        flag.set(&mut envelope.flags, !*value);
+                        reverted.push(*message);
+                        changes.messages.insert(*message);
                     }
                 }
             }
             RemoteOp::Move { messages, .. } => {
                 for message in messages {
                     let pending = self.move_pending(*message);
-                    if let Some(envelope) = self.state.messages.get_mut(message) {
-                        if !pending && envelope.moved_to.is_some() {
-                            envelope.moved_to = None;
-                            reverted.push(*message);
-                            changes.messages.insert(*message);
-                            changes.threads.insert(envelope.thread);
-                        }
-                        push_unique(&mut resync, envelope.mailbox);
+                    let Some(envelope) = self.state.messages.get(message) else {
+                        continue;
+                    };
+                    push_unique(&mut resync, envelope.mailbox);
+                    if !pending
+                        && envelope.moved_to.is_some()
+                        && let Some(envelope) = self.state.messages.get_mut(message)
+                    {
+                        envelope.moved_to = None;
+                        reverted.push(*message);
+                        changes.messages.insert(*message);
+                        changes.threads.insert(envelope.thread);
                     }
                 }
             }

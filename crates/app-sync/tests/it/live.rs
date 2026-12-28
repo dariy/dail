@@ -23,7 +23,7 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
 
 #[derive(Default)]
-struct TestSecrets {
+pub(crate) struct TestSecrets {
     entries: Mutex<BTreeMap<SecretRef, Secret>>,
     broken: bool,
 }
@@ -51,7 +51,7 @@ impl SecretStore for TestSecrets {
 }
 
 /// Accepts exactly one password and records the logins it was asked to check.
-struct TestVerifier {
+pub(crate) struct TestVerifier {
     password: &'static str,
     calls: Mutex<Vec<(String, String)>>,
 }
@@ -79,21 +79,21 @@ impl AccountVerifier for TestVerifier {
     }
 }
 
-fn scratch(name: &str) -> PathBuf {
+pub(crate) fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("dail-sync-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
 
-fn verifier() -> Arc<TestVerifier> {
+pub(crate) fn verifier() -> Arc<TestVerifier> {
     Arc::new(TestVerifier {
         password: "app-password",
         calls: Mutex::new(Vec::new()),
     })
 }
 
-fn add(password: &str) -> Command {
+pub(crate) fn add(password: &str) -> Command {
     Command::AddAccount {
         preset: ProviderPreset::Gmail,
         email: "me@gmail.com".into(),
@@ -531,7 +531,12 @@ async fn list_mailboxes_with_a_wrong_password_is_a_sync_failure() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
-fn fetch(path: &str, uid_validity: Option<u32>, since_uid: Option<u32>, limit: u32) -> Effect {
+pub(crate) fn fetch(
+    path: &str,
+    uid_validity: Option<u32>,
+    since_uid: Option<u32>,
+    limit: u32,
+) -> Effect {
     let id = AccountId::from_uuid(uuid::Uuid::from_u128(1));
     Effect::FetchEnvelopes {
         account: id,
@@ -550,6 +555,7 @@ fn fetch(path: &str, uid_validity: Option<u32>, since_uid: Option<u32>, limit: u
         uid_validity,
         since_uid,
         limit,
+        class: app_core::EffectClass::Maintenance,
     }
 }
 
@@ -882,7 +888,7 @@ async fn resync_flags_and_fetch_body_into_the_blob_store() {
         imap: login.clone(),
         uid_validity,
         uid,
-        background: false,
+        class: app_core::EffectClass::Interactive,
     };
     let events = backend.execute(body(5, 7)).await.unwrap();
     let [
@@ -937,7 +943,7 @@ impl app_sync::Clock for ManualClock {
 }
 
 /// The commands of `log` from line `from` on that start with `verb`.
-fn sent(log: &[String], from: usize, verb: &str) -> usize {
+pub(crate) fn sent(log: &[String], from: usize, verb: &str) -> usize {
     log[from..]
         .iter()
         .filter(|line| line.split(' ').next() == Some(verb))
@@ -977,7 +983,7 @@ async fn bodies_of_one_mailbox_in_a_row_skip_the_noop_and_the_examine() {
         imap: login.clone(),
         uid_validity,
         uid,
-        background: false,
+        class: app_core::EffectClass::Interactive,
     };
     let fetched = |events: &[Event]| matches!(events, [Event::BodyFetched { .. }]);
 
@@ -2179,7 +2185,7 @@ async fn a_body_is_reported_while_the_index_is_blocked() {
             imap: login,
             uid_validity: 7,
             uid: 5,
-            background: false,
+            class: app_core::EffectClass::Interactive,
         }),
     )
     .await
@@ -2246,7 +2252,7 @@ async fn fetched_bodies_are_indexed_searched_and_dropped() {
             imap: login,
             uid_validity: 7,
             uid: 5,
-            background: false,
+            class: app_core::EffectClass::Interactive,
         })
         .await
         .unwrap();

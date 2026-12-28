@@ -302,11 +302,34 @@ async fn a_slow_server_delays_only_its_own_account() {
     session.shutdown().await.unwrap();
 }
 
+/// What a test's thread logs.
+#[derive(Clone, Default)]
+struct Log(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for Log {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 /// FLOW-2: the user opens a message whose pre-load waits in the lane. The open promotes it, the
 /// lane downloads each body once, and `flush` still returns (each dropped duplicate reported an
 /// empty result).
 #[tokio::test(start_paused = true)]
 async fn an_open_promotes_a_queued_pre_load_and_each_body_is_fetched_once() {
+    // `time_to_body` (FLOW-21): this test's tasks run on its thread, so it hears them all.
+    let log = Log::default();
+    let writer = log.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_ansi(false)
+        .with_writer(move || writer.clone())
+        .finish();
+    let _guard = tracing::subscriber::set_default(subscriber);
     let backend = Arc::new(RecordingBackend::default());
     let session = open(Arc::clone(&backend)).await;
     let receipt = session
@@ -342,7 +365,7 @@ async fn an_open_promotes_a_queued_pre_load_and_each_body_is_fetched_once() {
                 "date_ms": 1_699_000_000_000_i64 + i64::from(uid)})
         })
         .collect();
-    // The INBOX pre-loads its three unread bodies, newest (UID 3) first, in the background.
+    // The INBOX pre-loads its three unread bodies, newest (UID 3) first, as `maintenance`.
     session
         .ingest(event(
             json!({"event": "envelopes_fetched", "args": {"account": account,
@@ -370,21 +393,31 @@ async fn an_open_promotes_a_queued_pre_load_and_each_body_is_fetched_once() {
         .expect("flush waits for a dropped duplicate")
         .unwrap();
 
+    // Only the body the user waits for is timed: it left the lane, and its fetch took the
+    // backend's 10 ms.
+    let log = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
+    let timed: Vec<&str> = log.lines().filter(|l| l.contains("time_to_body")).collect();
+    let opened = state.threads[&oldest].messages[0].to_string();
+    assert_eq!(timed.len(), 2, "{timed:?}");
+    assert!(timed.iter().all(|line| line.contains(&opened)));
+    assert!(timed[0].contains("left the lane") && timed[0].contains("waited_ms="));
+    assert!(timed[1].contains("fetch ended") && timed[1].contains("took_ms="));
+
     let fetches: Vec<(u32, bool)> = backend
         .executed()
         .into_iter()
         .filter_map(|effect| match effect {
-            Effect::FetchBody {
-                uid, background, ..
-            } => Some((uid, background)),
+            Effect::FetchBody { uid, class, .. } => {
+                Some((uid, class == app_core::EffectClass::Interactive))
+            }
             _ => None,
         })
         .collect();
     let mut uids: Vec<u32> = fetches.iter().map(|(uid, _)| *uid).collect();
     let position = |wanted| uids.iter().position(|uid| *uid == wanted).unwrap();
     assert!(
-        fetches.contains(&(1, false)),
-        "the open is in the foreground: {fetches:?}"
+        fetches.contains(&(1, true)),
+        "the open is interactive: {fetches:?}"
     );
     assert!(
         position(1) < position(2),
@@ -589,4 +622,34 @@ async fn a_burst_of_commands_lets_a_result_in_after_eight() {
         last > 0 && last <= last_set,
         "the queued results came in during the burst: {order:?}"
     );
+}
+
+/// FLOW-19: an input that changes nothing publishes nothing, so it wakes no front end; one that
+/// does publishes once.
+#[tokio::test(start_paused = true)]
+async fn an_input_that_changes_nothing_wakes_no_subscriber() {
+    let session = open(Arc::default()).await;
+    let mut published = session.subscribe();
+    published.borrow_and_update();
+    for _ in 0..3 {
+        session
+            .submit(Command::GetSettings {}, Origin::Gui)
+            .await
+            .unwrap()
+            .unwrap();
+        session
+            .ingest(Event::NetworkChanged { metered: false })
+            .await
+            .unwrap();
+    }
+    assert!(!published.has_changed().unwrap());
+    session
+        .ingest(Event::NetworkChanged { metered: true })
+        .await
+        .unwrap();
+    session.flush().await.unwrap();
+    assert!(published.has_changed().unwrap());
+    assert!(published.borrow_and_update().status.metered);
+    assert!(!published.has_changed().unwrap());
+    session.shutdown().await.unwrap();
 }

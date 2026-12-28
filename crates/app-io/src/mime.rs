@@ -5,7 +5,7 @@
 //! Message content is untrusted: HTML is converted to plain text (scripts, styles and remote
 //! images are dropped; link targets are listed as footnotes), nothing is fetched.
 
-use app_core::document::Document;
+use app_core::document::{Block, Document};
 use app_core::{Addr, Flags, RemoteEnvelope};
 use mail_parser::{Address, HeaderValue, Message, MessageParser, MessagePart, MimeHeaders};
 use serde::Serialize;
@@ -193,13 +193,99 @@ pub fn draft_attachments(raw: &[u8]) -> Vec<(String, Vec<u8>)> {
     attachment_files(raw, &[]).unwrap_or_default()
 }
 
-/// [`parse_message`], plus the body as a [`Document`] for display: the HTML's, or the plain text read as
-/// paragraphs, headings and Markdown (`app_io::plain`), with its links numbered (MISC-28).
-pub fn parse_message_with_document(raw: &[u8]) -> (ParsedMessage, Option<Document>) {
+/// A body's documents for display, their links numbered.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Documents {
+    /// What a reader shows: the HTML version when it shows anything, since senders often leave amounts, links or
+    /// whole sections out of the plain text, else the plain text read as paragraphs, headings and Markdown
+    /// (`app_io::plain`, MISC-28). A calendar event sent in the message comes first. `None` without a body.
+    pub shown: Option<Document>,
+    /// The plain-text version, when the message has one and `shown` is the HTML version (MISC-59).
+    pub plain: Option<Document>,
+}
+
+/// [`parse_message`], plus the body as [`Documents`] for display.
+pub fn parse_message_with_documents(raw: &[u8]) -> (ParsedMessage, Documents) {
     parse(raw, true)
 }
 
-fn parse(raw: &[u8], with_document: bool) -> (ParsedMessage, Option<Document>) {
+/// The body as a [`Document`] made to be read on its own (`app_io::markdown`): [`Documents::shown`].
+pub fn readable_document(raw: &[u8]) -> Option<Document> {
+    documents(&MessageParser::default().parse(raw)?).shown
+}
+
+fn documents(message: &Message<'_>) -> Documents {
+    let html = html_blocks(message);
+    let has_html = !html.is_empty();
+    let body = body_part(message);
+    let mut plain = match &body {
+        // A message that is nothing but a calendar event has it as its text too.
+        BodyPart::Plain(text) if !text.starts_with("BEGIN:VCALENDAR") => {
+            Some(crate::plain::plain_document(text))
+        }
+        _ => None,
+    };
+    // Outlook's invitations and cancellations say when only in the calendar part.
+    let event = message
+        .parts
+        .iter()
+        .filter(|part| attachment_info(0, part).content_type == "text/calendar")
+        .filter(|part| {
+            !part
+                .content_disposition()
+                .is_some_and(|d| d.is_attachment())
+        })
+        .find_map(|part| crate::calendar::event_blocks(part.text_contents()?));
+    let shown = if has_html {
+        Some(Document { blocks: html })
+    } else {
+        plain.take().or_else(|| match &body {
+            BodyPart::Html(html) => Some(html_document(html)),
+            BodyPart::Plain(text) if event.is_none() => Some(crate::plain::plain_document(text)),
+            _ => None,
+        })
+    };
+    let mut shown = match event {
+        Some(mut blocks) => {
+            blocks.extend(shown.into_iter().flat_map(|document| document.blocks));
+            Some(Document { blocks })
+        }
+        None => shown,
+    };
+    if let Some(document) = &mut shown {
+        document.number_links();
+    }
+    Documents {
+        shown,
+        plain: plain.filter(|document| has_html && !document.blocks.is_empty()),
+    }
+}
+
+/// The blocks of the HTML version: every part of it, since Apple Mail splits the text around attachments and
+/// mailing lists add a plain-text footer. Empty if the message has no HTML that shows anything.
+fn html_blocks(message: &Message<'_>) -> Vec<Block> {
+    let parts: Vec<&MessagePart<'_>> = message
+        .html_body
+        .iter()
+        .filter_map(|&id| message.parts.get(usize::try_from(id).ok()?))
+        .filter(|part| part.is_text() || part.is_text_html())
+        .collect();
+    let mut shows = false;
+    let mut blocks = Vec::new();
+    for part in parts {
+        let text = part.text_contents().unwrap_or_default();
+        if part.is_text_html() {
+            let html = html_document(text).blocks;
+            shows |= !html.is_empty();
+            blocks.extend(html);
+        } else if attachment_info(0, part).content_type == "text/plain" {
+            blocks.extend(crate::plain::plain_document(text).blocks);
+        }
+    }
+    if shows { blocks } else { Vec::new() }
+}
+
+fn parse(raw: &[u8], with_documents: bool) -> (ParsedMessage, Documents) {
     let Some(message) = MessageParser::default().parse(raw) else {
         let empty = ParsedMessage {
             headers: HeaderSummary::default(),
@@ -207,26 +293,19 @@ fn parse(raw: &[u8], with_document: bool) -> (ParsedMessage, Option<Document>) {
             text_source: TextSource::None,
             attachments: Vec::new(),
         };
-        return (empty, None);
+        return (empty, Documents::default());
     };
     let headers = summarize_headers(raw);
-    let (text, text_source, document) = match body_part(&message) {
-        // Both kinds of body get a document for the readers that draw one (MISC-28); the text stays as it was for
-        // the CLI, MCP and search.
-        BodyPart::Plain(text) => {
-            let document = with_document.then(|| crate::plain::plain_document(&text));
-            (text, TextSource::Plain, document)
-        }
-        BodyPart::Html(html) => (
-            html_to_text(html).trim_end().to_owned(),
-            TextSource::Html,
-            with_document.then(|| {
-                let mut document = html_document(html);
-                document.number_links();
-                document
-            }),
-        ),
-        BodyPart::None => (String::new(), TextSource::None, None),
+    // The text prefers the plain-text part, for the CLI, MCP and search; the readers' documents the HTML.
+    let (text, text_source) = match body_part(&message) {
+        BodyPart::Plain(text) => (text, TextSource::Plain),
+        BodyPart::Html(html) => (html_to_text(html).trim_end().to_owned(), TextSource::Html),
+        BodyPart::None => (String::new(), TextSource::None),
+    };
+    let documents = if with_documents {
+        documents(&message)
+    } else {
+        Documents::default()
     };
     let attachments = message
         .attachments
@@ -242,7 +321,7 @@ fn parse(raw: &[u8], with_document: bool) -> (ParsedMessage, Option<Document>) {
         text_source,
         attachments,
     };
-    (parsed, document)
+    (parsed, documents)
 }
 
 /// The part a message's readable text comes from.

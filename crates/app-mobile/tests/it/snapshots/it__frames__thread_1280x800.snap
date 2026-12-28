@@ -242,7 +242,7 @@ expression: phone.frame()
         "expanded": true,
         "toggle": 33,
         "snippet": "Lunch at noon?",
-        "status": "Loading…",
+        "placeholder": true,
         "attachments": [],
         "links": [],
         "actions": [
@@ -547,5 +547,5 @@ expression: phone.frame()
     }
   },
   "back": true,
-  "next_tick_ms": 2000
+  "next_tick_ms": 300
 }

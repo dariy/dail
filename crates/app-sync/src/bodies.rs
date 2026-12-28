@@ -4,7 +4,9 @@
 //! bodies as references (`body: {state: "fetched", blob}`). [`attach_bodies`] reads each blob,
 //! parses it with `app_io::mime::parse_message` and puts the readable text and the attachment
 //! list into the message's `untrusted_content.body`; the blob reference is dropped. With
-//! `rich_body`, a body also comes as `document` (`app_core::document`), for display: the HTML's, or the plain text read as paragraphs and Markdown, links numbered (MISC-28).
+//! `rich_body`, a body also comes as `document` (`app_core::document`), for display: the HTML's, or the plain text read as
+//! paragraphs and Markdown, links numbered (MISC-28); a message sent in both versions also has its plain text as
+//! `plain_document` (MISC-59).
 //!
 //! The parse runs on a blocking thread, never on an async worker (FLOW-11). Its result is kept
 //! in the session's [`BodyCache`] by blob ID and `rich`: blobs are content-addressed, so an entry
@@ -213,18 +215,24 @@ async fn parsed(
 
 /// The receipt's body of the raw message `raw`, and its length as JSON (what the cache counts).
 fn parse(raw: &[u8], rich: bool) -> (Value, usize) {
-    let (parsed, document) = if rich {
-        app_io::mime::parse_message_with_document(raw)
+    let (parsed, documents) = if rich {
+        app_io::mime::parse_message_with_documents(raw)
     } else {
-        (app_io::mime::parse_message(raw), None)
+        (
+            app_io::mime::parse_message(raw),
+            app_io::mime::Documents::default(),
+        )
     };
     let mut body = json!({
         "text": parsed.text,
         "text_source": parsed.text_source,
         "attachments": parsed.attachments,
     });
-    if let Some(document) = document {
+    if let Some(document) = documents.shown {
         body["document"] = json!(document);
+    }
+    if let Some(document) = documents.plain {
+        body["plain_document"] = json!(document);
     }
     let mut counted = Counted(0);
     let bytes = match serde_json::to_writer(&mut counted, &body) {
