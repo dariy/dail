@@ -199,6 +199,49 @@ pub fn parse_message_with_document(raw: &[u8]) -> (ParsedMessage, Option<Documen
     parse(raw, true)
 }
 
+/// The body as a [`Document`] made to be read on its own (`app_io::markdown`): from the HTML part when it shows
+/// anything, since senders often leave amounts, links or whole sections out of the plain-text part, else from the
+/// plain text. A calendar event sent in the message comes first. Links of an HTML body are not numbered.
+pub fn readable_document(raw: &[u8]) -> Option<Document> {
+    let message = MessageParser::default().parse(raw)?;
+    let html = message
+        .html_body
+        .iter()
+        .filter_map(|&id| message.parts.get(usize::try_from(id).ok()?))
+        .filter(|part| part.is_text_html())
+        .find_map(|part| part.text_contents())
+        .map(html_document)
+        .filter(|document| !document.blocks.is_empty());
+    let body = html.or_else(|| match body_part(&message) {
+        BodyPart::Plain(text) => Some(crate::plain::plain_document(&text)),
+        BodyPart::Html(html) => Some(html_document(html)),
+        BodyPart::None => None,
+    });
+    // Outlook's invitations and cancellations say when only in the calendar part.
+    let event = message
+        .parts
+        .iter()
+        .filter(|part| attachment_info(0, part).content_type == "text/calendar")
+        .filter(|part| {
+            !part
+                .content_disposition()
+                .is_some_and(|d| d.is_attachment())
+        })
+        .find_map(|part| crate::calendar::event_blocks(part.text_contents()?));
+    match (event, body) {
+        (Some(mut blocks), body) => {
+            // A message that is nothing but the event has it as its text too.
+            let body = body.filter(|_| match body_part(&message) {
+                BodyPart::Plain(text) => !text.starts_with("BEGIN:VCALENDAR"),
+                _ => true,
+            });
+            blocks.extend(body.into_iter().flat_map(|document| document.blocks));
+            Some(Document { blocks })
+        }
+        (None, body) => body,
+    }
+}
+
 fn parse(raw: &[u8], with_document: bool) -> (ParsedMessage, Option<Document>) {
     let Some(message) = MessageParser::default().parse(raw) else {
         let empty = ParsedMessage {

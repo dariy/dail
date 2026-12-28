@@ -1581,10 +1581,22 @@ steps + final state with `insta` and checks that replaying twice is identical.
   `divRplyFwdMsg`/`appendonsend` and every sibling after it) and of signatures (`gmail_signature`, `moz-signature`, a
   top-level paragraph starting with a `--` line, at most 15 lines) become `fold{kind: quote|signature, blocks}`; a fold
   inside a fold is a plain quote. A table is kept only as a data table (2–8 columns, every cell one paragraph, no `role="presentation"`);
-  layout tables are flattened into their cells' blocks. Below 48 levels of nesting an element is reduced to its text.
+  layout tables are flattened into their cells' blocks, except rows of two or more short cells (`Total | $5.00`), which
+  stay rows; empty columns go, and a one-row table joins the table before it (receipts are often one table per line).
+  Below 144 levels of nesting (a list or a quote counts 5) an element is reduced to its text. What only CSS or position
+  says is kept where it changes the meaning (MISC-58): bold and struck-out styles, raised cents (`$39<sup>99</sup>` is
+  `$39.99`), a linked image without alt text (`[image]`), the number behind a `tel:` link that doesn't show it. Text of
+  no size, no opacity or a clipped height of 0 is dropped as hidden.
   An `<img src="cid:…">` becomes a span with `image` (the `Content-ID`) and the text `[alt]` (or `[image]`);
   `mime::inline_part(raw, cid)` returns that part's type and bytes. Corpus snapshots:
   `crates/app-io/tests/it/snapshots/*_document.snap`.
+- Markdown (`app_io::markdown::message_markdown(raw)`, `document_markdown(&Document)`, MISC-58): the body as CommonMark
+  plus GitHub tables and `~~`, without HTML or CSS. It is made from the HTML part if that shows anything, else from the
+  plain text (`mime::readable_document`; the readers and `parse_message` still prefer the plain text). The sender's text
+  is escaped, so it can't add markup, tags, links or images; links are references with their real targets listed at the
+  end (`[1]: <https://…>`); images are only named, never `![…](…)`; zero-width and direction-changing characters go. A
+  `text/calendar` part that isn't an attachment comes first as its title, status, time, place and organizer
+  (`app_io::calendar`), since Outlook's cancellations have no other text. No command returns it yet.
 - "Open original" (`app_io::original::original_html(raw)`): the HTML part sanitized with `ammonia` (scripts, styles,
   event handlers, forms, frames and all media removed; links only `http`/`https`/`mailto` with
   `rel="noopener noreferrer nofollow"`), or the text in an escaped `<pre>`, below escaped From/To/Cc/Subject, in a page

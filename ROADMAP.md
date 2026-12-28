@@ -1132,6 +1132,11 @@ English and French.
   while the sync runs); beyond 140 dp, when there is a conversation above, its peek shows and a release turns to it,
   as MISC-18 did from 80 dp. The pull past the end (next conversation) is unchanged. TalkBack and VoiceOver offer
   *Refresh* as a custom action *(requested 2026-12-20)*
+- [x] MISC-58 [io]: a message body as safe Markdown (`app_io::markdown`), and HTML bodies read without losing vital
+  facts: receipt rows stay rows, `$39<sup>99</sup>` reads `$39.99`, links survive deep nesting, wrapped targets and
+  images without alt text, struck-out prices stay struck out, calendar-only messages say what and when. Checked on 414
+  real messages. No control or command: the readers get the better documents, the Markdown is a library function
+  *(requested 2026-12-28)*
 
 ---
 
