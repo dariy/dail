@@ -650,6 +650,119 @@ fn a_right_click_on_the_body_keeps_the_selection() {
     assert_eq!(app_gui::selection::selected(&h.ctx), "");
 }
 
+/// Sender, date and recipients are selected and copied as the body is, also in a conversation,
+/// where a click beside them collapses the message (MISC-61).
+#[test]
+fn the_header_is_selected_and_copied_like_the_body() {
+    use egui_kittest::kittest::NodeT as _;
+    let mut state = synced_state();
+    let (inbox, threads) = inbox_of(&state);
+    let (lunch, q3) = (
+        state.threads[&threads[0]].messages[0],
+        state.threads[&threads[1]].messages[0],
+    );
+    state.threads.shift_remove(&threads[1]);
+    state.threads.get_mut(&threads[0]).unwrap().messages = vec![q3, lunch];
+    state.messages.get_mut(&q3).unwrap().thread = threads[0];
+    let subject = state.threads[&threads[0]].subject.clone();
+    let mut h = gui(state);
+    apply(&mut h, Command::OpenMailbox { id: inbox });
+    apply(&mut h, Command::OpenThread { id: threads[0] });
+    h.run();
+    h.state_mut().out.clear();
+    let button = |h: &mut Harness<'_, _>, pos, button, pressed| {
+        h.event(egui::Event::PointerMoved(pos));
+        h.step();
+        h.event(egui::Event::PointerButton {
+            pos,
+            button,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.step();
+    };
+    let copied = |h: &Harness<'_, _>| {
+        let commands = &h.output().platform_output.commands;
+        commands.iter().find_map(|command| match command {
+            egui::OutputCommand::CopyText(text) => Some(text.clone()),
+            _ => None,
+        })
+    };
+    let header = h
+        .get_by_label("Collapse message from Carol <carol@example.org>")
+        .rect();
+    let inside = |h: &Harness<'_, _>, text: &str| {
+        // Not by label: kittest skips a text that its parent's name repeats (the sender).
+        h.root()
+            .children_recursive()
+            .filter(|node| {
+                let node = node.accesskit_node();
+                node.role() == Role::Label && node.value().is_some_and(|v| v.contains(text))
+            })
+            .map(|node| node.rect())
+            .find(|rect| header.contains_rect(*rect))
+            .unwrap()
+    };
+    let sender = inside(&h, "Carol <carol@example.org>");
+    let to = inside(&h, "to ");
+    let date = inside(&h, "(");
+    let mut lines = Vec::new();
+    for rect in [sender, date, to] {
+        // Select the whole line, then right click on it: *Copy* has it.
+        let from = rect.left_center() + egui::vec2(1.0, 0.0);
+        button(&mut h, from, egui::PointerButton::Primary, true);
+        let end = rect.right_center() - egui::vec2(1.0, 0.0);
+        button(&mut h, end, egui::PointerButton::Primary, false);
+        h.run();
+        let text = app_gui::selection::selected(&h.ctx);
+        assert!(!text.is_empty());
+        button(&mut h, rect.center(), egui::PointerButton::Secondary, true);
+        button(&mut h, rect.center(), egui::PointerButton::Secondary, false);
+        h.run();
+        h.get_by_label("Copy").click();
+        h.step();
+        assert_eq!(copied(&h).as_ref(), Some(&text));
+        h.run();
+        lines.push(text);
+    }
+    assert_eq!(lines[0], "Carol <carol@example.org>");
+
+    // One selection from the sender to the recipients has the date between them.
+    let from = sender.left_center() + egui::vec2(1.0, 0.0);
+    button(&mut h, from, egui::PointerButton::Primary, true);
+    let end = to.right_center() - egui::vec2(1.0, 0.0);
+    button(&mut h, end, egui::PointerButton::Primary, false);
+    h.run();
+    let text = app_gui::selection::selected(&h.ctx);
+    assert!(lines.iter().all(|line| text.contains(line)), "{text}");
+
+    // *Copy all text*: the three lines; on the subject, the subject.
+    let title = h.get_all_by_label(&subject).map(|node| node.rect());
+    let title = title
+        .max_by(|a, b| a.height().total_cmp(&b.height()))
+        .unwrap();
+    for (at, all) in [(to.center(), lines.join("\n")), (title.center(), subject)] {
+        button(&mut h, at, egui::PointerButton::Secondary, true);
+        button(&mut h, at, egui::PointerButton::Secondary, false);
+        h.run();
+        h.get_by_label("Copy all text").click();
+        h.step();
+        assert_eq!(copied(&h), Some(all));
+        h.run();
+    }
+    assert!(h.state_mut().take().is_empty(), "nothing collapsed");
+
+    // Beside the texts, a click still collapses the message.
+    let beside = egui::pos2(sender.right() + 20.0, sender.center().y);
+    button(&mut h, beside, egui::PointerButton::Primary, true);
+    button(&mut h, beside, egui::PointerButton::Primary, false);
+    h.run();
+    assert_eq!(
+        h.state_mut().take(),
+        [Command::CollapseMessages { ids: vec![lunch] }]
+    );
+}
+
 #[test]
 fn a_message_in_two_versions_switches_between_them() {
     let para =

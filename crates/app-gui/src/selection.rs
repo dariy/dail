@@ -4,10 +4,9 @@
 //! egui copies a label selection on Ctrl+C by itself. It does not say what is selected, and it
 //! collapses the selection when any mouse button is pressed on a label. So a plugin keeps the
 //! text egui reports when a selection settles (`TextSelectionSettled`), and takes the secondary
-//! clicks on a body out of the input before egui sees them: the selection stays, and so does its
-//! highlight, while the menu is open.
+//! clicks on its regions (the subject, a header, a body) out of the input before egui sees them:
+//! the selection stays, and so does its highlight, while the menu is open.
 
-use app_core::MessageId;
 use egui::text_selection::LabelSelectionState;
 use egui::{Id, LayerId, Popup, PopupAnchor, PopupKind, Pos2, Rect, SetOpenCommand, Ui};
 
@@ -15,41 +14,41 @@ use app_front::i18n::Key;
 
 use crate::theme::Tokens;
 
-/// The label selection, and the secondary clicks on the bodies.
+/// The label selection, and the secondary clicks on the regions with a copy menu.
 #[derive(Debug, Default)]
 struct Selected {
     /// The text of the last settled selection; empty once a primary press starts another.
     text: String,
-    /// Where the last pass drew each body.
-    bodies: Vec<(MessageId, Rect, LayerId)>,
-    /// The body the secondary button went down on, until it is released.
-    pressed: Option<MessageId>,
-    /// The body that got a secondary click, until its menu opens.
-    clicked: Option<MessageId>,
+    /// Where the last pass drew each region.
+    regions: Vec<(Id, Rect, LayerId)>,
+    /// The region the secondary button went down on, until it is released.
+    pressed: Option<Id>,
+    /// The region that got a secondary click, until its menu opens.
+    clicked: Option<Id>,
 }
 
 impl Selected {
-    /// The body at `pos`, unless something lies over it.
-    fn body_at(&self, ctx: &egui::Context, pos: Pos2) -> Option<MessageId> {
+    /// The region at `pos`, unless something lies over it.
+    fn region_at(&self, ctx: &egui::Context, pos: Pos2) -> Option<Id> {
         let layer = ctx.layer_id_at(pos)?;
-        self.bodies
+        self.regions
             .iter()
             .find(|(_, rect, on)| *on == layer && rect.contains(pos))
-            .map(|(message, ..)| *message)
+            .map(|(region, ..)| *region)
     }
 
-    /// Whether a secondary press or release at `pos` belongs to a body, and not to egui.
+    /// Whether a secondary press or release at `pos` belongs to a region, and not to egui.
     fn takes(&mut self, ctx: &egui::Context, pos: Pos2, pressed: bool) -> bool {
-        let body = self.body_at(ctx, pos);
+        let region = self.region_at(ctx, pos);
         if pressed {
-            self.pressed = body;
-            return body.is_some();
+            self.pressed = region;
+            return region.is_some();
         }
-        let Some(message) = self.pressed.take() else {
+        let Some(on) = self.pressed.take() else {
             return false;
         };
-        if body == Some(message) {
-            self.clicked = body;
+        if region == Some(on) {
+            self.clicked = region;
         }
         true
     }
@@ -84,8 +83,8 @@ impl egui::Plugin for Selected {
             } => !self.takes(ctx, *pos, *pressed),
             _ => true,
         });
-        // The pass that follows says again where the bodies are.
-        self.bodies.clear();
+        // The pass that follows says again where the regions are.
+        self.regions.clear();
     }
 
     fn output_hook(&mut self, _ctx: &egui::Context, output: &mut egui::FullOutput) {
@@ -108,26 +107,20 @@ pub fn selected(ctx: &egui::Context) -> String {
         .unwrap_or_default()
 }
 
-/// The context menu of a region of selectable text (a message's body): *Copy* the selection and
-/// *Copy all text* (`all`). A secondary click anywhere in `rect` opens it at the pointer. The
+/// The context menu of a region of selectable text (the subject, a message's header or its
+/// body): *Copy* the selection and *Copy all text* (`all`). A secondary click anywhere in `rect` opens it at the pointer. The
 /// labels keep their own clicks and drags: nothing is laid over them.
-pub fn context_menu(
-    ui: &Ui,
-    t: &Tokens,
-    rect: Rect,
-    message: MessageId,
-    all: impl FnOnce() -> String,
-) {
+pub fn context_menu(ui: &Ui, t: &Tokens, rect: Rect, region: Id, all: impl FnOnce() -> String) {
     let ctx = ui.ctx().clone();
     // Added once: a plugin of a type already there is ignored.
     ctx.add_plugin(Selected::default());
-    let id = Id::unique(("copy-menu", message));
+    let id = region.with("copy-menu");
     let rect = rect.intersect(ui.clip_rect());
     let layer = ui.layer_id();
     let clicked = ctx
         .with_plugin(|selected: &mut Selected| {
-            selected.bodies.push((message, rect, layer));
-            selected.clicked.take_if(|on| *on == message).is_some()
+            selected.regions.push((region, rect, layer));
+            selected.clicked.take_if(|on| *on == region).is_some()
         })
         .unwrap_or_default();
     // A long press on a touch screen is a secondary click without a secondary button.

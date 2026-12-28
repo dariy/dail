@@ -146,7 +146,10 @@ pub fn show(
     } else {
         &thread.subject
     };
-    ui.add(egui::Label::new(ui::job(&t.type_scale.headline_xl, subject, t.text_strong)).wrap());
+    let title =
+        ui.add(egui::Label::new(ui::job(&t.type_scale.headline_xl, subject, t.text_strong)).wrap());
+    let region = egui::Id::unique(("subject", thread.id));
+    crate::selection::context_menu(ui, t, title.rect, region, || subject.to_owned());
     if state.view.focus == Pane::Reader {
         let rect = ui.min_rect();
         ui.painter().hline(
@@ -508,64 +511,22 @@ fn message_card(ui: &mut Ui, t: &Tokens, card: &Card<'_>, io: ReaderIo<'_>) {
     } = io;
     ui::card_base(t).show(ui, |ui| {
         ui.set_width(ui.available_width());
+        // In a conversation, a click on the header collapses the message to one line. The header
+        // itself takes it, under its texts, which keep their clicks and drags to be selected.
         let from = sender(t, message);
-        let header = ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = t.m.space.md;
-            let name = message
-                .from
-                .first()
-                .map_or("?", |a| a.name.as_deref().unwrap_or(a.email.as_str()));
-            ui::avatar(ui, t, name, t.m.controls.avatar_lg);
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = t.m.space.xs / 2.0;
-                ui.horizontal(|ui| {
-                    // The date first, so the truncated sender only gets the space that is left.
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(ui::text(
-                            &t.type_scale.label_md,
-                            format!(
-                                "{} ({})",
-                                format::long_date(message.date_ms, zone),
-                                format::age(message.date_ms, now_ms)
-                            ),
-                            t.text_muted,
-                        ));
-                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                            ui.add(
-                                egui::Label::new(ui::text(
-                                    &t.type_scale.headline_md,
-                                    from.clone(),
-                                    t.text_strong,
-                                ))
-                                .truncate()
-                                .selectable(false),
-                            );
-                        });
-                    });
-                });
-                let to: Vec<String> = message
-                    .to
-                    .iter()
-                    .chain(&message.cc)
-                    .map(format::full)
-                    .collect();
-                if !to.is_empty() {
-                    ui.label(ui::text(
-                        &t.type_scale.body_sm,
-                        t.f(Key::ToList, &[("to", &to.join(", "))]),
-                        t.text_secondary,
-                    ));
-                }
-            });
+        let collapses = thread.messages.len() > 1;
+        let mut builder = egui::UiBuilder::new().id_salt(("header", message.id));
+        if collapses {
+            builder = builder.sense(egui::Sense::click());
+        }
+        let header = ui.scope_builder(builder, |ui| {
+            card_header(ui, t, message, &from, now_ms, zone)
         });
-        // In a conversation, a click on the header collapses the message to one line.
-        if thread.messages.len() > 1 {
+        let (response, lines) = (header.response, header.inner);
+        let region = egui::Id::unique(("header", message.id));
+        crate::selection::context_menu(ui, t, response.rect, region, || lines.join("\n"));
+        if collapses {
             let label = t.f(Key::CollapseMessage, &[("from", &from)]);
-            let response = ui.interact(
-                header.response.rect,
-                ui.scope_id().with(("collapse", message.id)),
-                egui::Sense::click(),
-            );
             response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
             if response.clicked() {
                 queue.push(Request::user(Command::CollapseMessages {
@@ -613,6 +574,72 @@ fn message_card(ui: &mut Ui, t: &Tokens, card: &Card<'_>, io: ReaderIo<'_>) {
             },
         );
     });
+}
+
+/// The header of an expanded message: avatar, sender, date and recipients, all selectable.
+/// Returns its lines, for *Copy all text*.
+fn card_header(
+    ui: &mut Ui,
+    t: &Tokens,
+    message: &Envelope,
+    from: &str,
+    now_ms: i64,
+    zone: format::Zone,
+) -> Vec<String> {
+    let date = format!(
+        "{} ({})",
+        format::long_date(message.date_ms, zone),
+        format::age(message.date_ms, now_ms)
+    );
+    let to: Vec<String> = message
+        .to
+        .iter()
+        .chain(&message.cc)
+        .map(format::full)
+        .collect();
+    let to = (!to.is_empty()).then(|| t.f(Key::ToList, &[("to", &to.join(", "))]));
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = t.m.space.md;
+        let name = message
+            .from
+            .first()
+            .map_or("?", |a| a.name.as_deref().unwrap_or(a.email.as_str()));
+        ui::avatar(ui, t, name, t.m.controls.avatar_lg);
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = t.m.space.xs / 2.0;
+            ui.horizontal(|ui| {
+                let date = ui::text(&t.type_scale.label_md, date.as_str(), t.text_muted);
+                // The truncated sender gets the space the date leaves. It is added first: a
+                // selection spans labels in the order they are added.
+                let date_width = egui::WidgetText::from(date.clone())
+                    .into_galley(
+                        ui,
+                        Some(egui::TextWrapMode::Extend),
+                        f32::INFINITY,
+                        egui::TextStyle::Body,
+                    )
+                    .size()
+                    .x;
+                let room = ui.available_width() - date_width - ui.spacing().item_spacing.x;
+                ui.scope(|ui| {
+                    ui.set_max_width(room.max(0.0));
+                    let sender = ui::text(&t.type_scale.headline_md, from, t.text_strong);
+                    ui.add(egui::Label::new(sender).truncate());
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(date);
+                });
+            });
+            if let Some(to) = &to {
+                ui.label(ui::text(
+                    &t.type_scale.body_sm,
+                    to.as_str(),
+                    t.text_secondary,
+                ));
+            }
+        });
+    });
+    [from.to_owned(), date].into_iter().chain(to).collect()
 }
 
 /// The message's own actions (MISC-44, `app_front::message_actions`): Reply, Reply all,
@@ -746,7 +773,13 @@ fn message_body(ui: &mut Ui, t: &Tokens, card: &Card<'_>, io: BodyIo<'_>) {
                 .rect;
             // Ctrl+C copies the selection (egui); the right click offers it too, and the whole text.
             let copy = || body.copy_text(state, message.id);
-            crate::selection::context_menu(ui, t, text, message.id, copy);
+            crate::selection::context_menu(
+                ui,
+                t,
+                text,
+                egui::Id::unique(("body", message.id)),
+                copy,
+            );
             let io = AttachIo {
                 saver,
                 previews,

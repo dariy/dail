@@ -1143,6 +1143,9 @@ English and French.
   control on all three). HTML split around attachments (Apple Mail) is read whole *(requested 2026-12-28)*
 - [x] MISC-60 [gui]: a right click on a message's body keeps the selected text selected and highlighted while the copy
   menu is open (egui collapsed it on any press) *(requested 2026-12-28)*
+- [x] MISC-61 [gui]: the subject, sender, date and recipients of an open message are selected and copied as its body is
+  (drag, Ctrl+C, a right click for *Copy* and *Copy all text*), also in a conversation, where the header's click to
+  collapse now takes the space beside the texts *(requested 2026-12-28)*
 
 ---
 

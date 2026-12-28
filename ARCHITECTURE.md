@@ -1857,7 +1857,9 @@ and that every `Palette` entry is offered by the palette.
   The body's text can be selected and copied (MISC-51): Ctrl+C copies the selection to the system clipboard (eframe's
   `clipboard` feature; without it egui keeps the text inside the app), and a right click on the body opens *Copy* (the
   selection) and *Copy all text* (`app_gui::selection`, which keeps the text egui reports when a selection settles, and
-  takes right clicks on a body out of egui's input: egui would collapse the selection and its highlight). On Android each top-level block of the body is a `SelectionContainer`
+  takes right clicks on a body out of egui's input: egui would collapse the selection and its highlight). The subject
+  and the header (sender, date, recipients) are regions of their own with the same menu (MISC-61); in a conversation the
+  click that collapses the message is sensed under the header's texts, so they stay selectable. On Android each top-level block of the body is a `SelectionContainer`
   of its own (the blocks are lazy items since FLOW-15), so a selection spans one block, not the whole body; one
   container over the reader's list is a follow-up, to be checked on a device against the pull gesture and the
   header's long press. On iOS each text has `textSelection(.enabled)`: a long press selects, the system's toolbar
