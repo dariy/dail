@@ -146,6 +146,16 @@ pub enum CoreError {
         /// Name of the command.
         command: String,
     },
+    /// The servers or trusted certificates of the account are not the ones the user confirmed
+    /// (`set_device_credentials`): the password was sent and stored nowhere.
+    #[error(
+        "ERR017: the mail servers or certificates of {email} are not the confirmed ones; look at them and confirm again"
+    )]
+    #[serde(rename = "error_017_servers_changed")]
+    ServersChanged {
+        /// The account's address.
+        email: String,
+    },
 }
 
 impl CoreError {
@@ -168,6 +178,7 @@ impl CoreError {
             Self::RefusedOffline { .. } => "ERR014",
             Self::OutsideDeviceScope { .. } => "ERR015",
             Self::UnfinishedDirect { .. } => "ERR016",
+            Self::ServersChanged { .. } => "ERR017",
         }
     }
 }

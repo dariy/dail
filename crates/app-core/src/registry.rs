@@ -2301,6 +2301,7 @@ impl CommandName {
                 account: EXAMPLE_ACCOUNT,
                 login: None,
                 password: Secret::new(Secret::REDACTED),
+                servers: None,
             },
             Self::ForgetDeviceCredentials => Command::ForgetDeviceCredentials {
                 account: EXAMPLE_ACCOUNT,

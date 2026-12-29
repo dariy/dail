@@ -66,6 +66,7 @@ impl Pair {
             account,
             login: None,
             password: Secret::new(PASSWORD),
+            servers: None,
         })
         .await;
         pair.until("the credentials are kept", |state| {

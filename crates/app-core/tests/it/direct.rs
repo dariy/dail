@@ -748,6 +748,7 @@ fn a_refused_login_ends_it_and_the_rest_waits_for_the_server() {
         account,
         login: None,
         password: app_core::Secret::new("fake"),
+        servers: None,
     };
     let seed = device.m.seed;
     device.m.run(set).unwrap();

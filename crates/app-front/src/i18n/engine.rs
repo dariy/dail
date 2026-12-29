@@ -2688,6 +2688,18 @@ fn translated_error(col: usize, err: &CoreError) -> String {
             ],
             &[command],
         ),
+        CoreError::ServersChanged { email } => t(
+            [
+                "les serveurs de messagerie ou les certificats de {} ne sont pas ceux qui ont été confirmés ; regardez-les et confirmez de nouveau",
+                "los servidores de correo o los certificados de {} no son los confirmados; míralos y confírmalos de nuevo",
+                "serverele de e-mail sau certificatele pentru {} nu sunt cele confirmate; verificați-le și confirmați din nou",
+                "os servidores de e-mail ou os certificados de {} não são os confirmados; veja-os e confirme de novo",
+                "os servidores de correio ou os certificados de {} não são os confirmados; veja-os e confirme de novo",
+                "servitores epistularum aut testimonia rationis {} non sunt ea quae confirmata sunt; ea inspice et iterum confirma",
+                "i server di posta o i certificati di {} non sono quelli confermati; guardali e conferma di nuovo",
+            ],
+            &[email],
+        ),
         CoreError::UnfinishedDirect { command } => t(
             [
                 "{} n’a pas atteint le serveur de messagerie avant le retour du serveur dail ; relancez-le",

@@ -5,7 +5,9 @@
 // reason: helpers outside `#[test]` fns may panic; clippy.toml only exempts `#[test]` bodies.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use app_core::{AccountId, AppState, Command, DeviceRole, Secret, Security, TrustedCert};
+use app_core::{
+    AccountId, AppState, Command, ConfirmedServers, DeviceRole, Secret, Security, TrustedCert,
+};
 use app_front::actions::{Run, account_actions, device_password_actions};
 use app_front::device_login::{Form, Keep, Outcome, View, held, line};
 use app_front::i18n::{Key, Lang};
@@ -24,15 +26,24 @@ fn a_new_password_is_offered_to_a_device_that_keeps_the_old_one() {
     assert_eq!(keep.view(&plain), None);
     let mut state = keeps_credentials(plain);
     assert!(held(&state, id));
-    assert_eq!(keep.view(&state), Some(View::Offer));
-    let cmd = keep.command().unwrap();
+    let Some(View::Offer(text)) = keep.view(&state) else {
+        panic!("offered");
+    };
+    assert!(text.contains(":993 · TLS"), "the servers are shown: {text}");
+    // Not for servers the user has not seen: the account's row asks for the password.
+    let mut moved = state.clone();
+    moved.accounts[&id].imap.host = "elsewhere.example".into();
+    assert_eq!(keep.view(&moved), None);
+    assert!(keep.command(&moved).is_none());
+    let servers = ConfirmedServers::of(&state.accounts[&id]);
+    let cmd = keep.command(&state).unwrap();
     // Without a login: the username kept here stays.
     assert!(matches!(
         &cmd,
-        Command::SetDeviceCredentials { account, login: None, password }
-            if *account == id && password.expose() == "new secret"
+        Command::SetDeviceCredentials { account, login: None, password, servers: Some(sent) }
+            if *account == id && password.expose() == "new secret" && *sent == servers
     ));
-    assert!(keep.command().is_none(), "sent once");
+    assert!(keep.command(&state).is_none(), "sent once");
     let kept = |state: &mut app_core::AppState, refused, error: Option<&str>| {
         let entry = state.link.as_mut().unwrap();
         let entry = entry.credentials.get_mut(&id).unwrap();
@@ -176,8 +187,9 @@ fn the_form_sends_what_is_on_screen_and_never_shows_the_password() {
     let cmd = form.submit(&state).unwrap();
     assert!(matches!(
         &cmd,
-        Command::SetDeviceCredentials { account, login: Some(login), password }
+        Command::SetDeviceCredentials { account, login: Some(login), password, servers: Some(sent) }
             if *account == id && login.expose() == "alice" && password.expose() == "hunter2 secret"
+                && sent == form.confirmed()
     ));
     assert!(form.password.is_empty());
     assert!(!format!("{cmd:?}").contains("hunter2"));
@@ -209,7 +221,7 @@ fn the_form_sends_what_is_on_screen_and_never_shows_the_password() {
     credentials(&mut done).error = Some("bad password".into());
     assert_eq!(
         form.outcome(&done),
-        Some(Outcome::Failed("bad password".into()))
+        Some(Outcome::Failed("The login failed: bad password".into()))
     );
 }
 

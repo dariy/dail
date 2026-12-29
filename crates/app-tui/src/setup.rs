@@ -364,8 +364,7 @@ impl Setup {
                 return s(Key::ConnectDoneFooter);
             }
             Some(device_login::Outcome::Failed(error)) => {
-                lines.push((s(Key::LoginFailedCap).to_owned(), bold()));
-                lines.push((clean(&error), Style::default()));
+                lines.push((clean(&error), bold()));
                 return s(Key::EditCloseFooter);
             }
             None => {}
@@ -989,8 +988,7 @@ impl Setup {
                     .map(|a| &a.status);
                 match (status, key.code, self.account) {
                     (Some(AccountStatus::Verified { .. }), KeyCode::Char('k'), _) => {
-                        let offered = |keep: &&mut Keep| keep.view(state) == Some(View::Offer);
-                        let cmd = self.keep.as_mut().filter(offered).and_then(Keep::command);
+                        let cmd = self.keep.as_mut().and_then(|keep| keep.command(state));
                         out.requests.extend(cmd.map(Request::user));
                     }
                     (Some(AccountStatus::Verified { .. }), KeyCode::Enter, Some(id)) => {
@@ -1326,15 +1324,15 @@ impl Setup {
                     Some(AccountStatus::Verified { .. }) => {
                         lines.push((s(Key::ConnectedCap).to_owned(), bold()));
                         let keep = self.keep.as_ref().and_then(|keep| keep.view(state));
-                        let footer = if keep == Some(View::Offer) {
+                        let footer = if matches!(keep, Some(View::Offer(_))) {
                             s(Key::KeepFooter)
                         } else {
                             s(Key::SyncCloseFooter)
                         };
                         match keep {
                             None => {}
-                            Some(View::Offer) => {
-                                lines.push((s(Key::KeepOnDeviceHint).to_owned(), dim()));
+                            Some(View::Offer(text)) => {
+                                lines.extend(text.lines().map(|line| (line.to_owned(), dim())));
                             }
                             Some(View::Testing) => {
                                 lines.push((s(Key::TestingLogin).to_owned(), dim()));

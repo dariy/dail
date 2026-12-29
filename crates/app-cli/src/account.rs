@@ -1,11 +1,12 @@
 //! `dail account add`: an ergonomic alias for `add_account` followed by `test_account`;
 //! `dail account password`: `set_password`, then the login's result.
 
-use std::io::{BufRead, IsTerminal};
+use std::io::{BufRead, IsTerminal, Write};
 use std::process::ExitCode;
 
 use anyhow::{Context, bail};
 use app_core::{AccountId, AccountStatus, Command, Endpoint, Origin, Secret};
+use app_front::i18n::{Key, s};
 use serde_json::json;
 
 use crate::cli::{AccountAddArgs, AccountPasswordArgs, GlobalArgs};
@@ -51,6 +52,32 @@ fn prompt_password(email: &str, from_stdin: bool) -> anyhow::Result<Secret> {
     password_from_line(&line)
 }
 
+/// The servers and trusted certificates of `form`, with what changed since last time, on stderr.
+fn print_servers(form: &app_front::device_login::Form) -> std::io::Result<()> {
+    let mut err = std::io::stderr().lock();
+    if let Some(warning) = form.warning() {
+        writeln!(err, "{warning}")?;
+    }
+    writeln!(err, "{}", s(Key::PasswordGoesTo))?;
+    for server in form.servers() {
+        writeln!(err, "  {}: {}", server.label, server.text)?;
+        if let Some(changed) = server.changed {
+            writeln!(err, "    {changed}")?;
+        }
+    }
+    let pins = form.pins();
+    if !pins.is_empty() {
+        writeln!(err, "{}", s(Key::TrustedCertificates))?;
+    }
+    for pin in pins {
+        writeln!(err, "  {}", pin.title)?;
+        for line in pin.lines {
+            writeln!(err, "    {line}")?;
+        }
+    }
+    Ok(())
+}
+
 pub async fn password(global: &GlobalArgs, args: &AccountPasswordArgs) -> anyhow::Result<ExitCode> {
     let front = connect(global, Listen::No).await?;
     let session = &front.conn;
@@ -65,12 +92,22 @@ pub async fn password(global: &GlobalArgs, args: &AccountPasswordArgs) -> anyhow
         front.close().await?;
         bail!("no account {}", args.email);
     };
+    // The servers the password goes to, before it is typed (ADR 0017, Amendment 3).
+    let form = if args.this_device {
+        app_front::device_login::Form::of(&*session.state().await?, id)
+    } else {
+        None
+    };
+    if let Some(form) = &form {
+        print_servers(form)?;
+    }
     let password = prompt_password(&args.email, args.password_stdin)?;
     if args.this_device {
         let cmd = Command::SetDeviceCredentials {
             account: id,
             login: args.login.clone().map(Secret::new),
             password,
+            servers: form.map(|form| form.confirmed().clone()),
         };
         let set = session.submit(cmd, Origin::Cli).await?;
         emit(

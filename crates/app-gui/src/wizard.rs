@@ -1030,7 +1030,7 @@ impl Wizard {
         };
         ui.add_space(t.m.space.md);
         let (text, color) = match &view {
-            View::Offer => (t.s(Key::KeepOnDeviceHint).to_owned(), t.text_muted),
+            View::Offer(text) => (text.clone(), t.text_muted),
             View::Testing => (
                 t.f(Key::SigningIn, &[("email", self.email.trim())]),
                 t.text_strong,
@@ -1039,9 +1039,9 @@ impl Wizard {
             View::Failed(error) => (t.f(Key::LoginFailedError, &[("error", error)]), t.danger),
         };
         ui.label(ui::text(&t.type_scale.body_sm, text, color));
-        if view == View::Offer
+        if matches!(view, View::Offer(_))
             && ui::secondary(ui, t, t.s(Key::KeepOnDevice), None, true)
-            && let Some(cmd) = keep.command()
+            && let Some(cmd) = keep.command(state)
         {
             queue.push(Request::user(cmd));
         }
@@ -1164,7 +1164,7 @@ impl Wizard {
                     ui.label(ui::text(&t.type_scale.body_md, *text, t.text_strong));
                 }
                 Outcome::Failed(error) => {
-                    ui.colored_label(t.danger, t.f(Key::LoginFailedError, &[("error", error)]));
+                    ui.colored_label(t.danger, error);
                 }
             }
             ui.add_space(t.m.space.md);

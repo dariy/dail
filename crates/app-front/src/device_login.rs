@@ -223,7 +223,7 @@ pub enum Outcome {
     Testing,
     /// They are kept; the text says so, and whether they were tested.
     Kept(&'static str),
-    /// They are not; the error in the session's language.
+    /// They are not: what went wrong, a whole sentence.
     Failed(String),
 }
 
@@ -296,6 +296,11 @@ impl Form {
     /// The dialog's title: *Also on this device*.
     pub fn title() -> &'static str {
         i18n::s(Key::AlsoOnDevice)
+    }
+
+    /// The servers and certificates on screen, as `set_device_credentials` takes them.
+    pub const fn confirmed(&self) -> &ConfirmedServers {
+        &self.shown
     }
 
     /// The servers the password goes to: IMAP, then SMTP.
@@ -406,6 +411,8 @@ impl Form {
             // Always sent: without it the username kept here would stay, unlike the one on screen.
             login: Some(Secret::new(self.login.trim())),
             password: Secret::new(std::mem::take(&mut self.password)),
+            // The engine checks them again: they can change on the way.
+            servers: Some(self.shown.clone()),
         })
     }
 
@@ -446,10 +453,10 @@ impl Form {
                 }))
             }
             // Removed meanwhile, or refused.
-            _ => Outcome::Failed(
-                kept.and_then(|kept| kept.error.as_deref())
-                    .map_or_else(|| i18n::s(Key::HintPassword).to_owned(), i18n::message),
-            ),
+            _ => Outcome::Failed(kept.and_then(|kept| kept.error.as_deref()).map_or_else(
+                || i18n::s(Key::HintPassword).to_owned(),
+                |error| i18n::f(Key::LoginFailedError, &[("error", &i18n::message(error))]),
+            )),
         })
     }
 
@@ -477,8 +484,8 @@ pub struct Keep {
 /// What a password form shows of [`Keep`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum View {
-    /// The button, with its hint.
-    Offer,
+    /// The button, with its hint and the servers the password goes to, on several lines.
+    Offer(String),
     /// This device tests the login.
     Testing,
     /// The new password is kept here too.
@@ -497,15 +504,29 @@ impl Keep {
     }
 
     /// What to show once the dail server accepted the password; `None` if this device keeps none
-    /// for the account.
+    /// for the account. It is not offered for other servers than those the user confirmed: the
+    /// account then says *Password needed on this device*, and its dialog shows what changed.
     pub fn view(&self, state: &AppState) -> Option<View> {
         let kept = entry(state, self.account)?;
         if !kept.kept() {
             return None;
         }
-        Some(if self.password.is_some() {
-            View::Offer
-        } else if kept.testing.is_some() {
+        if self.password.is_some() {
+            let confirmed = kept.confirmed.as_ref()?;
+            let now = ConfirmedServers::of(state.accounts.get(&self.account)?);
+            return confirmed.same(&now).then(|| {
+                View::Offer(format!(
+                    "{}\n{}\n{}: {}\n{}: {}",
+                    i18n::s(Key::KeepOnDeviceHint),
+                    i18n::s(Key::PasswordGoesTo),
+                    i18n::s(Key::ImapServer),
+                    server_text(&confirmed.imap),
+                    i18n::s(Key::SmtpServer),
+                    server_text(&confirmed.smtp),
+                ))
+            });
+        }
+        Some(if kept.testing.is_some() {
             View::Testing
         } else {
             // Kept untested if the mail server could not be reached.
@@ -516,13 +537,18 @@ impl Keep {
         })
     }
 
-    /// The button: `set_device_credentials` with the password, which leaves this form; the
-    /// username this device keeps stays. `None` once pressed.
-    pub fn command(&mut self) -> Option<Command> {
+    /// The button: `set_device_credentials` with the password, which leaves this form, for the
+    /// servers on screen; the username this device keeps stays. `None` unless it is offered.
+    pub fn command(&mut self, state: &AppState) -> Option<Command> {
+        if !matches!(self.view(state), Some(View::Offer(_))) {
+            return None;
+        }
+        let servers = entry(state, self.account)?.confirmed.clone();
         Some(Command::SetDeviceCredentials {
             account: self.account,
             login: None,
             password: self.password.take()?,
+            servers,
         })
     }
 }

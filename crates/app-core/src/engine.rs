@@ -1353,8 +1353,9 @@ impl Engine {
                 account,
                 login,
                 password,
+                servers,
             } => self
-                .set_device_credentials(account, login, password, ctx, receipt)
+                .set_device_credentials(account, login, password, servers, ctx, receipt)
                 .map(Applied::plain),
             Command::ForgetDeviceCredentials { account } => self
                 .forget_device_credentials(account, ctx, receipt)

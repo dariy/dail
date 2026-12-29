@@ -202,6 +202,7 @@ async fn what_the_user_types_on_a_device_stays_in_its_keyring() {
         account: id,
         login: login.map(Secret::new),
         password: Secret::new(password),
+        servers: None,
     };
 
     let mut shown = vec![submit(&session, id, set(Some(LOGIN), WRONG_PASSWORD)).await];
@@ -327,6 +328,7 @@ async fn leaving_the_scope_and_a_revocation_delete_them() {
         account: id,
         login: None,
         password: Secret::new(PASSWORD),
+        servers: None,
     };
     submit(&session, id, set.clone()).await;
     let entry = device.entry(id).unwrap();

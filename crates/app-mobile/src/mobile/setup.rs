@@ -538,7 +538,7 @@ impl Setup {
                 }
             }
             SetupAct::Keep => {
-                let cmd = self.keep.as_mut().and_then(Keep::command);
+                let cmd = self.keep.as_mut().and_then(|keep| keep.command(state));
                 out.extend(cmd.map(Request::user));
             }
             SetupAct::Retry => {
@@ -954,10 +954,7 @@ impl Mobile {
                         }
                         Some(Outcome::Kept(text)) => note = Some(text.to_owned()),
                         Some(Outcome::Failed(failure)) => {
-                            error = Some(clean(&i18n::f(
-                                Key::LoginFailedColon,
-                                &[("error", &failure)],
-                            )));
+                            error = Some(clean(&failure));
                             actions.push(
                                 self.setup_button(i18n::s(Key::EditAgain), SetupAct::EditAgain),
                             );
@@ -1019,8 +1016,8 @@ impl Mobile {
                     note = Some(i18n::s(Key::ConnectedLogin).to_owned());
                     match setup.keep.as_ref().and_then(|keep| keep.view(state)) {
                         None => {}
-                        Some(View::Offer) => {
-                            note = Some(i18n::s(Key::KeepOnDeviceHint).to_owned());
+                        Some(View::Offer(text)) => {
+                            note = Some(text);
                             actions.push(
                                 self.setup_button(i18n::s(Key::KeepOnDevice), SetupAct::Keep),
                             );

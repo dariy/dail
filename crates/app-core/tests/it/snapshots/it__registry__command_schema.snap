@@ -346,6 +346,31 @@ expression: command_schema()
         }
       ]
     },
+    "ConfirmedServers": {
+      "description": "The servers of an account as they were when the user typed its credentials on a device: a dail\nserver that later names others does not get the password sent there (ADR 0017, Amendment 3).",
+      "properties": {
+        "certs": {
+          "description": "SHA-256 fingerprints of the certificates trusted besides the usual roots\n([`Account::trusted_certs`]), sorted.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "imap": {
+          "$ref": "#/$defs/Endpoint",
+          "description": "The IMAP server."
+        },
+        "smtp": {
+          "$ref": "#/$defs/Endpoint",
+          "description": "The SMTP server."
+        }
+      },
+      "required": [
+        "imap",
+        "smtp"
+      ],
+      "type": "object"
+    },
     "DeviceId": {
       "description": "A device paired with this dail server (ADR 0017): a phone, a desktop or an agent.",
       "format": "uuid",
@@ -4495,6 +4520,17 @@ expression: command_schema()
               "description": "The password or App Password. Write-only: never echoed.",
               "type": "string",
               "writeOnly": true
+            },
+            "servers": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ConfirmedServers"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The mail servers and trusted certificates the user saw and confirmed. If the account\nnames others by now, the command is refused (`error_017_servers_changed`). Missing:\nthe account's as they are."
             }
           },
           "required": [

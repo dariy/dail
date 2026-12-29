@@ -6,9 +6,9 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use app_core::{
-    AccountId, AppState, Command, CoreError, DeviceRole, Effect, Engine, Event, LinkFailure,
-    LinkState, LinkStatus, Outcome, PersistDelta, ProviderPreset, RequestId, Secret, SecretRef,
-    ServerEndpoint, StateDiff,
+    AccountId, AppState, Command, ConfirmedServers, CoreError, DeviceRole, Effect, Engine, Event,
+    LinkFailure, LinkState, LinkStatus, Outcome, PersistDelta, ProviderPreset, RequestId, Secret,
+    SecretRef, ServerEndpoint, StateDiff,
 };
 
 use crate::support::ctx;
@@ -83,6 +83,7 @@ fn set(n: u128) -> Command {
         account: account(n),
         login: Some(Secret::new(LOGIN)),
         password: Secret::new(PASSWORD),
+        servers: None,
     }
 }
 
@@ -248,6 +249,7 @@ fn only_a_user_device_with_the_account_keeps_credentials() {
         account: account(1),
         login: login.map(Secret::new),
         password: Secret::new(password),
+        servers: None,
     };
     let field = |err: CoreError| match err {
         CoreError::InvalidArgument { field, .. } => field,
@@ -426,4 +428,56 @@ fn unlinking_and_a_revocation_delete_everything() {
     // Without a pinned link the word means nothing.
     feed(&mut engine, 55, fail(LinkFailure::Revoked));
     assert!(engine.state().link.is_some());
+}
+
+/// The servers the user confirmed travel with the command: if the account names others by the
+/// time it runs, nothing is tested or stored.
+#[test]
+fn credentials_for_other_servers_than_the_confirmed_ones_are_refused() {
+    let mut engine = device();
+    let account = engine.state().accounts[&account(1)].clone();
+    let with = |change: &dyn Fn(&mut ConfirmedServers)| {
+        let mut confirmed = ConfirmedServers::of(&account);
+        change(&mut confirmed);
+        let Command::SetDeviceCredentials {
+            account,
+            login,
+            password,
+            ..
+        } = set(1)
+        else {
+            panic!("the command")
+        };
+        Command::SetDeviceCredentials {
+            account,
+            login,
+            password,
+            servers: Some(confirmed),
+        }
+    };
+    let changes: [&dyn Fn(&mut ConfirmedServers); 4] = [
+        &|s| s.imap.host = "other.example".into(),
+        &|s| s.smtp.port += 1,
+        &|s| s.smtp.security = app_core::Security::StartTls,
+        &|s| s.certs.push("ab".repeat(32)),
+    ];
+    let before = engine.state().clone();
+    for (n, change) in changes.iter().enumerate() {
+        let err = engine
+            .dispatch(with(change), &ctx(50 + n as u128))
+            .unwrap_err();
+        assert_eq!(
+            err,
+            CoreError::ServersChanged {
+                email: account.email.clone()
+            }
+        );
+        assert!(err.to_string().starts_with("ERR017: "));
+        assert_eq!(engine.state(), &before, "nothing changed");
+    }
+    engine.dispatch(with(&|_| {}), &ctx(60)).unwrap();
+    assert!(kept(&engine, 1).unwrap().testing.is_some());
+    // Optional in JSON, and never there when it is missing.
+    let json = serde_json::to_value(set(1)).unwrap();
+    assert!(json["args"].get("servers").is_none());
 }

@@ -1076,6 +1076,11 @@ pub enum Command {
         login: Option<Secret>,
         /// The password or App Password. Write-only: never echoed.
         password: Secret,
+        /// The mail servers and trusted certificates the user saw and confirmed. If the account
+        /// names others by now, the command is refused (`error_017_servers_changed`). Missing:
+        /// the account's as they are.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        servers: Option<crate::link::ConfirmedServers>,
     },
     /// Delete the username and password this device keeps for an account
     /// (`set_device_credentials`). The dail server's own stay. Not undoable. Only the user can do

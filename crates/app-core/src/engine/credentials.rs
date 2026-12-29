@@ -24,6 +24,7 @@ impl Engine {
         account: AccountId,
         login: Option<Secret>,
         password: Secret,
+        confirmed: Option<ConfirmedServers>,
         ctx: &Ctx,
         receipt: CommandReceipt,
     ) -> Result<Outcome, CoreError> {
@@ -62,6 +63,12 @@ impl Engine {
             None => None,
         };
         let servers = ConfirmedServers::of(found);
+        // The dail server may have named others since the user looked.
+        if confirmed.is_some_and(|confirmed| !confirmed.same(&servers)) {
+            return Err(CoreError::ServersChanged {
+                email: found.email.clone(),
+            });
+        }
         let attempt = RequestId::from_uuid(uuid::Uuid::from_u128(ctx.id_seed));
         let effect = Effect::StoreDeviceCredentials {
             account,

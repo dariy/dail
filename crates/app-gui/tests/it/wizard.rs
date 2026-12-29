@@ -409,7 +409,7 @@ fn a_new_password_can_be_kept_on_this_device_too() {
         assert!(
             matches!(
                 &sent[..],
-                [Command::SetDeviceCredentials { account, login: None, password }]
+                [Command::SetDeviceCredentials { account, login: None, password, servers: Some(_) }]
                     if *account == id && password.expose() == "new secret"
             ),
             "{sent:?}"

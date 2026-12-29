@@ -342,6 +342,16 @@ impl ConfirmedServers {
             smtp: account.smtp.clone(),
         }
     }
+
+    /// Whether `other` names the same servers and certificates, in any order and case of the
+    /// fingerprints (a client may have typed them).
+    pub fn same(&self, other: &Self) -> bool {
+        let set = |servers: &Self| -> BTreeSet<String> {
+            let certs = servers.certs.iter();
+            certs.map(|cert| cert.to_ascii_lowercase()).collect()
+        };
+        self.imap == other.imap && self.smtp == other.smtp && set(self) == set(other)
+    }
 }
 
 /// What the device itself knows about its link, in `config.toml` under `[remote]`
