@@ -1615,9 +1615,12 @@ is accepted (2026-12-28). All new text ships in the 8 languages.
   has been offline for the grace period; sync from the mirrored cursors; rules on fetch; the offline queue's entries of
   direct accounts run directly and leave it; rule, account and device commands queued or refused as offline; *send
   later* refused with a reason; the server's scheduled sends never sent; replay fixtures
-- [ ] RES-4 (M) [sync][host]: the direct connections from the mirrored endpoints, the device credentials and the
+- [x] RES-4 (M) [sync][host]: the direct connections from the mirrored endpoints, the device credentials and the
   account's trusted certificates; the server probed meanwhile; the return without asking after `hello` and a full
   resync: finish direct ops and sends, take the server's state, switch
+  *(core `engine/returning.rs`, runtime `Returns` in `app-sync/src/link.rs`, logins in `live.rs`; no control of its
+  own: the states show with RES-5. Tests: `app-core/tests/it/direct.rs`, `app-testkit/tests/it/direct.rs`,
+  `app-sync/tests/it/live.rs`; replay `direct_return.jsonl`. ARCHITECTURE §4)*
 - [ ] RES-5 (M) [front][gui][tui][mobile][kt][ios]: per account *On the server only* / *Also on this device* and
   *Remove from this device*; the credentials dialog (username and password; host, port and security shown; an endpoint
   changed since last time flagged; inherited certificate pins listed); the link chip and account rows say *Direct*;

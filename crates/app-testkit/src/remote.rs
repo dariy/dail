@@ -306,7 +306,11 @@ impl TestServer {
         let entry = SecretRef::for_server(uuid::Uuid::from_u128(u128::from(seed_start)));
         let secrets = Arc::new(MemorySecrets::new());
         app_sync::SecretStore::set(secrets.as_ref(), &entry, &token)?;
-        open_device(self.device_state(entry), secrets, seed_start, options).await
+        // In direct mode it reaches the same mailboxes.
+        let backend = MemoryBackend::new()
+            .with_mail_of(&self.backend)
+            .with_store(MemoryStore::with_state(self.device_state(entry)));
+        open_session(Arc::new(backend), secrets, seed_start, options).await
     }
 }
 

@@ -569,8 +569,38 @@ A device with a remote profile runs its own engine over a *mirror* of a dail ser
   or a folder that the server may have made stays queued; the rest runs here when the account goes direct. Drafts are
   saved to the account's Drafts mailbox by the normal path (`app-testkit/tests/it/direct.rs`). `mcp` is refused while
   an account is direct (`ERR008`). `DeviceLoginRefused`, `forget_device_credentials` and `LinkFailed{refused}` end it
-  (`leave_direct`): unfinished commands and draft changes go into the offline queue. A snapshot of the server ends it
-  too, until RES-4 adds the return; until then no runtime reports `DirectAvailable`, so no account goes direct.
+  (`leave_direct`): unfinished commands and draft changes go into the offline queue.
+- **Direct connections** (RES-4; `app-sync/src/live.rs`, tests `app-sync/tests/it/live.rs`). The link task reports
+  `DirectAvailable` before its first dial, once per run and link. `RemoteBackend` hands the effects of direct accounts to
+  the device's own `LiveBackend`, the connection for the user (FLOW-18) included. A login whose `SecretRef::is_device`
+  takes the username and the password from the device's keyring entry (`DeviceLogin`); endpoints and trusted
+  certificates are the mirrored account's, which the engine compared with the confirmed ones, also after a restart.
+  `ImapConnector` and `SmtpSender` tell a refused login by type (`LoginError.refused`; "too many connections" and the
+  like are not one). A refused login is reported as `DeviceLoginRefused` and not tried again in this run until new
+  credentials are typed. Failure texts lose the username and the password before they reach the engine.
+  `BodyMissing` is reported by a reader's query, `ReadDraft` and `SaveAttachments`, when neither the device's store nor
+  the server has the blob; a send whose quoted original is missing fails instead of leaving without it.
+- **The return** (RES-4; `engine/returning.rs`, `Returns` in `app-sync/src/link.rs`, fixture `direct_return.jsonl`, tests
+  `app-testkit/tests/it/direct.rs`). `LinkIdentified` (`hello`) puts every direct account at the step `finish`
+  (`DirectAccount.returning`). Linked accounts are online at once. Until the switch `ingest_remote_synced` leaves the
+  direct accounts out of every snapshot and diff (`direct_mail`, `keep_direct`), unless the server says that the account
+  is gone.
+  1. `finish`: the device's ops, sends and draft saves end. After `RETURN_STEP_MS` (2 min) an op that is left goes to
+     `link.rejected` (`ERR016`); a send is waited for without a limit of its own (SMTP has one), because it may have left.
+  2. `server`: the link task submits `sync_now {account}` over a connection of its own and waits for the end of that round
+     in the server's status, at most 2 minutes (`overdue`). It takes a snapshot and ingests `ReturnReady {account, round}`
+     and the snapshot. With it the engine compares drafts, translates their message IDs (IMAP key, else `Message-ID`) and
+     queues `restore_draft`, `update_draft`, `attach_file`, `remove_attachment` or `discard_draft` as `batch`.
+  3. `drafts`: the replay of the offline queue sends them; then `ReturnReady` and another snapshot.
+  4. The switch (`switch_back`): the account leaves `link.direct`, its undo steps go, the view, the queue and the
+     rejections get the server's IDs (no match: reset). A draft that changed since step 2 is queued and stays on screen.
+     `CloseConnections` logs the device out of the mail servers.
+
+  New work on the account in steps 2 and 3 (an op, a send, a folder) runs here and starts over at `finish`; `round` tells an
+  old answer apart. A link that breaks clears `returning`, and the next `hello` starts again. While an account returns, the
+  link is online: `Engine::runs_here` says which commands the device does, the rest of a mixed one is queued and sent at
+  once, and queries that touch a direct account are answered here. What the mail servers answer after the switch is
+  ignored (`is_late`). `SessionClient::flush_store` lets the link task wait for the store without waiting for the mail servers.
 - **Credentials a device keeps** (ADR 0017 Amendment 3, RES-2; `engine/credentials.rs`, tests `tests/it/credentials.rs`,
   fixture `device_credentials.jsonl`). `link.credentials: BTreeMap<AccountId, DeviceCredentials{secret, confirmed?:
   ConfirmedServers{certs, imap, smtp}, verified_ms?, testing?, refused, error?}>` says which accounts have an entry and for

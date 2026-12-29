@@ -434,6 +434,19 @@ message it quotes, and the open thread and the selection use it too. What has no
   one that is not. A server draft with attachments has its files on the server: the device cannot save or send it with
   them, and says so on the draft.
 
+- RES-4: the return is a state of the account in the engine (`returning`), and the runtime only does what a step needs of
+  the server and reports it right before the snapshot taken after it (`return_ready`). So two snapshots are taken: one
+  after `sync_now`, which also tells which drafts the server really has, and one after the drafts. New ops, sends or
+  folder changes in between start the steps over; typing in a draft does not, and what was typed is sent after the
+  switch. Step 1 waits longer than two minutes for a send that has begun, because it may have left. An op of a rule
+  that is given up has no entry in `link.rejected`: the server runs the same rules. An `undo` made in direct mode is
+  kept as the commands it ran, because the server has no such step. What the device hands over is submitted as `batch`:
+  a server takes no `runtime` from a device. A login refused for too many connections is no refused password.
+- RES-4, a restart: `down_since_ms` and the failed dials survive a restart, as answer 1 says. So a device that was closed
+  while the server was away goes direct as soon as it starts, before its first dial has an answer, also when the
+  server is back by then. It then returns by itself: one sync at the mail servers and one return, and what waited in the
+  offline queue runs directly instead of on the server. The rule was left as it is.
+
 ### Answers of the user (2026-12-28)
 The proposal asked five questions. The user accepted the proposed answer to each:
 1. **The grace period** is 60 s **and** two failed dials, counted across restarts of the app. Two failed dials alone

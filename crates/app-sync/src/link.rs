@@ -65,6 +65,12 @@
 //! only a lost connection drops it and dials again.
 //!
 //! Without a pinned link (a plain profile, or a pairing in progress) everything runs locally.
+//!
+//! While accounts are in direct mode (ADR 0017, Amendment 3) the engine also emits their work at the
+//! mail servers, and the local backend runs it with the device's own login. The link task goes on
+//! dialing. After a `hello` it does everything above for the other accounts, and takes the
+//! direct ones back step by step ([`Returns`]); until then their commands and the queries about
+//! them stay here.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -72,16 +78,16 @@ use std::time::Duration;
 use std::collections::{HashSet, VecDeque};
 
 use app_core::{
-    AppState, BodyState, Command, CommandKind, Effect, Event, LinkFailure, LinkStatus, MailboxRole,
-    MessageId, OfflinePolicy, Origin, PREFETCH_MAX_BYTES, Placement, QueuedCommand, RequestId,
-    ServerEndpoint,
+    AccountId, AppState, BodyState, Command, CommandKind, Effect, Event, LinkFailure, LinkStatus,
+    MailboxRole, MessageId, OfflinePolicy, Origin, PREFETCH_MAX_BYTES, Placement, QueuedCommand,
+    RequestId, ReturnStep, ServerEndpoint, StatusState,
 };
 use parking_lot::Mutex;
 use tokio::sync::{mpsc, oneshot, watch};
-use tokio::task::JoinHandle;
+use tokio::task::{JoinHandle, JoinSet};
 
 use crate::backend::{Backend, BoxFuture};
-use crate::clock::{Clock, SeedSource};
+use crate::clock::{Clock, RandomSeeds, SeedSource};
 use crate::error::SyncError;
 use crate::remote::{RemoteChange, RemoteClient, RemoteTarget};
 use crate::secrets::SecretStore;
@@ -117,6 +123,10 @@ impl Default for RemoteOptions {
         }
     }
 }
+
+/// How long the return of an account waits for the last answers of the mail servers, which may be
+/// about bodies only (RES-4).
+const FINISH_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// Requests from the submit side to the link task.
 enum Control {
@@ -330,6 +340,15 @@ async fn run(link: Arc<RemoteLink>, mut control: mpsc::UnboundedReceiver<Control
             }
             continue;
         };
+        // Once per run, and per link: this process has the device's own credentials at hand.
+        let ready = |state: &AppState| state.link.as_ref().is_some_and(|l| l.direct_ready);
+        if !ready(&session.state()) {
+            let told = session.ingest(Event::DirectAvailable {}).await;
+            // In the state before the loop comes back here.
+            if told.is_err() || session.flush_store().await.is_err() {
+                return;
+            }
+        }
         if status != Some(LinkStatus::Connecting)
             && session
                 .ingest(Event::LinkChanged {
@@ -496,6 +515,7 @@ async fn online(
         revision,
         "connected to the dail server"
     );
+    let mut returns = Returns::new(&client);
     let mut _preload = Preload(tokio::spawn(preload(
         Arc::clone(&task.store),
         client.clone(),
@@ -503,15 +523,33 @@ async fn online(
         link.options,
     )));
     loop {
+        match returns.go_on(task, &client, &mut revision).await {
+            Ok(false) => {}
+            Ok(true) => {
+                // The account's newest bodies, as after a resync.
+                _preload = Preload(tokio::spawn(preload_after_flush(
+                    Arc::clone(&task.store),
+                    client.clone(),
+                    session.clone(),
+                    link.options,
+                )));
+            }
+            Err(ended) => return ended,
+        }
         tokio::select! {
+            Some(synced) = returns.syncs.join_next(), if !returns.syncs.is_empty() => {
+                returns.synced(synced);
+            }
             change = changes.next() => {
                 let event = match change {
                     Some(RemoteChange::Changed { revision: next, diff }) => {
                         revision = revision.max(next);
+                        returns.see(next, diff.status.as_ref());
                         Event::RemoteSynced { revision: next, diff, snapshot: false }
                     }
                     Some(RemoteChange::Resync { revision: next, state }) => {
                         revision = next;
+                        returns.see(next, state.status.as_ref());
                         // A resync may bring another account scope (ADR 0017, Amendment 1):
                         // pre-loading starts again over the accounts the device carries now,
                         // once the engine has the snapshot.
@@ -578,6 +616,188 @@ async fn online(
     }
 }
 
+/// The returns of accounts in direct mode over one connection (ADR 0017, Amendment 3, RES-4). The
+/// engine keeps the steps (`link.direct.<account>.returning`); this does what each one needs of
+/// the dail server and reports it (`return_ready`, right before the snapshot taken after it).
+struct Returns {
+    client: RemoteClient,
+    /// The accounts the server syncs now, with the revision that says so.
+    server: watch::Sender<(u64, HashSet<AccountId>)>,
+    /// The server's syncs that are waited for; each gives its account and step when it ended.
+    syncs: JoinSet<(AccountId, u32)>,
+    /// The steps whose sync was started.
+    started: HashSet<(AccountId, u32)>,
+    /// The steps whose sync ended.
+    ended: HashSet<(AccountId, u32)>,
+}
+
+impl Returns {
+    fn new(client: &RemoteClient) -> Self {
+        Self {
+            client: client.clone(),
+            // Not known: `server_sync` looks before it waits.
+            server: watch::Sender::new((0, HashSet::new())),
+            syncs: JoinSet::new(),
+            started: HashSet::new(),
+            ended: HashSet::new(),
+        }
+    }
+
+    /// The server's state changed to `revision`.
+    fn see(&self, revision: u64, status: Option<&StatusState>) {
+        self.server.send_modify(|(at, busy)| {
+            *at = revision;
+            if let Some(status) = status {
+                *busy = syncing(status);
+            }
+        });
+    }
+
+    fn synced(&mut self, sync: Result<(AccountId, u32), tokio::task::JoinError>) {
+        match sync {
+            Ok(step) => {
+                self.ended.insert(step);
+            }
+            Err(err) => tracing::warn!(error = %err, "waiting for the dail server's sync failed"),
+        }
+    }
+
+    /// Does what the accounts' steps need now. `Ok(true)`: an account is the server's again.
+    async fn go_on(
+        &mut self,
+        task: &Task,
+        client: &RemoteClient,
+        revision: &mut u64,
+    ) -> Result<bool, Ended> {
+        let state = task.session.state();
+        let Some(link) = state.link.as_ref() else {
+            return Ok(false);
+        };
+        let mut ready = Vec::new();
+        for (account, direct) in &link.direct {
+            let Some(now) = direct.returning else {
+                continue;
+            };
+            let step = (*account, now.round);
+            let done = match now.step {
+                ReturnStep::Finish => false,
+                // A sync that fails or takes too long does not hold the device.
+                ReturnStep::Server => {
+                    if self.started.insert(step) {
+                        self.syncs.spawn(server_sync(
+                            self.client.clone(),
+                            task.session.clone(),
+                            self.server.subscribe(),
+                            step,
+                        ));
+                    }
+                    now.overdue || self.ended.contains(&step)
+                }
+                // Sent by the replay of the queue.
+                ReturnStep::Drafts => !link
+                    .queued
+                    .iter()
+                    .any(|entry| entry.work.accounts.contains(account)),
+            };
+            if done {
+                ready.push(step);
+            }
+        }
+        if ready.is_empty() {
+            return Ok(false);
+        }
+        let before = link.direct.len();
+        // Taken after what the steps waited for. Nothing else ingests a snapshot in between.
+        let (next, snapshot) = client
+            .state()
+            .await
+            .map_err(|err| Ended::Lost(err.to_string()))?;
+        *revision = next.max(*revision);
+        self.see(next, snapshot.status.as_ref());
+        for (account, round) in ready.iter().copied() {
+            task.session
+                .ingest(Event::ReturnReady { account, round })
+                .await
+                .map_err(|_| Ended::Gone)?;
+        }
+        task.session
+            .ingest(synced(next, snapshot, true))
+            .await
+            .map_err(|_| Ended::Gone)?;
+        // The engine has the snapshot when each account is at another step.
+        let mut states = task.session.subscribe();
+        let taken = |state: &Arc<AppState>| {
+            let step = |account| state.link.as_ref()?.direct.get(account)?.returning;
+            ready
+                .iter()
+                .all(|(account, round)| step(account).is_none_or(|now| now.round != *round))
+        };
+        let state = states.wait_for(taken).await.map_err(|_| Ended::Gone)?;
+        let left = state.link.as_ref().map_or(0, |link| link.direct.len());
+        Ok(left < before)
+    }
+}
+
+/// The accounts that `status` says are being synced.
+fn syncing(status: &StatusState) -> HashSet<AccountId> {
+    let sync = status.sync.iter().filter(|(_, sync)| sync.is_syncing());
+    sync.map(|(account, _)| *account).collect()
+}
+
+/// Has the dail server sync the account of `step` and waits until that round has ended, however it
+/// did. Over a connection of its own, so that no command waits for it.
+async fn server_sync(
+    client: RemoteClient,
+    session: SessionClient,
+    mut server: watch::Receiver<(u64, HashSet<AccountId>)>,
+    step: (AccountId, u32),
+) -> (AccountId, u32) {
+    let account = step.0;
+    // What runs at the mail servers without an op (a folder, a deleted draft) ends first.
+    if !matches!(
+        tokio::time::timeout(FINISH_TIMEOUT, session.flush()).await,
+        Ok(Ok(())) | Err(_)
+    ) {
+        return step;
+    }
+    let sync = async {
+        let client = client.fork().await?;
+        loop {
+            let id = RequestId::from_uuid(uuid::Uuid::from_u128(RandomSeeds.next_seed()));
+            let sync = Command::SyncNow {
+                account: Some(account),
+            };
+            let answer = client
+                .submit(&sync, Origin::Batch, id, id.as_uuid().as_u128())
+                .await?;
+            // The state after the command: the round runs in it, or has ended.
+            let (at, state) = client.state().await?;
+            let runs = state.status.as_ref().map(syncing);
+            if runs.is_some_and(|busy| busy.contains(&account)) {
+                let ended = server.wait_for(|(seen, busy)| *seen > at && !busy.contains(&account));
+                if ended.await.is_err() {
+                    return Ok(());
+                }
+            }
+            let Ok(receipt) = answer else {
+                return Ok(());
+            };
+            // A round that ran already may have looked before this device had finished: once more.
+            let ran = receipt.data["already_syncing"]
+                .as_array()
+                .is_some_and(|accounts| !accounts.is_empty());
+            if !ran {
+                return Ok(());
+            }
+        }
+    };
+    let ended: Result<(), SyncError> = sync.await;
+    if let Err(err) = ended {
+        tracing::info!(error = %err, "the dail server did not sync a returning account");
+    }
+    step
+}
+
 /// Takes a fresh snapshot (at least as new as `revision`) and ingests it, then waits until
 /// the engine has it.
 async fn resync(
@@ -597,7 +817,7 @@ async fn resync(
         Err(err) => return Err(Ended::Lost(err.to_string())),
     }
     // Answered once the engine has it: inputs are taken in order.
-    session.flush().await.map_err(|_| Ended::Gone)
+    session.flush_store().await.map_err(|_| Ended::Gone)
 }
 
 /// The fate of one queued command on replay.
@@ -670,7 +890,7 @@ async fn replay(task: &Task, client: &RemoteClient, go_online: bool) -> Result<b
     let mut refused = false;
     loop {
         // Every input so far is in the state, the outcomes of this replay included.
-        session.flush().await.map_err(|_| Ended::Gone)?;
+        session.flush_store().await.map_err(|_| Ended::Gone)?;
         let state = session.state();
         let Some(link) = state.link.as_ref() else {
             return Ok(refused);
@@ -702,7 +922,7 @@ async fn replay(task: &Task, client: &RemoteClient, go_online: bool) -> Result<b
                 })
                 .await
                 .map_err(|_| Ended::Gone)?;
-            session.flush().await.map_err(|_| Ended::Gone)?;
+            session.flush_store().await.map_err(|_| Ended::Gone)?;
             let event = match deliver(client, &entry).await {
                 Delivery::Delivered => Event::QueuedDelivered {
                     request_id: entry.request_id,
@@ -769,7 +989,7 @@ async fn preload_after_flush(
     session: SessionClient,
     options: RemoteOptions,
 ) {
-    if session.flush().await.is_ok() {
+    if session.flush_store().await.is_ok() {
         preload(store, client, session.state(), options).await;
     }
 }
@@ -929,12 +1149,32 @@ impl Backend for RemoteBackend {
                 && self.inner.get_blob(blob).await?.is_none()
             {
                 let raw = self.server_blob(blob).await?;
-                return Ok(vec![
-                    crate::saves::save_attachments(*message, raw, parts, dir).await,
-                ]);
+                let missing = raw.is_none().then(|| Event::BodyMissing {
+                    message: *message,
+                    blob: blob.clone(),
+                });
+                let saved = crate::saves::save_attachments(*message, raw, parts, dir).await;
+                return Ok(std::iter::once(saved).chain(missing).collect());
+            }
+            // Only for an account in direct mode. The engine downloads the body, then asks again.
+            if let Effect::ReadDraft { message, blob, .. } = &effect
+                && self.get_blob(blob).await?.is_none()
+            {
+                return Ok(vec![Event::BodyMissing {
+                    message: *message,
+                    blob: blob.clone(),
+                }]);
             }
             self.inner.execute(effect).await
         })
+    }
+
+    fn runs_beside(&self, effect: &Effect) -> bool {
+        self.inner.runs_beside(effect)
+    }
+
+    fn execute_beside(&self, effect: Effect) -> BoxFuture<'_, crate::backend::Beside> {
+        self.inner.execute_beside(effect)
     }
 
     fn get_blob<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Result<Option<Vec<u8>>, SyncError>> {
@@ -1045,6 +1285,8 @@ impl RemoteSession {
         }
         let client = self.link.client();
         if cmd.kind() == CommandKind::Query {
+            // The server does not know yet what this device did with an account in direct mode.
+            let client = client.filter(|_| !touches_direct(&self.local.state(), &cmd));
             return match client {
                 Some(client) => {
                     claimable(&client, origin)?;
@@ -1089,7 +1331,7 @@ impl RemoteSession {
                 Command::AttachFile { draft, path, index },
                 Placement::ServerWithUpload,
                 Some(client),
-            ) if self.queue_is_empty() => {
+            ) if self.queue_is_empty() && !touches_direct(&self.local.state(), &cmd) => {
                 let bytes = read_upload(path).await?;
                 let path = match client
                     .put_file(app_core::draft::file_name(path), &bytes)
@@ -1113,7 +1355,7 @@ impl RemoteSession {
         };
         let seed = self.seeds.next_seed();
         let id = request_id(seed);
-        let optimistic = self.local.submit_seeded(cmd.clone(), origin, seed).await?;
+        let (optimistic, here) = self.local.submit_placed(cmd.clone(), origin, seed).await?;
         let state = self.local.state();
         let link = state.link.as_ref();
         let queued = link.is_some_and(|link| link.queued.iter().any(|q| q.request_id == id));
@@ -1122,16 +1364,19 @@ impl RemoteSession {
             // Queued by the engine, to be replayed in order; or refused while offline.
             return Ok(optimistic);
         }
-        // Not queued although the link is down: work on accounts in direct mode, which this
-        // device does itself (RES-3).
-        if optimistic.is_ok() && link.is_some_and(|l| !l.is_online() && !l.direct.is_empty()) {
+        // Work on accounts in direct mode, which this device does itself (RES-3); the engine queued
+        // what is not.
+        if here {
             return Ok(optimistic);
         }
         let queueable = optimistic.is_ok() && cmd.offline_policy() == OfflinePolicy::Queue;
         let waiting = link.is_some_and(|link| !link.queued.is_empty());
+        let unsent_file = matches!(cmd, Command::AttachFile { .. }) && uploaded.is_none();
         let client = match client {
-            Some(client) if !(waiting && queueable) => client,
-            // Older commands still wait (they go first), or the connection is gone since.
+            Some(client) if !((waiting || unsent_file) && queueable) => client,
+            // Older commands still wait (they go first), the connection is gone since, or the
+            // file is not uploaded (its draft was a direct account's a moment ago): the replay
+            // does that.
             _ if queueable => {
                 self.requeue(id, seed, origin, cmd).await?;
                 return Ok(optimistic);
@@ -1255,13 +1500,14 @@ impl RemoteSession {
                 }),
             })
             .await?;
-        self.local.flush().await
+        self.local.flush_store().await
     }
 
     /// A dry run: on the server for its commands while online, else on the mirror.
     pub async fn preview(&self, cmd: Command, origin: Origin) -> Result<PreviewResult, SyncError> {
         if cmd.placement().on_server()
             && self.linked()
+            && !touches_direct(&self.local.state(), &cmd)
             && let Some(client) = self.link.client()
         {
             claimable(&client, origin)?;
@@ -1360,6 +1606,15 @@ impl RemoteSession {
             Err(_) => self.local.state().link.as_ref().map(|link| link.status),
         }
     }
+}
+
+/// Whether `cmd` is about an account in direct mode, or about every account while there is one.
+fn touches_direct(state: &AppState, cmd: &Command) -> bool {
+    let Some(link) = state.link.as_ref().filter(|link| !link.direct.is_empty()) else {
+        return false;
+    };
+    let reach = cmd.account_reach(state);
+    reach.every || reach.unknown || reach.accounts.iter().any(|a| link.direct.contains_key(a))
 }
 
 /// Whether `err` means the connection is gone (not a refusal by a working server).

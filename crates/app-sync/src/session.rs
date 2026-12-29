@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use app_core::{
     AccountId, AppState, Command, CommandReceipt, CoreError, Ctx, DeviceId, Effect, EffectClass,
-    Engine, Event, Origin, ReplayInput, ReplayRecord,
+    Engine, Event, MessageId, Origin, ReplayInput, ReplayRecord,
 };
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::{JoinHandle, JoinSet};
@@ -33,6 +33,10 @@ const INPUT_CAPACITY: usize = 256;
 /// Result of one submitted command: the engine's receipt or its structured rejection.
 pub type SubmitResult = Result<CommandReceipt, CoreError>;
 
+/// The answer to a command, and whether a device of a dail server does it itself, for accounts in
+/// direct mode ([`Engine::runs_here`]).
+type Placed = (SubmitResult, bool);
+
 enum Input {
     Command {
         cmd: Command,
@@ -41,10 +45,12 @@ enum Input {
         seed: Option<u128>,
         /// The paired device that submitted it (`Ctx::device`), on a dail server.
         device: Option<DeviceId>,
-        reply: oneshot::Sender<SubmitResult>,
+        reply: oneshot::Sender<Placed>,
     },
     Event(Event),
     Flush(oneshot::Sender<()>),
+    /// Like `Flush`, for the effects of the local lane only.
+    FlushStore(oneshot::Sender<()>),
     Preview {
         cmd: Command,
         origin: Origin,
@@ -260,7 +266,7 @@ impl SessionClient {
     /// and added to the receipt after the engine answered, parsed on a blocking thread or taken
     /// from the session's cache of parsed bodies ([`crate::bodies`]).
     pub async fn submit(&self, cmd: Command, origin: Origin) -> Result<SubmitResult, SyncError> {
-        self.submit_with(cmd, origin, None, None).await
+        Ok(self.submit_with(cmd, origin, None, None).await?.0)
     }
 
     /// Like [`SessionClient::submit`], dispatched with `seed` as `Ctx::id_seed`: a device of a
@@ -272,6 +278,17 @@ impl SessionClient {
         origin: Origin,
         seed: u128,
     ) -> Result<SubmitResult, SyncError> {
+        Ok(self.submit_placed(cmd, origin, seed).await?.0)
+    }
+
+    /// [`SessionClient::submit_seeded`], with whether this device does the command itself instead
+    /// of its dail server (direct mode, ADR 0017, Amendment 3).
+    pub(crate) async fn submit_placed(
+        &self,
+        cmd: Command,
+        origin: Origin,
+        seed: u128,
+    ) -> Result<Placed, SyncError> {
         self.submit_with(cmd, origin, Some(seed), None).await
     }
 
@@ -285,8 +302,8 @@ impl SessionClient {
         seed: u128,
         device: DeviceId,
     ) -> Result<SubmitResult, SyncError> {
-        self.submit_with(cmd, origin, Some(seed), Some(device))
-            .await
+        let answer = self.submit_with(cmd, origin, Some(seed), Some(device));
+        Ok(answer.await?.0)
     }
 
     /// The parsed bodies of the receipts' messages ([`crate::bodies`]).
@@ -300,7 +317,7 @@ impl SessionClient {
         origin: Origin,
         seed: Option<u128>,
         device: Option<DeviceId>,
-    ) -> Result<SubmitResult, SyncError> {
+    ) -> Result<Placed, SyncError> {
         let bodies = crate::bodies::wants_bodies(&cmd);
         let (reply, response) = oneshot::channel();
         self.input
@@ -313,17 +330,35 @@ impl SessionClient {
             })
             .await
             .map_err(|_| SyncError::SessionClosed)?;
-        let mut result = response.await.map_err(|_| SyncError::SessionClosed)?;
+        let (mut result, here) = response.await.map_err(|_| SyncError::SessionClosed)?;
         if let (Some(rich), Ok(receipt)) = (bodies, &mut result) {
-            crate::bodies::attach_bodies(
+            let missing = crate::bodies::attach_bodies(
                 self.backend.as_ref(),
                 &self.bodies,
                 &mut receipt.data,
                 rich,
             )
             .await;
+            // A mirror calls bodies fetched that only its dail server has; without it they come
+            // from the mail server, if the account is in direct mode.
+            for (message, blob) in missing {
+                self.body_missing(message, blob).await?;
+            }
         }
-        Ok(result)
+        Ok((result, here))
+    }
+
+    /// Reports that the store lacks `blob`, the body of `message`, of an account in direct mode.
+    async fn body_missing(&self, message: MessageId, blob: String) -> Result<(), SyncError> {
+        let state = self.state();
+        let direct = state.link.as_ref().is_some_and(|link| {
+            let message = state.messages.get(&message);
+            message.is_some_and(|m| link.direct.contains_key(&m.account))
+        });
+        if direct {
+            self.ingest(Event::BodyMissing { message, blob }).await?;
+        }
+        Ok(())
     }
 
     /// A dry run (`dry_run: true`): what `cmd` would do, from a copy of the engine
@@ -377,6 +412,17 @@ impl SessionClient {
         let (reply, done) = oneshot::channel();
         self.input
             .send(Input::Flush(reply))
+            .await
+            .map_err(|_| SyncError::SessionClosed)?;
+        done.await.map_err(|_| SyncError::SessionClosed)
+    }
+
+    /// Like [`SessionClient::flush`], but waits only for the local work (the store above all), not
+    /// for servers: every input so far is in the state and on disk.
+    pub(crate) async fn flush_store(&self) -> Result<(), SyncError> {
+        let (reply, done) = oneshot::channel();
+        self.input
+            .send(Input::FlushStore(reply))
             .await
             .map_err(|_| SyncError::SessionClosed)?;
         done.await.map_err(|_| SyncError::SessionClosed)
@@ -462,6 +508,8 @@ enum Next {
     /// Boxed: an input is much larger than the other causes.
     Input(Option<Box<Input>>),
     Result(Vec<Event>),
+    /// The result of an effect of the local lane.
+    Local(Vec<Event>),
     Timer(Result<Vec<Event>, tokio::task::JoinError>),
     Stop,
 }
@@ -478,15 +526,30 @@ struct EngineLoop {
 impl EngineLoop {
     async fn run(mut self, mut input: mpsc::Receiver<Input>, mut stop: oneshot::Receiver<()>) {
         let (done_tx, mut done_rx) = mpsc::unbounded_channel::<Vec<Event>>();
-        let mut lanes = Lanes::new(Arc::clone(&self.backend), Arc::clone(&self.clock), done_tx);
+        // The local lane's results come apart, for `FlushStore`.
+        let (local_tx, mut local_rx) = mpsc::unbounded_channel::<Vec<Event>>();
+        let mut lanes = Lanes::new(
+            Arc::clone(&self.backend),
+            Arc::clone(&self.clock),
+            done_tx,
+            local_tx,
+        );
         let mut timers: JoinSet<Vec<Event>> = JoinSet::new();
+        // All of them, and those of the local lane.
         let mut in_flight: usize = 0;
+        let mut local_in_flight: usize = 0;
         let mut flush_waiters: Vec<oneshot::Sender<()>> = Vec::new();
+        let mut store_waiters: Vec<oneshot::Sender<()>> = Vec::new();
         let mut input_open = true;
         let mut inputs_in_row: usize = 0;
         let mut picks_since_timer: usize = 0;
 
         loop {
+            if local_in_flight == 0 {
+                for waiter in store_waiters.drain(..) {
+                    let _ = waiter.send(());
+                }
+            }
             if in_flight == 0 {
                 for waiter in flush_waiters.drain(..) {
                     let _ = waiter.send(());
@@ -499,7 +562,8 @@ impl EngineLoop {
             // before timers; a fairness turn serves a waiting result after `FAIR_TURN` inputs in
             // a row, and a ready timer after `FAIR_TURN` other picks, so neither starves.
             let fair_result = if inputs_in_row >= FAIR_TURN {
-                done_rx.try_recv().ok().map(Next::Result)
+                let local = local_rx.try_recv().ok().map(Next::Local);
+                local.or_else(|| done_rx.try_recv().ok().map(Next::Result))
             } else {
                 None
             };
@@ -515,6 +579,7 @@ impl EngineLoop {
                     // The owner is gone or shutting down: refuse further inputs.
                     _ = &mut stop, if input_open => Next::Stop,
                     next = input.recv(), if input_open => Next::Input(next.map(Box::new)),
+                    Some(events) = local_rx.recv() => Next::Local(events),
                     Some(events) = done_rx.recv() => Next::Result(events),
                     Some(joined) = timers.join_next(), if !timers.is_empty() => Next::Timer(joined),
                     // Input closed and the worker is gone: nothing can make progress any more.
@@ -523,7 +588,7 @@ impl EngineLoop {
             };
             match &next {
                 Next::Input(_) => inputs_in_row = inputs_in_row.saturating_add(1),
-                Next::Result(_) => inputs_in_row = 0,
+                Next::Result(_) | Next::Local(_) => inputs_in_row = 0,
                 Next::Timer(_) | Next::Stop => {}
             }
             picks_since_timer = match &next {
@@ -539,8 +604,8 @@ impl EngineLoop {
                         device,
                         reply,
                     }) => {
-                        let (result, effects) = self.dispatch(cmd, origin, seed, device);
-                        let _ = reply.send(result);
+                        let (placed, effects) = self.dispatch(cmd, origin, seed, device);
+                        let _ = reply.send(placed);
                         effects
                     }
                     Some(Input::Event(event)) => self.ingest(event),
@@ -557,6 +622,10 @@ impl EngineLoop {
                         let _ = reply.send(self.engine.preview(cmd, &ctx));
                         Vec::new()
                     }
+                    Some(Input::FlushStore(waiter)) => {
+                        store_waiters.push(waiter);
+                        Vec::new()
+                    }
                     Some(Input::Flush(waiter)) => {
                         flush_waiters.push(waiter);
                         Vec::new()
@@ -568,6 +637,14 @@ impl EngineLoop {
                 },
                 Next::Result(events) => {
                     in_flight = in_flight.saturating_sub(1);
+                    events
+                        .into_iter()
+                        .flat_map(|event| self.ingest(event))
+                        .collect()
+                }
+                Next::Local(events) => {
+                    in_flight = in_flight.saturating_sub(1);
+                    local_in_flight = local_in_flight.saturating_sub(1);
                     events
                         .into_iter()
                         .flat_map(|event| self.ingest(event))
@@ -601,8 +678,10 @@ impl EngineLoop {
                         });
                     }
                     effect => {
+                        let local = lane(&effect) == Lane::Local;
                         if lanes.send(effect) {
                             in_flight += 1;
+                            local_in_flight += usize::from(local);
                         } else {
                             tracing::error!("effect worker stopped; effect dropped");
                         }
@@ -632,7 +711,7 @@ impl EngineLoop {
         origin: Origin,
         seed: Option<u128>,
         device: Option<DeviceId>,
-    ) -> (SubmitResult, Vec<Effect>) {
+    ) -> (Placed, Vec<Effect>) {
         let mut ctx = self.ctx(origin);
         if let Some(seed) = seed {
             ctx.id_seed = seed;
@@ -641,12 +720,13 @@ impl EngineLoop {
         if let Some(audit) = &self.audit {
             audit.record(&ReplayRecord::new(&ctx, ReplayInput::Command(cmd.clone())));
         }
+        let here = self.engine.runs_here(&cmd, &ctx);
         match self.engine.dispatch(cmd, &ctx) {
             Ok(outcome) => {
                 self.publish();
-                (Ok(outcome.receipt), outcome.effects)
+                ((Ok(outcome.receipt), here), outcome.effects)
             }
-            Err(err) => (Err(err), Vec::new()),
+            Err(err) => ((Err(err), here), Vec::new()),
         }
     }
 
@@ -744,6 +824,8 @@ struct Lanes {
     backend: Arc<dyn Backend>,
     clock: Arc<dyn Clock>,
     done: mpsc::UnboundedSender<Vec<Event>>,
+    /// Where the local lane reports.
+    local: mpsc::UnboundedSender<Vec<Event>>,
     senders: HashMap<Lane, mpsc::UnboundedSender<Effect>>,
     workers: Vec<JoinHandle<()>>,
 }
@@ -753,11 +835,13 @@ impl Lanes {
         backend: Arc<dyn Backend>,
         clock: Arc<dyn Clock>,
         done: mpsc::UnboundedSender<Vec<Event>>,
+        local: mpsc::UnboundedSender<Vec<Event>>,
     ) -> Self {
         Self {
             backend,
             clock,
             done,
+            local,
             senders: HashMap::new(),
             workers: Vec::new(),
         }
@@ -772,7 +856,10 @@ impl Lanes {
                 Arc::clone(&self.backend),
                 Arc::clone(&self.clock),
                 rx,
-                self.done.clone(),
+                match key {
+                    Lane::Local => self.local.clone(),
+                    Lane::Lookup | Lane::Update | Lane::Account(_) => self.done.clone(),
+                },
             )));
             tx
         });

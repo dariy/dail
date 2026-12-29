@@ -16,7 +16,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use app_core::Command;
+use app_core::{Command, MessageId};
 use parking_lot::Mutex;
 use serde_json::{Value, json};
 
@@ -139,19 +139,33 @@ impl BodyCache {
 /// Replaces the body references in a `get_thread` / `get_message` receipt's `data` with parsed
 /// bodies (with the `document` of HTML bodies if `rich`), from `cache` or parsed on a blocking
 /// thread and kept there. A blob that is missing or unreadable yields
-/// `untrusted_content.body: null` and an `error` in `body`.
-pub async fn attach_bodies(backend: &dyn Backend, cache: &BodyCache, data: &mut Value, rich: bool) {
+/// `untrusted_content.body: null` and an `error` in `body`. Returns the messages whose blob
+/// is missing, with it.
+pub async fn attach_bodies(
+    backend: &dyn Backend,
+    cache: &BodyCache,
+    data: &mut Value,
+    rich: bool,
+) -> Vec<(MessageId, String)> {
+    let mut missing = Vec::new();
     if let Some(messages) = data.get_mut("messages").and_then(Value::as_array_mut) {
         for message in messages {
-            attach(backend, cache, message, rich).await;
+            attach(backend, cache, message, rich, &mut missing).await;
         }
     }
     if let Some(message) = data.get_mut("message") {
-        attach(backend, cache, message, rich).await;
+        attach(backend, cache, message, rich, &mut missing).await;
     }
+    missing
 }
 
-async fn attach(backend: &dyn Backend, cache: &BodyCache, message: &mut Value, rich: bool) {
+async fn attach(
+    backend: &dyn Backend,
+    cache: &BodyCache,
+    message: &mut Value,
+    rich: bool,
+    missing: &mut Vec<(MessageId, String)>,
+) {
     let Some(blob) = message
         .pointer("/body/blob")
         .and_then(Value::as_str)
@@ -161,10 +175,13 @@ async fn attach(backend: &dyn Backend, cache: &BodyCache, message: &mut Value, r
     };
     let (parsed, error) = match parsed(backend, cache, &blob, rich).await {
         Ok(Some(body)) => (body, None),
-        Ok(None) => (
-            Value::Null,
-            Some("body is not in the local store".to_owned()),
-        ),
+        Ok(None) => {
+            if let Ok(id) = serde_json::from_value(message["id"].clone()) {
+                missing.push((id, blob));
+            }
+            let error = "body is not in the local store".to_owned();
+            (Value::Null, Some(error))
+        }
         Err(error) => (Value::Null, Some(error)),
     };
     message["body"] = match error {
