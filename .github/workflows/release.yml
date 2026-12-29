@@ -129,8 +129,13 @@ jobs:
 
   # Tags only (ADR 0011): the signed manifest over every artifact, then the GitHub Release. The only job with
   # `contents: write`, and the only one that sees the update signing key (environment `release`).
+  # Every platform must have built but iOS: GitHub often has no macOS machine free, and until the App Store
+  # (Wave 17) its unsigned IPAs may be missing from a release. It is still waited for. The jobs after this one need the
+  # same `!cancelled()`: without it GitHub skips them when any job before them did not succeed.
   publish:
-    if: startsWith(github.ref, 'refs/tags/')
+    if: >-
+      !cancelled() && startsWith(github.ref, 'refs/tags/') && needs.windows.result == 'success' &&
+      needs.ubuntu.result == 'success' && needs.android.result == 'success'
     needs: [windows, ubuntu, android, ios]
     runs-on: ubuntu-latest
     environment: release
@@ -143,6 +148,8 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      - if: needs.ios.result != 'success'
+        run: echo "::warning::the iOS build is missing (${{ needs.ios.result }}); this release has no IPAs"
       - name: Sign the manifest
         env:
           DAIL_UPDATE_SIGNING_KEY: ${{ secrets.DAIL_UPDATE_SIGNING_KEY }}
@@ -165,7 +172,7 @@ jobs:
   # service account. Promotion to testers and production stays manual in the Play Console. Until the Play account
   # exists (STORE-21) the secret is absent and the job says so without failing the release.
   play:
-    if: startsWith(github.ref, 'refs/tags/')
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/') && needs.publish.result == 'success' }}
     needs: [android, publish]
     runs-on: ubuntu-latest
     environment: release
@@ -219,7 +226,7 @@ jobs:
   # `public_repo`, in the `release` environment. Until the first version is in winget-pkgs (submitted by hand with
   # `scripts/release-winget.sh new`) or the secret exists, the job says so without failing the release.
   winget:
-    if: startsWith(github.ref, 'refs/tags/')
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/') && needs.publish.result == 'success' }}
     needs: publish
     runs-on: ubuntu-latest
     environment: release
