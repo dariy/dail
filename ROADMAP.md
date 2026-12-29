@@ -1262,8 +1262,12 @@ stays green as above. All new text ships in English and French.
   Swift change, the contract fixture refreshed). Reach: `update_account` is `Control` on every front end. Tests:
   `app-front/tests/it/servers.rs`, `app-gui/tests/it/wizard.rs`, `app-tui/tests/it/setup.rs`,
   `app-mobile/tests/it/settings.rs`. ARCHITECTURE §3 (`app-front`), §7.1)*
-- [ ] PAR-6 (M) [front][gui][tui][mobile][kt]: a form for sending addresses: name, address and a multi-line signature. A
-  folder's sending address becomes a picker of the account's addresses
+- [x] PAR-6 (M) [front][gui][tui][mobile][kt]: a form for sending addresses: name, address and a multi-line signature. A
+  folder's sending address becomes a picker of the account's addresses *(`app_front::identities::Form`, checked with the
+  engine's `Identity::checked`; `Flow::Addresses` / `Run::Addresses`, `Run::SendFrom`. GUI: *Sending addresses…* in the
+  account's card; TUI: a row under each account; touch: *Addresses* beside *Servers*, with a multi-line field in Kotlin
+  and Swift. *Send from…* in the folder menu of the GUI and touch. Reach: `set_identity` and `remove_identity` are
+  `Control` on every front end. Tests: `app-front/tests/it/identities.rs` and one per front end. ARCHITECTURE §3, §7.1)*
 - [ ] PAR-7 (L) [front][gui][tui][mobile][kt]: a rule editor as a form, with its model in `app-front` (a `RuleDraft`:
   name, *all* or *any*, a list of conditions, a list of actions; validation from `app-core`). It replaces the chained
   prompts for add and edit, opens compound rules (today JSON only), and shows a dry run before *Save*: "matches N
