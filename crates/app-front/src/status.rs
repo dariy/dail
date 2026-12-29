@@ -484,6 +484,14 @@ pub enum AccountState {
         /// Ops waiting.
         waiting: usize,
     },
+    /// This device works on the account's mail itself while the dail server is away (ADR 0017,
+    /// Amendment 3).
+    Direct {
+        /// The server answers again, and the account goes back to it.
+        returning: bool,
+    },
+    /// The account's password on this device does not work ([`crate::device_login::needed`]).
+    PasswordNeeded,
 }
 
 /// Whether `account` waits for the connection (FLOW-16): its changes wait for the server after
@@ -496,11 +504,36 @@ pub fn waiting_for_connection(state: &AppState, account: AccountId) -> bool {
         .get(&account)
         .and_then(|s| s.last_error.as_ref())
         .is_some_and(|issue| cause(&issue.error) == Cause::Network);
-    unreachable || matches!(account_state(state, account), AccountState::Offline { .. })
+    unreachable || matches!(sync_state(state, account), AccountState::Offline { .. })
+}
+
+/// The state of `account`: a failure first, then what a device of a dail server says of it
+/// (*Direct*, *Password needed on this device*), then syncing, then waiting changes. While that
+/// server is away, the password that would help comes before the failure.
+pub fn account_state(state: &AppState, account: AccountId) -> AccountState {
+    let needed = crate::device_login::needed(state, account);
+    let away = state
+        .link
+        .as_ref()
+        .is_some_and(|link| link.status != app_core::LinkStatus::Online);
+    if needed && away {
+        return AccountState::PasswordNeeded;
+    }
+    let sync = sync_state(state, account);
+    if matches!(sync, AccountState::Failed(_)) {
+        return sync;
+    }
+    if let Some(returning) = crate::device_login::direct(state, account) {
+        return AccountState::Direct { returning };
+    }
+    if needed {
+        return AccountState::PasswordNeeded;
+    }
+    sync
 }
 
 /// The sync state of `account`: a failure first, then syncing, then waiting changes.
-pub fn account_state(state: &AppState, account: AccountId) -> AccountState {
+fn sync_state(state: &AppState, account: AccountId) -> AccountState {
     if let Some(AccountStatus::Failed { error, .. }) =
         state.accounts.get(&account).map(|a| &a.status)
     {

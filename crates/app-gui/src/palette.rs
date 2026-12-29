@@ -26,6 +26,8 @@ pub struct PaletteActions {
     pub wizard: bool,
     /// Open the password form for this account.
     pub password: Option<app_core::AccountId>,
+    /// Open the credentials dialog of this account (RES-5).
+    pub device_login: Option<app_core::AccountId>,
 }
 
 impl PaletteState {
@@ -46,6 +48,7 @@ impl PaletteState {
         PaletteActions {
             wizard: chosen.wizard,
             password: chosen.password,
+            device_login: chosen.device_login,
         }
     }
 

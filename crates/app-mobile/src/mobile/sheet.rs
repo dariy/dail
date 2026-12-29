@@ -97,6 +97,9 @@ impl Mobile {
         if let Some(account) = chosen.password {
             self.open_reenter(state, account);
         }
+        if let Some(account) = chosen.device_login {
+            self.open_device_login(state, account);
+        }
         if let Some(files) = chosen.files {
             // No path is typed on a phone: the system's pickers instead (PAR-4).
             self.palette.back();
@@ -146,6 +149,10 @@ impl Mobile {
             }
             Flow::Addresses(account) => {
                 self.open_addresses(state, account);
+                Vec::new()
+            }
+            Flow::DeviceLogin(account) => {
+                self.open_device_login(state, account);
                 Vec::new()
             }
             Flow::Hidden => Vec::new(),

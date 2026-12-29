@@ -83,9 +83,12 @@ fn run_entry(entry: &Entry, state: &AppState, queue: &mut Vec<Request>) -> Optio
             None
         }
         Flow::Ask(step) => Some(step),
-        Flow::Password(_) | Flow::Servers(_) | Flow::Addresses(_) | Flow::Wizard | Flow::Hidden => {
-            None
-        }
+        Flow::Password(_)
+        | Flow::Servers(_)
+        | Flow::Addresses(_)
+        | Flow::DeviceLogin(_)
+        | Flow::Wizard
+        | Flow::Hidden => None,
     }
 }
 
@@ -104,15 +107,18 @@ fn link_chip(
         app_front::server::Tone::Online => (Icon::Link, t.text_secondary),
         app_front::server::Tone::Busy => (Icon::Sync, t.text_secondary),
         app_front::server::Tone::Offline => (Icon::CloudOff, t.text_strong),
+        // The server is away, the mail goes on.
+        app_front::server::Tone::Direct => (Icon::CloudOff, t.text_secondary),
     };
-    let job = ui::icon_text(icon, &summary.text, ui::font(&t.type_scale.label_sm), color);
+    let text = summary.line();
+    let job = ui::icon_text(icon, &text, ui::font(&t.type_scale.label_sm), color);
     let chip = egui::Button::new(job)
         .fill(t.raised)
         .stroke(egui::Stroke::new(t.m.stroke.hairline, t.border))
         .corner_radius(ui::radius(t.m.radius.sm))
         .min_size(egui::Vec2::new(0.0, t.m.controls.badge + t.m.space.xs));
     let response = ui.add(chip);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &summary.text));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &text));
     let id = popover_id().with("link");
     let ctx = ui.ctx().clone();
     let mut open = ctx.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);

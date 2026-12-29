@@ -1028,3 +1028,112 @@ fn a_new_password_can_be_kept_on_this_phone_too() {
     let labels: Vec<&str> = sheet.actions.iter().map(|b| b.label.as_str()).collect();
     assert_eq!(labels, ["Sync now"]);
 }
+
+/// RES-5: *Also on this device…* takes the first username and password of an account, for the
+/// servers on screen only. No frame and no state has the password.
+#[test]
+fn a_phone_takes_the_first_password_of_an_account() {
+    let mut state = crate::support::keeps_credentials(crate::support::synced_state());
+    let id = *state.accounts.keys().next().unwrap();
+    let email = state.accounts[&id].email.clone();
+    let host = state.accounts[&id].imap.host.clone();
+    state.link.as_mut().unwrap().credentials.clear();
+    let mut phone = Phone::new(state, 360, 800);
+    let accounts = page(&mut phone, SettingsSection::Accounts);
+    phone.tap(button(&accounts, "Also on this device…"));
+    let type_password = |phone: &mut Phone| {
+        phone.event(UiEvent::Text {
+            field: Field::Password,
+            text: "hunter2".to_owned(),
+        });
+    };
+    // Every frame and state on the way, the password in none of them.
+    let look = |phone: &mut Phone| {
+        let frame = phone.frame();
+        let texts = [
+            serde_json::to_string(&frame).unwrap(),
+            serde_json::to_string(phone.state()).unwrap(),
+            format!("{frame:?}"),
+        ];
+        assert!(texts.iter().all(|text| !text.contains("hunter2")));
+        frame.setup.unwrap()
+    };
+    let sheet = look(&mut phone);
+    assert_eq!(sheet.title, "Also on this device");
+    assert_eq!(sheet.fields[0].label, "Username");
+    assert_eq!(sheet.fields[0].value.text, email);
+    let note = sheet.note.unwrap();
+    assert!(note.contains(&format!("IMAP server: {host}:993 · TLS")));
+    assert!(note.contains("If you lose this device"));
+    assert!(sheet.actions.is_empty(), "no password yet");
+    type_password(&mut phone);
+    let sheet = look(&mut phone);
+    let save = sheet_button(&sheet, "Save and test");
+
+    // The dail server names another mail server meanwhile. The old button sends nothing.
+    let mut moved = phone.state().clone();
+    moved.accounts[&id].imap.host = "imap.elsewhere.example".into();
+    phone.engine = app_core::Engine::new(moved);
+    assert!(phone.tap(save).is_empty());
+    let sheet = look(&mut phone);
+    assert!(sheet.error.unwrap().contains("has just named"));
+    let labels: Vec<&str> = sheet.actions.iter().map(|b| b.label.as_str()).collect();
+    assert_eq!(labels, ["Show the new servers"]);
+    let version = sheet.fields[1].value.version;
+    phone.tap(sheet.actions[0].action);
+    let sheet = look(&mut phone);
+    assert!(sheet.warning.is_some());
+    assert!(sheet.note.unwrap().contains("Changed. It was"));
+    assert!(sheet.actions.is_empty(), "the password is typed again");
+    assert_ne!(sheet.fields[1].value.version, version, "the field clears");
+    type_password(&mut phone);
+    let sheet = look(&mut phone);
+    phone.tap(sheet_button(&sheet, "Save and test"));
+    let sheet = look(&mut phone);
+    assert!(sheet.busy && sheet.fields.is_empty());
+    let kept = &phone.state().link.as_ref().unwrap().credentials[&id];
+    let test = kept.testing.as_ref().unwrap();
+    assert_eq!(test.servers.imap.host, "imap.elsewhere.example");
+    let attempt = test.attempt;
+    phone.ingest(Event::DeviceCredentialsStored {
+        account: id,
+        attempt,
+        verified: true,
+        error: None,
+    });
+    let sheet = look(&mut phone);
+    assert!(sheet.note.unwrap().starts_with("Connected."));
+    phone.event(UiEvent::Back);
+    let accounts = page(&mut phone, SettingsSection::Accounts);
+    assert!(format!("{accounts:?}").contains("Also on this device"));
+    button(&accounts, "Password on this device…");
+}
+
+/// RES-5: while the dail server is away, the top bar and the account's row say *Direct*, or that
+/// this phone needs a password.
+#[test]
+fn direct_and_a_needed_password_are_shown() {
+    let mut state = crate::support::keeps_credentials(crate::support::synced_state());
+    let id = *state.accounts.keys().next().unwrap();
+    let link = state.link.as_mut().unwrap();
+    link.status = app_core::LinkStatus::Offline;
+    link.direct.insert(id, app_core::DirectAccount::default());
+    let mut needed = state.clone();
+    let link = needed.link.as_mut().unwrap();
+    link.direct.clear();
+    link.credentials.get_mut(&id).unwrap().stale = true;
+    for (state, bar, row) in [
+        (state, "Direct · ", " · Direct"),
+        (
+            needed,
+            "Offline · Password needed on this device",
+            " · Password needed on this device",
+        ),
+    ] {
+        let mut phone = Phone::new(state, 360, 800);
+        let subtitle = phone.frame().top_bar.subtitle.unwrap();
+        assert!(subtitle.starts_with(bar), "{subtitle}");
+        let page = page(&mut phone, SettingsSection::Accounts);
+        assert!(page.groups[0].rows[0].value.ends_with(row), "{page:?}");
+    }
+}

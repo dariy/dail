@@ -19,15 +19,30 @@ pub enum Tone {
     Busy,
     /// Not connected.
     Offline,
+    /// Not connected, or just again: accounts are direct (ADR 0017, Amendment 3).
+    Direct,
 }
 
-/// The link in a status bar: `Online`, `Connecting…`, `Offline · 3 queued`.
+/// The link in a status bar: `Online`, `Connecting…`, `Offline · 3 queued`, `Direct`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Summary {
     /// The text.
     pub text: String,
     /// Its tone.
     pub tone: Tone,
+    /// While the server is away and an account could be direct with another password: *Password
+    /// needed on this device*.
+    pub note: Option<String>,
+}
+
+impl Summary {
+    /// The text with its note, in one line.
+    pub fn line(&self) -> String {
+        match &self.note {
+            Some(note) => format!("{} · {note}", self.text),
+            None => self.text.clone(),
+        }
+    }
 }
 
 /// The link's status in words.
@@ -45,7 +60,27 @@ fn status_text(status: LinkStatus, lang: Lang) -> &'static str {
 /// The status bar's link text; `None` when this profile is not linked to a server.
 pub fn summary(state: &AppState, lang: Lang) -> Option<Summary> {
     let link = state.link.as_ref()?;
-    let status = status_text(link.status, lang);
+    // Direct accounts count, whatever the dials do meanwhile (RES-5).
+    let direct = link.direct.len();
+    let word = match direct {
+        0 => status_text(link.status, lang).to_owned(),
+        n if n < state.accounts.len() => tr(
+            lang,
+            Key::DirectSome,
+            &[
+                ("n", &n.to_string()),
+                ("all", &state.accounts.len().to_string()),
+            ],
+        ),
+        _ => i18n::text(lang, Key::Direct).to_owned(),
+    };
+    let returning = link.direct.values().any(|d| d.returning.is_some());
+    let word = if returning {
+        tr(lang, Key::DirectReturning, &[("status", &word)])
+    } else {
+        word
+    };
+    let status = word.as_str();
     let text = match link.queued.len() {
         0 => status.to_owned(),
         n => tr(
@@ -55,11 +90,14 @@ pub fn summary(state: &AppState, lang: Lang) -> Option<Summary> {
         ),
     };
     let tone = match link.status {
+        _ if direct > 0 => Tone::Direct,
         LinkStatus::Online => Tone::Online,
         LinkStatus::Connecting => Tone::Busy,
         LinkStatus::Offline => Tone::Offline,
     };
-    Some(Summary { text, tone })
+    let note = (!crate::device_login::needed_now(state).is_empty())
+        .then(|| i18n::text(lang, Key::PasswordNeededHere).to_owned());
+    Some(Summary { text, tone, note })
 }
 
 /// One line of the link's details: a label and its value (one or more lines).
@@ -79,7 +117,7 @@ fn field(lang: Lang, label: Key, lines: Vec<String>) -> Field {
 }
 
 /// The link's details, for the status bar's popover and the settings: the server, the
-/// connection (with the queue), the pinned certificate (or the one offered while not paired),
+/// connection (with the queue), the direct accounts and those that need a password, the pinned certificate (or the one offered while not paired),
 /// the mirror's revision and the last error. Empty when this profile is not linked.
 pub fn details(state: &AppState, lang: Lang) -> Vec<Field> {
     let Some(link) = state.link.as_ref() else {
@@ -98,6 +136,23 @@ pub fn details(state: &AppState, lang: Lang) -> Vec<Field> {
         connection = format!("{connection} · {}", i18n::text(lang, Key::LinkNotPaired));
     }
     out.push(field(lang, Key::LinkStatusLabel, vec![connection]));
+    // Which accounts are direct, and which could be.
+    let emails = |ids: &mut dyn Iterator<Item = &app_core::AccountId>| -> Vec<String> {
+        ids.filter_map(|id| state.accounts.get(id))
+            .map(|account| clean(&account.email))
+            .collect()
+    };
+    for (label, accounts) in [
+        (Key::Direct, emails(&mut link.direct.keys())),
+        (
+            Key::PasswordNeededHere,
+            emails(&mut crate::device_login::needed_now(state).iter()),
+        ),
+    ] {
+        if !accounts.is_empty() {
+            out.push(field(lang, label, accounts));
+        }
+    }
     if let Some(fingerprint) = link
         .server
         .as_ref()

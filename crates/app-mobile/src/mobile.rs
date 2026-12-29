@@ -1098,6 +1098,7 @@ impl Mobile {
             Press::Done(Action::Ask(step)) => self.ask(palette::Flow::Ask(step), state),
             Press::Done(Action::Wizard) => self.ask(palette::Flow::Wizard, state),
             Press::Done(Action::Password(id)) => self.ask(palette::Flow::Password(id), state),
+            Press::Done(Action::DeviceLogin(id)) => self.ask(palette::Flow::DeviceLogin(id), state),
             Press::Pending | Press::Unbound => Vec::new(),
         }
     }
@@ -1560,8 +1561,8 @@ impl Mobile {
             .filter(|s| !s.is_empty());
         // A device of a dail server: the link first (`Online`, `Offline · 3 queued`; SRV-7).
         let subtitle = match (app_front::server::summary(state, self.lang), synced) {
-            (Some(link), Some(synced)) => Some(format!("{} · {synced}", link.text)),
-            (Some(link), None) => Some(link.text),
+            (Some(link), Some(synced)) => Some(format!("{} · {synced}", link.line())),
+            (Some(link), None) => Some(link.line()),
             (None, synced) => synced,
         };
         let navigation = match one {

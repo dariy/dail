@@ -18,7 +18,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, Paragraph};
 
 use crate::request::Request;
-use crate::text::clean;
+use crate::text::{clean, wrap};
 use crate::view::{bold, dim, reverse};
 
 /// The sections the TUI shows, in `Tab` order.
@@ -126,15 +126,23 @@ fn rows(state: &AppState, section: SettingsSection, when: (i64, Zone)) -> Vec<Ro
                         rule: None,
                         action: Some(RowAction::Run(run)),
                     };
-                    let mut rows = vec![
-                        account_row(a),
-                        form(Key::EditServersDots, Run::Servers(a.id)),
-                        form(Key::SendingAddresses, Run::Addresses(a.id)),
-                    ];
-                    // RES-2: a device of a dail server that keeps a password for the account.
-                    if app_front::device_login::held(state, a.id) {
-                        rows.push(form(Key::RemoveFromDevice, Run::ForgetCredentials(a.id)));
+                    let mut rows = vec![account_row(a)];
+                    // RES-5: where its password is, on a device of a dail server.
+                    let line =
+                        app_front::device_login::line(state, a.id, app_front::i18n::current());
+                    if let Some(line) = line {
+                        rows.push(info(format!("  {}", line.text), String::new()));
+                        for text in line.detail.iter().flat_map(|d| wrap(d, NOTE_WIDTH)) {
+                            rows.push(info(format!("    {text}"), String::new()));
+                        }
                     }
+                    rows.push(form(Key::EditServersDots, Run::Servers(a.id)));
+                    rows.push(form(Key::SendingAddresses, Run::Addresses(a.id)));
+                    rows.extend(
+                        app_front::actions::device_password_actions(state, a.id)
+                            .iter()
+                            .map(|entry| entry_row(entry, "  ")),
+                    );
                     rows
                 })
                 .collect();
@@ -564,6 +572,8 @@ pub struct Outcome {
     pub servers: Option<app_core::AccountId>,
     /// *Sending addresses* of this account to open (PAR-6).
     pub addresses: Option<app_core::AccountId>,
+    /// The credentials dialog of this account to open (RES-5).
+    pub device_login: Option<app_core::AccountId>,
     /// The key was not the view's: let the keymap have it.
     pub unhandled: bool,
 }
@@ -641,6 +651,7 @@ impl SettingsView {
                         Flow::Wizard => outcome.wizard = true,
                         Flow::Servers(id) => outcome.servers = Some(id),
                         Flow::Addresses(id) => outcome.addresses = Some(id),
+                        Flow::DeviceLogin(id) => outcome.device_login = Some(id),
                         Flow::Password(_) | Flow::Hidden => {}
                     },
                     None => {}
@@ -661,6 +672,7 @@ impl SettingsView {
                     (_, Flow::Wizard) => outcome.wizard = true,
                     (_, Flow::Servers(id)) => outcome.servers = Some(id),
                     (_, Flow::Addresses(id)) => outcome.addresses = Some(id),
+                    (_, Flow::DeviceLogin(id)) => outcome.device_login = Some(id),
                     (_, Flow::Password(_) | Flow::Hidden) => {}
                 }
             }

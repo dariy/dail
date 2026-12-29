@@ -494,7 +494,7 @@ async fn revoke_on(
             .get(&id)
             .map_or_else(|| "?".to_owned(), |device| device.name.clone());
         if !confirm(&format!(
-            "Revoke the device \"{name}\" ({id})? Its token stops working and it is disconnected at once."
+            "Revoke the device \"{name}\" ({id})? Its token stops working and it is disconnected at once. If it is lost and never connects again, it keeps the passwords typed on it: change them at the provider."
         ))? {
             let _ = writeln!(std::io::stderr().lock(), "Not revoked.");
             return Ok(ExitCode::FAILURE);

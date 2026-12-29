@@ -3,7 +3,7 @@
 // reason: helpers outside `#[test]` fns may panic; clippy.toml only exempts `#[test]` bodies.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use app_core::{AccountStatus, ProviderPreset};
+use app_core::{AccountStatus, AppState, ProviderPreset};
 use app_front::i18n::Lang;
 use app_front::status::{Cause, Fix, cause, hint, problems};
 
@@ -369,4 +369,82 @@ fn the_sync_text_changes_when_its_age_or_its_countdown_moves_on() {
     sync.pending = 0;
     sync.last_sync_ms = None;
     assert_eq!(sync_text_changes_at(&state, now), None);
+}
+
+/// RES-5: the link and the account say *Direct*, that it is returning, and *Password needed on this
+/// device* once the mail server refuses what the device keeps.
+#[test]
+fn a_device_says_direct_returning_and_password_needed() {
+    use app_core::{DirectAccount, LinkStatus, ReturnStep, Returning};
+    use app_front::server::Tone;
+    use app_front::status::{AccountState, account_state};
+    let mut state = crate::support::keeps_credentials(synced_state());
+    let id = *state.accounts.keys().next().unwrap();
+    let chip = |state: &AppState| {
+        let summary = app_front::server::summary(state, Lang::English).unwrap();
+        (summary.line(), summary.tone)
+    };
+    let labels = |state: &AppState| -> Vec<String> {
+        let fields = app_front::server::details(state, Lang::English);
+        fields.into_iter().map(|f| f.label).collect()
+    };
+    let link = state.link.as_mut().unwrap();
+    link.status = LinkStatus::Offline;
+    assert_eq!(chip(&state), ("Offline".into(), Tone::Offline));
+    let link = state.link.as_mut().unwrap();
+    link.direct.insert(id, DirectAccount::default());
+    // The device goes on dialing: the text does not follow each dial.
+    link.status = LinkStatus::Connecting;
+    assert_eq!(chip(&state), ("Direct".into(), Tone::Direct));
+    assert_eq!(
+        account_state(&state, id),
+        AccountState::Direct { returning: false }
+    );
+    assert!(labels(&state).contains(&"Direct".to_owned()));
+
+    // One account of two.
+    let mut two = state.clone();
+    let mut other = two.accounts[&id].clone();
+    other.id = app_core::IdGen::new(90).next_id();
+    two.accounts.insert(other.id, other);
+    assert_eq!(chip(&two).0, "Direct: 1 of 2");
+
+    // The server answers again: the account is on its way back.
+    let mut back = state.clone();
+    let link = back.link.as_mut().unwrap();
+    link.status = LinkStatus::Online;
+    link.direct.get_mut(&id).unwrap().returning = Some(Returning {
+        step: ReturnStep::Finish,
+        since_ms: 1,
+        round: 1,
+        overdue: false,
+        ready: false,
+    });
+    assert_eq!(chip(&back).0, "Direct · returning");
+    assert_eq!(
+        account_state(&back, id),
+        AccountState::Direct { returning: true }
+    );
+
+    // The mail server refuses the login: the account is offline and needs a password here.
+    let link = state.link.as_mut().unwrap();
+    link.direct.clear();
+    link.status = LinkStatus::Offline;
+    link.credentials.get_mut(&id).unwrap().stale = true;
+    assert_eq!(
+        chip(&state).0,
+        "Offline · Password needed on this device".to_owned()
+    );
+    assert_eq!(account_state(&state, id), AccountState::PasswordNeeded);
+    assert!(labels(&state).contains(&"Password needed on this device".to_owned()));
+    // With the server back the link is fine again; the account still says it.
+    state.link.as_mut().unwrap().status = LinkStatus::Online;
+    assert_eq!(chip(&state).0, "Online");
+    assert_eq!(account_state(&state, id), AccountState::PasswordNeeded);
+    // *On the server only* is no missing password, also while the server is away.
+    let link = state.link.as_mut().unwrap();
+    link.credentials.clear();
+    link.status = LinkStatus::Offline;
+    assert_eq!(chip(&state).0, "Offline");
+    assert_eq!(account_state(&state, id), AccountState::Idle);
 }

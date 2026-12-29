@@ -282,6 +282,9 @@ impl Shell {
         if let Some(account) = asked.password {
             self.wizard.reenter(state, account);
         }
+        if let Some(account) = asked.device_login {
+            self.wizard.device_login(state, account);
+        }
         self.wizard.show(&ctx, &t, state, now_ms, &mut queue);
         let paired = self.pairing.show(&ctx, &t, state, now_ms, &mut queue);
         if let Some(code) = paired.copy {
@@ -304,6 +307,9 @@ impl Shell {
                     }
                     keymap::Action::Wizard => self.wizard.open(),
                     keymap::Action::Password(account) => self.wizard.reenter(state, account),
+                    keymap::Action::DeviceLogin(account) => {
+                        self.wizard.device_login(state, account);
+                    }
                 }
             }
         }
@@ -408,6 +414,9 @@ impl Shell {
             }
             if let Some(account) = page.addresses {
                 self.wizard.addresses(state, account);
+            }
+            if let Some(account) = page.device_login {
+                self.wizard.device_login(state, account);
             }
             if let Some(step) = page.ask {
                 self.palette.open_at(step);

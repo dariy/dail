@@ -38,6 +38,8 @@ pub struct SettingsActions {
     pub servers: Option<AccountId>,
     /// Open *Sending addresses* of this account (PAR-6).
     pub addresses: Option<AccountId>,
+    /// Open the credentials dialog of this account (RES-5).
+    pub device_login: Option<AccountId>,
     /// Open the palette at this step (*Change…* on a key binding, *Install…* of an update).
     pub ask: Option<Ask>,
     /// Open this release page in the browser (*Release notes* of an update).
@@ -192,6 +194,15 @@ impl SettingsState {
                             ),
                             t.text_muted,
                         ));
+                        // RES-5: where its password is, on a device of a dail server.
+                        if let Some(line) = app_front::device_login::line(state, account.id, t.lang)
+                        {
+                            let color = if line.needed { t.danger } else { t.text };
+                            ui.label(ui::text(&t.type_scale.label_sm, line.text, color));
+                            if let Some(detail) = line.detail {
+                                ui.label(ui::text(&t.type_scale.body_sm, detail, t.text_muted));
+                            }
+                        }
                     });
                 });
                 ui.add_space(t.m.space.sm);
@@ -206,6 +217,7 @@ impl SettingsState {
                                 Flow::Wizard => actions.wizard = true,
                                 Flow::Servers(id) => actions.servers = Some(id),
                                 Flow::Addresses(id) => actions.addresses = Some(id),
+                                Flow::DeviceLogin(id) => actions.device_login = Some(id),
                                 Flow::Hidden => {}
                             }
                         }
@@ -292,6 +304,7 @@ fn run_entry(
             Flow::Wizard => actions.wizard = true,
             Flow::Servers(id) => actions.servers = Some(id),
             Flow::Addresses(id) => actions.addresses = Some(id),
+            Flow::DeviceLogin(id) => actions.device_login = Some(id),
             Flow::Hidden => {}
         },
     }

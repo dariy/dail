@@ -359,3 +359,78 @@ fn a_new_password_can_be_kept_on_this_device_too() {
     let screen = t.screen();
     assert!(screen.contains("  Remove from this device…"), "{screen}");
 }
+
+/// RES-5: *Also on this device…* takes the first username and password of an account, for the
+/// servers on screen only. The password is masked, and the state never has it.
+#[test]
+fn a_device_takes_the_first_password_of_an_account() {
+    let mut state = crate::support::keeps_credentials(crate::support::synced_state());
+    let id = *state.accounts.keys().next().unwrap();
+    state.link.as_mut().unwrap().credentials.clear();
+    let mut t = Term::new(state, 120, 40);
+    t.apply(Command::OpenSettings {
+        section: Some(app_core::SettingsSection::Accounts),
+    });
+    let screen = t.screen();
+    assert!(screen.contains("  On the server only"), "{screen}");
+    let row = |screen: &str, text: &str| screen.lines().position(|l| l.contains(text)).unwrap();
+    // The first row is the line under the tabs and a blank line.
+    let first = row(&screen, "These accounts live on");
+    for _ in first..row(&screen, "Also on this device…") {
+        t.key(KeyCode::Down);
+    }
+    t.key(KeyCode::Enter);
+    assert!(t.tui.setup_open());
+    t.key(KeyCode::Tab);
+    t.typed("hunter2");
+    let screen = t.screen();
+    assert!(!screen.contains("hunter2"), "{screen}");
+    assert!(screen.contains("Password: •••••••▏"), "{screen}");
+    assert!(screen.contains(":993 · TLS"), "{screen}");
+    assert!(screen.contains("If you lose this device"), "{screen}");
+
+    // The dail server names another mail server meanwhile: Enter shows it first.
+    let mut moved = t.engine.state().clone();
+    moved.accounts[&id].imap.host = "imap.elsewhere.example".into();
+    t.engine = app_core::Engine::new(moved);
+    let screen = t.screen();
+    assert!(screen.contains("Enter show the new servers"), "{screen}");
+    assert!(!screen.contains("elsewhere"), "{screen}");
+    t.key(KeyCode::Enter);
+    assert!(t.pump().is_empty(), "nothing was sent");
+    let screen = t.screen();
+    assert!(screen.contains("imap.elsewhere.example:993"), "{screen}");
+    assert!(screen.contains("Changed. It was"), "{screen}");
+    t.key(KeyCode::Enter);
+    assert!(t.pump().is_empty(), "the password is typed again");
+    t.typed("hunter2");
+    t.key(KeyCode::Enter);
+    t.pump();
+    let screen = t.screen();
+    assert!(screen.contains("Testing the login…"), "{screen}");
+    let state = t.engine.state();
+    assert!(!serde_json::to_string(state).unwrap().contains("hunter2"));
+    let kept = &state.link.as_ref().unwrap().credentials[&id];
+    let attempt = kept.testing.as_ref().unwrap().attempt;
+    t.ingest(Event::DeviceCredentialsFailed {
+        account: id,
+        attempt: Some(attempt),
+        error: "IMAP LOGIN failed".into(),
+    });
+    let screen = t.screen();
+    assert!(screen.contains("IMAP LOGIN failed"), "{screen}");
+    t.key(KeyCode::Char('e'));
+    let screen = t.screen();
+    assert!(screen.contains("Password: ▏"), "typed again: {screen}");
+    t.key(KeyCode::Esc);
+    assert!(!t.tui.setup_open());
+    let screen = t.screen();
+    assert!(
+        screen.contains("  Password needed on this device"),
+        "{screen}"
+    );
+    assert!(
+        screen.contains("The login failed: IMAP LOGIN failed"),
+        "{screen}"
+    );
+}

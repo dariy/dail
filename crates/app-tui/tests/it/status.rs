@@ -103,3 +103,29 @@ fn question_mark_lists_the_registry_keys_and_the_tuis_own() {
     assert!(!t.screen().contains("In the TUI"));
     assert!(t.take().is_empty());
 }
+
+/// RES-5: while the dail server is away, the status line and the account say *Direct*, or that
+/// this device needs a password.
+#[test]
+fn direct_and_a_needed_password_are_shown() {
+    let mut state = crate::support::keeps_credentials(crate::support::synced_state());
+    let id = *state.accounts.keys().next().unwrap();
+    let link = state.link.as_mut().unwrap();
+    link.status = app_core::LinkStatus::Offline;
+    link.direct.insert(id, app_core::DirectAccount::default());
+    let screen = crate::support::Term::new(state.clone(), 140, 40).screen();
+    let last = screen.lines().last().unwrap();
+    assert!(last.contains("Direct"), "{screen}");
+    let elsewhere = screen.lines().filter(|l| l.contains("Direct")).count();
+    assert_eq!(elsewhere, 2, "the account too: {screen}");
+
+    let link = state.link.as_mut().unwrap();
+    link.direct.clear();
+    link.credentials.get_mut(&id).unwrap().stale = true;
+    let screen = crate::support::Term::new(state, 140, 40).screen();
+    let last = screen.lines().last().unwrap();
+    assert!(
+        last.contains("Offline · Password needed on this device"),
+        "{screen}"
+    );
+}

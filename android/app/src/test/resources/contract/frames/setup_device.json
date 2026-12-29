@@ -1,0 +1,167 @@
+{
+  "back": true,
+  "layout": {
+    "class": "compact",
+    "panes": [
+      "settings"
+    ]
+  },
+  "next_tick_ms": 60000,
+  "revision": 2,
+  "settings": {
+    "groups": [
+      {
+        "hint": "These accounts live on home.example; changes apply there.",
+        "rows": [
+          {
+            "actions": [
+              {
+                "action": 3,
+                "label": "Test"
+              },
+              {
+                "action": 4,
+                "label": "Password"
+              },
+              {
+                "action": 5,
+                "label": "Servers"
+              },
+              {
+                "action": 6,
+                "label": "Addresses"
+              },
+              {
+                "action": 7,
+                "label": "Remove"
+              },
+              {
+                "action": 8,
+                "label": "Password on this device…"
+              },
+              {
+                "action": 9,
+                "label": "Remove from this device…"
+              }
+            ],
+            "choices": [],
+            "hint": "alice@example.com\nThe dail server now names other servers or certificates for this account. Check them and type the password again.",
+            "label": "alice@example.com",
+            "value": "Not tested · Password needed on this device"
+          },
+          {
+            "actions": [
+              {
+                "action": 12,
+                "label": "Add an account"
+              }
+            ],
+            "choices": [],
+            "hint": "Gmail, Hostinger Mail or any IMAP and SMTP server.",
+            "label": "Another account",
+            "value": ""
+          }
+        ],
+        "title": "Accounts"
+      },
+      {
+        "rows": [
+          {
+            "actions": [],
+            "choices": [],
+            "label": "Server",
+            "value": "home.example:7443"
+          },
+          {
+            "actions": [],
+            "choices": [],
+            "label": "Connection",
+            "value": "Online"
+          },
+          {
+            "actions": [],
+            "choices": [],
+            "label": "Server certificate (SHA-256)",
+            "value": "abab abab abab abab abab abab abab abab\nabab abab abab abab abab abab abab abab"
+          },
+          {
+            "actions": [
+              {
+                "action": 11,
+                "label": "Disconnect…"
+              }
+            ],
+            "choices": [],
+            "label": "Revision",
+            "value": "0"
+          }
+        ],
+        "title": "dail server"
+      }
+    ],
+    "section": "accounts",
+    "sections": [],
+    "tabs": []
+  },
+  "setup": {
+    "actions": [],
+    "back": {
+      "action": 13,
+      "label": "Cancel"
+    },
+    "busy": false,
+    "fields": [
+      {
+        "field": "email",
+        "hint": "alice@example.com",
+        "input": "email",
+        "label": "Username",
+        "value": {
+          "text": "alice@example.com",
+          "version": 1
+        }
+      },
+      {
+        "field": "password",
+        "hint": "",
+        "input": "password",
+        "label": "Password",
+        "value": {
+          "text": "",
+          "version": 1
+        }
+      }
+    ],
+    "fingerprints": [
+      {
+        "label": "Certificates trusted for this account (SHA-256)\nCN=smtp.example.net (new)",
+        "lines": [
+          "5d41 402a bc4b 2a76 b971 9d91 1017 c592",
+          "ae2f 5e3c 8a1b 7d0f 4e6c 2a9b 8d7f 1e03"
+        ]
+      }
+    ],
+    "note": "The password goes only to these servers:\nIMAP server: imap.hostinger.com:993 · TLS\nSMTP server: smtp.example.net:465 · TLS\nChanged. It was smtp.hostinger.com:465 · TLS\n\nThe username and the password are used only while the dail server is away. They stay in this device's secure storage and never go to the dail server.\n\nIf you lose this device and it never connects to the dail server again, it keeps this password, even after you revoke it. Then change the password at your provider.",
+    "presets": [],
+    "step": "alice@example.com",
+    "title": "Also on this device",
+    "warning": "The servers or certificates have changed since you last saw them here. Type the password only if you expected that."
+  },
+  "top_bar": {
+    "actions": [
+      {
+        "action": 2,
+        "icon": "search",
+        "label": "Search or run a command"
+      }
+    ],
+    "navigation": {
+      "action": 1,
+      "icon": "arrow_back",
+      "label": "Back"
+    },
+    "overflow": [],
+    "subtitle": "Online · synced 9h ago",
+    "title": "Accounts"
+  }
+}

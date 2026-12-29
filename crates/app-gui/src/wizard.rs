@@ -19,6 +19,10 @@
 //! account's addresses, then one with its name and signature (`set_identity`,
 //! `remove_identity`).
 //!
+//! *Also on this device* ([`Wizard::device_login`], RES-5) draws `app_front::device_login::Form`:
+//! the username and the password a device of a dail server keeps, the servers they go to, then
+//! the login test's answer.
+//!
 //! *Connect to a dail server instead* (ADR 0017, SRV-6; [`Wizard::connect`]) replaces the mail
 //! account with a server this profile mirrors: it draws `app_front::connect::ConnectFlow`
 //! (address or pasted `dail://pair` link → `connect_server` → the offered fingerprint to compare
@@ -26,7 +30,7 @@
 
 use app_core::{AccountId, AccountStatus, AppState, Command, Endpoint, ProviderPreset, Secret};
 use app_front::connect::{Availability, ConnectFlow, Retry, Stage, availability};
-use app_front::device_login::{Keep, View};
+use app_front::device_login::{self, Keep, Outcome, View};
 use app_front::i18n::Key;
 use egui::{RichText, Ui};
 
@@ -51,6 +55,8 @@ pub enum Step {
     Servers,
     /// *Sending addresses* of an account that exists (PAR-6).
     Addresses,
+    /// *Also on this device*: the credentials dialog of an account (RES-5).
+    Device,
 }
 
 /// UI-local wizard state.
@@ -86,6 +92,8 @@ pub struct Wizard {
     addresses: Option<app_front::identities::Form>,
     /// *Keep it on this device too*, after a password was changed (RES-2).
     keep: Option<Keep>,
+    /// *Also on this device*: the form of the account (its `Debug` shows nothing typed).
+    device: Option<device_login::Form>,
 }
 
 impl Default for Wizard {
@@ -111,6 +119,7 @@ impl Default for Wizard {
             servers: None,
             addresses: None,
             keep: None,
+            device: None,
         }
     }
 }
@@ -217,6 +226,22 @@ impl Wizard {
         };
     }
 
+    /// Opens *Also on this device* of `account` (its *Also on this device…* action, RES-5).
+    pub fn device_login(&mut self, state: &AppState, account: AccountId) {
+        let Some(form) = device_login::Form::of(state, account) else {
+            return;
+        };
+        *self = Self {
+            open: true,
+            offered: true,
+            step: Step::Device,
+            email: form.email.clone(),
+            account: Some(account),
+            device: Some(form),
+            ..Self::default()
+        };
+    }
+
     /// Takes the reply to the wizard's `add_account`.
     pub fn accept(&mut self, reply: &Reply, queue: &mut Vec<Request>) {
         if reply.purpose == Purpose::Background(Background::Connect) {
@@ -226,6 +251,16 @@ impl Wizard {
                 Err(err) => Err(format!("dail: {err}")),
             };
             self.flow.accept(result, self.now_ms);
+            return;
+        }
+        if reply.purpose == Purpose::Background(Background::DeviceLogin) {
+            if let Some(form) = &mut self.device {
+                form.accept(match &reply.result {
+                    Ok(Ok(_)) => Ok(()),
+                    Ok(Err(err)) => Err(app_front::i18n::message(&err.to_string())),
+                    Err(err) => Err(app_front::i18n::message(&err.to_string())),
+                });
+            }
             return;
         }
         if reply.purpose == Purpose::Background(Background::WizardPassword) {
@@ -291,10 +326,14 @@ impl Wizard {
         }
         if !self.open {
             self.keep = None;
+            self.device = None;
             return;
         }
         if self.step == Step::Server {
             self.flow.sync(state, now_ms);
+        }
+        if let Some(form) = &mut self.device {
+            form.sync(state);
         }
         let status = match self
             .account
@@ -311,7 +350,16 @@ impl Wizard {
             + self
                 .addresses
                 .as_ref()
-                .map_or(0, |f| if f.editing.is_some() { 6 } else { 0 });
+                .map_or(0, |f| if f.editing.is_some() { 6 } else { 0 })
+            + self
+                .device
+                .as_ref()
+                .map_or(0, |f| match (f.outcome(state), f.moved(state)) {
+                    (None, moved) => u8::from(moved) * 9 + u8::from(f.warning().is_some()) * 18,
+                    (Some(Outcome::Testing), _) => 36,
+                    (Some(Outcome::Kept(_)), _) => 45,
+                    (Some(Outcome::Failed(_)), _) => 54,
+                });
         if self.shown.replace((self.step, status)) != Some((self.step, status)) {
             ctx.request_repaint();
         }
@@ -322,6 +370,8 @@ impl Wizard {
                 ui.set_width(t.m.overlays.dialog_width - 2.0 * t.m.space.xl);
                 let title = if self.step == Step::Servers {
                     t.s(Key::EditServers)
+                } else if self.step == Step::Device {
+                    device_login::Form::title()
                 } else if let Some(form) = &self.addresses {
                     form.title()
                 } else if self.existing {
@@ -340,7 +390,7 @@ impl Wizard {
                     (false, Step::Password) => t.s(Key::Password3).to_owned(),
                     (false, Step::Test) => t.s(Key::Connection4).to_owned(),
                     (_, Step::Server) => self.flow.server(),
-                    (_, Step::Servers | Step::Addresses) => self.email.clone(),
+                    (_, Step::Servers | Step::Addresses | Step::Device) => self.email.clone(),
                 };
                 ui::caption(ui, t, &step);
                 ui.add_space(t.m.space.md);
@@ -352,6 +402,7 @@ impl Wizard {
                     Step::Server => self.server_step(ui, t, state, queue),
                     Step::Servers => self.servers_step(ui, t, state, queue),
                     Step::Addresses => self.addresses_step(ui, t, state, queue),
+                    Step::Device => self.device_step(ui, t, state, queue),
                 }
             });
         if modal.should_close() && self.step != Step::Test {
@@ -368,6 +419,7 @@ impl Wizard {
             }
             self.open = false;
             self.password.clear();
+            self.device = None;
         }
     }
 
@@ -1084,6 +1136,129 @@ impl Wizard {
                             .font(ui::font(&t.type_scale.body_sm))
                             .color(t.text_muted),
                     );
+                }
+            });
+        });
+    }
+
+    /// *Also on this device* (RES-5): the username, the password and the servers they go to, then
+    /// the login test's answer. A device that is no longer linked closes it.
+    fn device_step(&mut self, ui: &mut Ui, t: &Tokens, state: &AppState, queue: &mut Vec<Request>) {
+        let Some(form) = self
+            .device
+            .as_mut()
+            .filter(|form| device_login::offered(state, form.account))
+        else {
+            self.open = false;
+            return;
+        };
+        if let Some(outcome) = form.outcome(state) {
+            match &outcome {
+                Outcome::Testing => {
+                    ui.label(
+                        RichText::new(t.f(Key::SigningIn, &[("email", &form.email)]))
+                            .color(t.text_strong),
+                    );
+                }
+                Outcome::Kept(text) => {
+                    ui.label(ui::text(&t.type_scale.body_md, *text, t.text_strong));
+                }
+                Outcome::Failed(error) => {
+                    ui.colored_label(t.danger, t.f(Key::LoginFailedError, &[("error", error)]));
+                }
+            }
+            ui.add_space(t.m.space.md);
+            ui.horizontal(|ui| {
+                if ui::secondary(ui, t, t.s(Key::Close), Some("Esc"), true) {
+                    self.open = false;
+                }
+                if matches!(outcome, Outcome::Failed(_)) {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui::primary(ui, t, t.s(Key::EditAgain), None, true) {
+                            form.edit();
+                        }
+                    });
+                }
+            });
+            return;
+        }
+        let small = |ui: &mut Ui, text: &str, color| {
+            ui.label(ui::text(&t.type_scale.body_sm, text, color));
+        };
+        let mut enter = false;
+        // Certificates and long translations: the buttons stay on screen.
+        egui::ScrollArea::vertical()
+            .max_height(ui.ctx().content_rect().height() * 0.6)
+            .show(ui, |ui| {
+                if let Some(warning) = form.warning() {
+                    ui.colored_label(t.danger, warning);
+                    ui.add_space(t.m.space.xs);
+                }
+                Self::field(ui, t, t.s(Key::Username), &mut form.login, &form.email);
+                ui.add_space(t.m.space.xs + 2.0);
+                let label = ui.label(ui::text(
+                    &t.type_scale.label_md,
+                    t.s(Key::Password),
+                    t.text_secondary,
+                ));
+                let response = ui
+                    .add(
+                        egui::TextEdit::singleline(&mut form.password)
+                            .password(true)
+                            .desired_width(f32::INFINITY),
+                    )
+                    .labelled_by(label.id);
+                enter = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                small(ui, t.s(Key::DeviceLoginHint), t.text_muted);
+                ui.add_space(t.m.space.sm);
+                small(ui, t.s(Key::PasswordGoesTo), t.text_secondary);
+                for server in form.servers() {
+                    let text = format!("{}: {}", server.label, server.text);
+                    ui.label(ui::text(&t.type_scale.body_md, text, t.text_strong));
+                    if let Some(changed) = &server.changed {
+                        small(ui, changed, t.danger);
+                    }
+                }
+                let pins = form.pins();
+                if !pins.is_empty() {
+                    ui.add_space(t.m.space.xs);
+                    small(ui, t.s(Key::TrustedCertificates), t.text_secondary);
+                    for pin in pins {
+                        ui.label(ui::text(&t.type_scale.body_md, pin.title, t.text_strong));
+                        for line in pin.lines {
+                            ui.label(
+                                RichText::new(line)
+                                    .font(ui::mono(t.type_scale.body_sm.size))
+                                    .color(t.text),
+                            );
+                        }
+                    }
+                }
+                ui.add_space(t.m.space.sm);
+                small(ui, t.s(Key::DeviceLoginLost), t.text);
+            });
+        if let Some(problem) = form.problem(state) {
+            ui.add_space(t.m.space.xs);
+            ui.colored_label(t.danger, problem);
+        }
+        ui.add_space(t.m.space.md);
+        ui.horizontal(|ui| {
+            if ui::secondary(ui, t, t.s(Key::Cancel), Some("Esc"), true) {
+                self.open = false;
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if form.moved(state) {
+                    if ui::primary(ui, t, t.s(Key::ShowNewServers), None, true) {
+                        form.review(state);
+                    }
+                } else if (ui::primary(ui, t, t.s(Key::SaveAndTest), None, form.ready(state))
+                    || enter)
+                    && let Some(cmd) = form.submit(state)
+                {
+                    queue.push(Request {
+                        purpose: Purpose::Background(Background::DeviceLogin),
+                        cmd,
+                    });
                 }
             });
         });

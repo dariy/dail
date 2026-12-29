@@ -284,6 +284,7 @@ fn run_name(run: &Run) -> CommandName {
         Run::SendFrom(_) => CommandName::SetMailboxIdentity,
         Run::Addresses(_) => CommandName::SetIdentity,
         Run::RemoveAccount(_) => CommandName::RemoveAccount,
+        Run::DeviceLogin(_) => CommandName::SetDeviceCredentials,
         Run::ForgetCredentials(_) => CommandName::ForgetDeviceCredentials,
         Run::TrustCertificate(_) => CommandName::TrustCertificate,
         Run::ForgetCertificate(_) => CommandName::ForgetCertificate,

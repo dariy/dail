@@ -191,6 +191,33 @@ fn frames() -> Vec<(String, Frame)> {
         });
         out.push((name.to_owned(), phone.frame()));
     }
+    // *Also on this device* (RES-5): a server and a certificate changed since last time.
+    let mut state = crate::support::keeps_credentials(crate::support::synced_state());
+    let account = state.accounts.values_mut().next().unwrap();
+    account.smtp.host = "smtp.example.net".to_owned();
+    account.trusted_certs.push(app_core::TrustedCert {
+        der: "00".to_owned(),
+        sha256: "5d41402abc4b2a76b9719d911017c592ae2f5e3c8a1b7d0f4e6c2a9b8d7f1e03".to_owned(),
+        subject: "CN=smtp.example.net".to_owned(),
+        issuer: "CN=smtp.example.net".to_owned(),
+        not_before_ms: 0,
+        not_after_ms: 0,
+    });
+    let mut phone = Phone::new(state, 360, 800);
+    phone.dispatch(Command::OpenSettings {
+        section: Some(app_core::SettingsSection::Accounts),
+    });
+    let accounts = phone.frame();
+    let page = accounts.settings.as_ref().unwrap();
+    let login = page.groups[0].rows[0]
+        .actions
+        .iter()
+        .find(|b| b.label == "Password on this device…")
+        .unwrap()
+        .action;
+    out.push(("settings_accounts_device".to_owned(), accounts));
+    phone.tap(login);
+    out.push(("setup_device".to_owned(), phone.frame()));
     // The Rules section (SET-5), with one rule not stored on the server yet.
     let mut phone = Phone::inbox(360, 800);
     phone.dispatch(crate::settings::news_rule());

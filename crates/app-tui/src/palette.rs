@@ -28,6 +28,8 @@ pub struct Outcome {
     pub wizard: bool,
     /// The password form for this account.
     pub password: Option<app_core::AccountId>,
+    /// The credentials dialog of this account (RES-5).
+    pub device_login: Option<app_core::AccountId>,
 }
 
 /// The palette's UI-local state.
@@ -109,6 +111,7 @@ impl PaletteView {
                     out.requests = chosen.commands.into_iter().map(Request::user).collect();
                     out.wizard = chosen.wizard;
                     out.password = chosen.password;
+                    out.device_login = chosen.device_login;
                 }
             }
             KeyCode::Esc => {
@@ -152,7 +155,12 @@ impl PaletteView {
         frame.render_widget(block, area);
         let mut lines = Vec::new();
         if let Some(step) = self.inner.step() {
-            lines.push(Line::from(Span::styled(clean(&step.prompt), bold())));
+            // A warning (*Revoke…*) takes more than a line.
+            lines.extend(
+                wrap(&clean(&step.prompt), usize::from(inner.width))
+                    .into_iter()
+                    .map(|line| Line::from(Span::styled(line, bold()))),
+            );
         }
         let query = self.inner.query();
         lines.push(if query.is_empty() {

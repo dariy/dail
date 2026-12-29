@@ -432,3 +432,77 @@ fn a_new_password_can_be_kept_on_this_device_too() {
         h.get_by_label("The new password is kept on this device too.");
     }
 }
+
+/// RES-5: *Also on this device…* takes the first username and password of an account, for the
+/// servers on screen only. The password is masked, and the state never has it.
+#[test]
+fn a_device_takes_the_first_password_of_an_account() {
+    let mut state = crate::support::keeps_credentials(synced_state());
+    let id = *state.accounts.keys().next().unwrap();
+    let email = state.accounts[&id].email.clone();
+    state.link.as_mut().unwrap().credentials.clear();
+    let mut h = gui(state);
+    h.run();
+    apply(
+        &mut h,
+        Command::OpenSettings {
+            section: Some(app_core::SettingsSection::Accounts),
+        },
+    );
+    h.get_by_label("On the server only");
+    button(&h, "Also on this device…");
+    h.run();
+    h.run();
+    h.get_by_label("The password goes only to these servers:");
+    h.get_by_label_contains("If you lose this device");
+    let host = h.state().engine.state().accounts[&id].imap.host.clone();
+    let shown = format!("IMAP server: {host}:993 · TLS");
+    h.get_by_label(&shown);
+    type_into(&mut h, "Password", "hunter2");
+    assert!(h.query_by_value("hunter2").is_none(), "masked");
+
+    // The dail server names another mail server meanwhile: nothing is sent to it unseen.
+    let gui = h.state_mut();
+    let mut moved = gui.engine.state().clone();
+    moved.accounts[&id].imap.host = "imap.elsewhere.example".into();
+    gui.engine = app_core::Engine::new(moved);
+    h.run();
+    h.run();
+    assert!(h.query_by_label("Save and test").is_none());
+    h.get_by_label(&shown);
+    button(&h, "Show the new servers");
+    h.run();
+    h.run();
+    h.get_by_label("IMAP server: imap.elsewhere.example:993 · TLS");
+    h.get_by_label(&format!("Changed. It was {host}:993 · TLS"));
+    type_into(&mut h, "Password", "hunter2");
+    let save = h.get(By::new().role(Role::Button).label("Save and test"));
+    assert!(save.rect().bottom() < 800.0, "on screen: {:?}", save.rect());
+    button(&h, "Save and test");
+    h.run();
+    h.state_mut().pump();
+    h.run();
+    h.get_by_label(&format!("Signing in to {email}…"));
+    let state = h.state().engine.state();
+    assert!(!serde_json::to_string(state).unwrap().contains("hunter2"));
+    let kept = &state.link.as_ref().unwrap().credentials[&id];
+    let test = kept.testing.as_ref().unwrap();
+    assert_eq!(test.servers.imap.host, "imap.elsewhere.example");
+    let attempt = test.attempt;
+    ingest(
+        &mut h,
+        Event::DeviceCredentialsStored {
+            account: id,
+            attempt,
+            verified: true,
+            error: None,
+        },
+    );
+    h.run();
+    h.get_by_label("Connected. The username and the password are kept on this device.");
+    h.key_press(egui::Key::Escape);
+    h.run();
+    h.run();
+    h.get_by_label("Also on this device");
+    button(&h, "Password on this device…");
+}

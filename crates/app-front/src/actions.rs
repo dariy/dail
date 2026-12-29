@@ -54,6 +54,8 @@ pub enum Run {
     Addresses(AccountId),
     /// Remove this account (confirms).
     RemoveAccount(AccountId),
+    /// *Also on this device…*: the credentials dialog of this account (RES-5).
+    DeviceLogin(AccountId),
     /// *Remove from this device…*: the password this device keeps for this account (confirms,
     /// RES-2).
     ForgetCredentials(AccountId),
@@ -89,6 +91,7 @@ impl Run {
             Self::SendFrom(id) => palette::mailbox_identity(state, *id),
             Self::Addresses(id) => Flow::Addresses(*id),
             Self::RemoveAccount(id) => palette::remove_account(state, *id),
+            Self::DeviceLogin(id) => Flow::DeviceLogin(*id),
             Self::ForgetCredentials(id) => palette::forget_credentials(state, *id),
             Self::TrustCertificate(id) => palette::trust_certificate(state, Some(*id)),
             Self::ForgetCertificate(id) => palette::forget_certificate(state, Some(*id)),
@@ -377,8 +380,8 @@ pub fn mailbox_actions(state: &AppState, id: MailboxId) -> Vec<Entry> {
 
 /// The actions of account `id`, in display order; none if it is unknown: test, the password
 /// form, *Edit servers…* (PAR-5), *Sending addresses…* (PAR-6), *Trust certificate…* while a server offers
-/// one and *Forget certificate…* while it trusts one (ADR 0016), *Remove from this device…* while
-/// this device keeps a password for it (RES-2), remove (confirms).
+/// one and *Forget certificate…* while it trusts one (ADR 0016), [`device_password_actions`],
+/// remove (confirms).
 pub fn account_actions(state: &AppState, id: AccountId) -> Vec<Entry> {
     let Some(account) = state.accounts.get(&id) else {
         return Vec::new();
@@ -422,14 +425,7 @@ pub fn account_actions(state: &AppState, id: AccountId) -> Vec<Entry> {
         ),
     ];
     out.extend(certs);
-    if crate::device_login::held(state, id) {
-        out.push(entry(
-            Key::RemoveFromDevice,
-            Icon::Delete,
-            Run::ForgetCredentials(id),
-            false,
-        ));
-    }
+    out.extend(device_password_actions(state, id));
     out.push(entry(
         Key::RemoveDots,
         Icon::Delete,
@@ -437,6 +433,28 @@ pub fn account_actions(state: &AppState, id: AccountId) -> Vec<Entry> {
         false,
     ));
     out
+}
+
+/// What a device of a dail server does with its own password of account `id` (RES-5), none where
+/// it can keep none: *Also on this device…*, or *Password on this device…* and *Remove from this
+/// device…* once one was typed.
+pub fn device_password_actions(state: &AppState, id: AccountId) -> Vec<Entry> {
+    if !crate::device_login::offered(state, id) {
+        return Vec::new();
+    }
+    let run = Run::DeviceLogin(id);
+    if crate::device_login::entry(state, id).is_none() {
+        return vec![entry(Key::AlsoOnDeviceDots, Icon::Keyboard, run, false)];
+    }
+    vec![
+        entry(Key::DevicePasswordDots, Icon::Keyboard, run, false),
+        entry(
+            Key::RemoveFromDevice,
+            Icon::Delete,
+            Run::ForgetCredentials(id),
+            false,
+        ),
+    ]
 }
 
 /// The actions of this dail server or of the server this profile mirrors (ADR 0017): *Pair a

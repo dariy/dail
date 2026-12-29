@@ -159,6 +159,9 @@ pub enum Flow {
     /// account's *Sending addresses…* action leads here, the palette's `set_identity` asks for
     /// an address and a one-line signature.
     Addresses(app_core::AccountId),
+    /// Open the credentials dialog of this account (`crate::device_login::Form`, RES-5): the
+    /// account's *Also on this device…* action and `set_device_credentials` lead here.
+    DeviceLogin(app_core::AccountId),
     /// Not offered in the palette.
     Hidden,
 }
@@ -575,11 +578,7 @@ fn role_labels(role: app_core::DeviceRole) -> (String, String) {
 
 /// `revoke_device`: which device, then the confirmation.
 fn revoke_device(state: &AppState) -> Flow {
-    let devices: Vec<(app_core::DeviceId, String)> = state
-        .devices
-        .values()
-        .map(|d| (d.id, d.name.clone()))
-        .collect();
+    let devices: Vec<app_core::DeviceId> = state.devices.keys().copied().collect();
     let items = state
         .devices
         .values()
@@ -588,11 +587,10 @@ fn revoke_device(state: &AppState) -> Flow {
     options(
         crate::i18n::s(Key::RevokeWhichDevice),
         items,
-        move |_, i| {
-            let Some((id, name)) = devices.get(i).cloned() else {
-                return Flow::Hidden;
-            };
-            confirm_revoke(id, &name)
+        move |state, i| {
+            devices
+                .get(i)
+                .map_or(Flow::Hidden, |id| revoke_this_device(state, *id))
         },
     )
 }
@@ -674,20 +672,18 @@ pub fn device_accounts_of(state: &AppState, id: app_core::DeviceId, name: &str) 
 }
 
 /// The confirmation step of `revoke_device` for device `id` (the *Devices* settings' *Revoke…*
-/// starts here).
+/// starts here). It warns that a lost device keeps the passwords typed on it (RES-5); an agent's
+/// device has none.
 pub fn revoke_this_device(state: &AppState, id: app_core::DeviceId) -> Flow {
-    let name = state
-        .devices
-        .get(&id)
-        .map(|d| d.name.clone())
-        .unwrap_or_default();
-    confirm_revoke(id, &name)
-}
-
-fn confirm_revoke(id: app_core::DeviceId, name: &str) -> Flow {
+    let device = state.devices.get(&id);
+    let name = device.map(|d| d.name.clone()).unwrap_or_default();
+    let mut prompt = crate::i18n::s(Key::RevokeThisDevice).to_owned();
+    if device.is_none_or(|d| d.role == app_core::DeviceRole::User) {
+        prompt = format!("{prompt} {}", crate::i18n::s(Key::RevokedKeepsPasswords));
+    }
     ask(
-        crate::i18n::s(Key::RevokeThisDevice),
-        AskKind::Confirm(crate::i18n::f(Key::RevokeName, &[("name", name)])),
+        prompt,
+        AskKind::Confirm(crate::i18n::f(Key::RevokeName, &[("name", &name)])),
         move |_, choice| match choice {
             Choice::Yes => Flow::Run(Command::RevokeDevice { id, confirm: true }),
             _ => Flow::Hidden,
@@ -2305,8 +2301,7 @@ pub fn flow(name: CommandName, state: &AppState) -> Flow {
         CommandName::ConnectServer => connect_server(),
         CommandName::TrustServer => trust_server(state),
         CommandName::ForgetDeviceCredentials => forget_which_credentials(state),
-        // Not offered: see `offered`.
-        CommandName::SetDeviceCredentials => Flow::Hidden,
+        CommandName::SetDeviceCredentials => pick_account(|_, id| Flow::DeviceLogin(id)),
         CommandName::DisconnectServer => disconnect_server(state),
         CommandName::RetryOffline => Flow::Run(Command::RetryOffline {}),
         CommandName::DismissOfflineRejection => dismiss_offline_rejection(state),
@@ -2315,12 +2310,7 @@ pub fn flow(name: CommandName, state: &AppState) -> Flow {
 
 /// Whether the palette offers `name` at all.
 pub const fn offered(name: CommandName) -> bool {
-    // `set_device_credentials` needs a password, which is never typed into the palette; its form is
-    // RES-5's.
-    !matches!(
-        name,
-        CommandName::OpenPalette | CommandName::RestoreDraft | CommandName::SetDeviceCredentials
-    )
+    !matches!(name, CommandName::OpenPalette | CommandName::RestoreDraft)
 }
 
 /// One row of the palette.
@@ -2771,6 +2761,8 @@ pub struct Chosen {
     pub wizard: bool,
     /// Open the password form for this account.
     pub password: Option<app_core::AccountId>,
+    /// Open the credentials dialog of this account (RES-5).
+    pub device_login: Option<app_core::AccountId>,
     /// The new step is a path for these files ([`Ask::files`]).
     pub files: Option<Files>,
 }
@@ -3104,6 +3096,11 @@ impl Palette {
             Flow::Password(account) => Chosen {
                 commands: vec![close],
                 password: Some(account),
+                ..Chosen::default()
+            },
+            Flow::DeviceLogin(account) => Chosen {
+                commands: vec![close],
+                device_login: Some(account),
                 ..Chosen::default()
             },
             // A cancelled or empty answer ends the flow. No palette flow leads to the servers or

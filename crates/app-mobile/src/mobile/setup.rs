@@ -17,6 +17,11 @@
 //! the sheet's choices (a tap edits the address), then one address with its name and its
 //! signature of several lines, *Remove* and *Save*. Back returns to the list, then closes.
 //!
+//! [`Setup::device_login`] is *Also on this device* (RES-5): `app_front::device_login::Form`'s username
+//! and password (`Field::Email`, `Field::Password`), the servers they go to in the note, the
+//! trusted certificates as fingerprints and what changed as the warning, then the login test's
+//! answer. No frame carries the password.
+//!
 //! On a profile without accounts the first step also offers *Connect to a dail server* (ADR 0017,
 //! SRV-7): *Next* then opens that flow (`super::connect`) over the setup.
 
@@ -24,13 +29,15 @@ use app_core::{
     AccountId, AccountStatus, AppState, Command, CommandName, Endpoint, ProviderPreset, Secret,
 };
 use app_front::connect::{Availability, availability};
-use app_front::device_login::{Keep, View};
+use app_front::device_login::{self, Keep, View};
 use app_front::i18n::{self, Key};
 use app_front::text::clean;
 
 use super::{Act, Mobile};
 use crate::event::{External, Field};
-use crate::frame::{Button, InputKind, PresetChoice, SetupField, SetupSheet, TextValue};
+use crate::frame::{
+    Button, Fingerprint, InputKind, PresetChoice, SetupField, SetupSheet, TextValue,
+};
 use crate::request::{Purpose, Reply, Request};
 
 const PRESETS: [(ProviderPreset, Key, Key); 3] = [
@@ -66,6 +73,8 @@ pub(super) enum Step {
     Servers,
     /// *Sending addresses* of an account that exists (PAR-6).
     Addresses,
+    /// *Also on this device*: the credentials dialog of an account (RES-5).
+    Device,
 }
 
 /// What a setup button does.
@@ -95,6 +104,8 @@ pub(super) enum SetupAct {
     Keep,
     /// *Edit again* after a failed test of *Edit servers*.
     EditAgain,
+    /// *Show the new servers* of *Also on this device*.
+    ShowServers,
     /// Edit this address of *Sending addresses*.
     EditAddress(String),
     /// *Add an address* of *Sending addresses*.
@@ -131,6 +142,8 @@ pub(super) struct Setup {
     addresses: Option<app_front::identities::Form>,
     /// *Keep it on this device too*, after a password was changed (RES-2).
     keep: Option<Keep>,
+    /// *Also on this device*: the form.
+    device: Option<device_login::Form>,
 }
 
 impl std::fmt::Debug for Setup {
@@ -164,6 +177,7 @@ impl Setup {
             servers: None,
             addresses: None,
             keep: None,
+            device: None,
         }
     }
 
@@ -191,6 +205,18 @@ impl Setup {
         })
     }
 
+    /// *Also on this device* of `account`; `None` where this device can keep no password.
+    pub(super) fn device_login(state: &AppState, account: AccountId) -> Option<Self> {
+        let form = device_login::Form::of(state, account)?;
+        Some(Self {
+            step: Step::Device,
+            email: form.email.clone(),
+            account: Some(account),
+            device: Some(form),
+            ..Self::new()
+        })
+    }
+
     /// The password step for `account`; `None` if there is no such account.
     pub(super) fn reenter(state: &AppState, account: AccountId) -> Option<Self> {
         let found = state.accounts.get(&account)?;
@@ -214,6 +240,14 @@ impl Setup {
                     Field::Signature => edit.signature = text,
                     _ => {}
                 }
+            }
+            return;
+        }
+        if let Some(form) = self.device.as_mut() {
+            match field {
+                Field::Email if form.typing() => form.login = text,
+                Field::Password if form.typing() => form.password = text,
+                _ => {}
             }
             return;
         }
@@ -361,6 +395,12 @@ impl Setup {
                     }
                 }
             }
+            CommandName::SetDeviceCredentials => {
+                if let Some(form) = self.device.as_mut() {
+                    form.accept(error.map_or(Ok(()), Err));
+                }
+                None
+            }
             _ => {
                 if let Some(error) = error {
                     self.fail(error);
@@ -374,6 +414,8 @@ impl Setup {
     fn heading(&self) -> (&'static str, String) {
         let title = if self.step == Step::Servers {
             app_front::servers::Form::title()
+        } else if self.step == Step::Device {
+            device_login::Form::title()
         } else if let Some(form) = &self.addresses {
             form.title()
         } else if self.existing {
@@ -382,7 +424,7 @@ impl Setup {
             i18n::s(Key::AddAnAccount)
         };
         let step = match (self.existing, self.step) {
-            (true, _) | (_, Step::Servers | Step::Addresses) => clean(&self.email),
+            (true, _) | (_, Step::Servers | Step::Addresses | Step::Device) => clean(&self.email),
             (false, Step::Preset) => i18n::s(Key::Provider1).to_owned(),
             (false, Step::Address) => i18n::s(Key::Address2).to_owned(),
             (false, Step::Password) => i18n::s(Key::Password3).to_owned(),
@@ -408,7 +450,12 @@ impl Setup {
             SetupAct::Next => match self.step {
                 Step::Preset => self.step = Step::Address,
                 Step::Address if self.address_problem().is_none() => self.step = Step::Password,
-                Step::Address | Step::Password | Step::Test | Step::Servers | Step::Addresses => {}
+                Step::Address
+                | Step::Password
+                | Step::Test
+                | Step::Servers
+                | Step::Addresses
+                | Step::Device => {}
             },
             SetupAct::Back => return self.back(),
             SetupAct::Find => {
@@ -427,6 +474,22 @@ impl Setup {
             SetupAct::Submit if self.step == Step::Servers => {
                 if let Some(Ok(commands)) = self.servers.as_mut().map(|f| f.submit(state)) {
                     out.extend(commands.into_iter().map(Request::user));
+                }
+            }
+            SetupAct::Submit if self.step == Step::Device => {
+                if let Some(cmd) = self.device.as_mut().and_then(|f| f.submit(state)) {
+                    // The host clears its password field.
+                    self.version += 1;
+                    out.push(Request {
+                        purpose: Purpose::Setup,
+                        cmd,
+                    });
+                }
+            }
+            SetupAct::ShowServers => {
+                if let Some(form) = self.device.as_mut() {
+                    form.review(state);
+                    self.version += 1;
                 }
             }
             SetupAct::Submit if self.step == Step::Addresses => {
@@ -455,6 +518,9 @@ impl Setup {
             }
             SetupAct::EditAgain => {
                 if let Some(form) = self.servers.as_mut() {
+                    form.edit();
+                }
+                if let Some(form) = self.device.as_mut() {
                     form.edit();
                 }
             }
@@ -506,7 +572,9 @@ impl Setup {
                     .as_mut()
                     .is_some_and(app_front::identities::Form::back);
             }
-            Step::Preset | Step::Password | Step::Test | Step::Servers => return false,
+            Step::Preset | Step::Password | Step::Test | Step::Servers | Step::Device => {
+                return false;
+            }
         }
         true
     }
@@ -528,6 +596,13 @@ impl Mobile {
     /// Opens *Sending addresses* of `account` (its *Sending addresses…* action, PAR-6).
     pub(super) fn open_addresses(&mut self, state: &AppState, account: AccountId) {
         if let Some(setup) = Setup::addresses(state, account) {
+            self.setup = Some(setup);
+        }
+    }
+
+    /// Opens *Also on this device* of `account` (its *Also on this device…* action, RES-5).
+    pub(super) fn open_device_login(&mut self, state: &AppState, account: AccountId) {
+        if let Some(setup) = Setup::device_login(state, account) {
             self.setup = Some(setup);
         }
     }
@@ -589,6 +664,14 @@ impl Mobile {
     /// The setup sheet, while open.
     pub(super) fn setup_sheet(&mut self, state: &AppState) -> Option<SetupSheet> {
         let mut setup = self.setup.take()?;
+        // This phone was unlinked, or the account is gone: nothing left to type for.
+        let gone = |form: &device_login::Form| !device_login::offered(state, form.account);
+        if setup.device.as_ref().is_some_and(gone) {
+            return None;
+        }
+        if let Some(form) = setup.device.as_mut() {
+            form.sync(state);
+        }
         setup.take_discovery(state);
         if let Some(form) = setup.addresses.as_mut() {
             form.settle(state);
@@ -626,6 +709,8 @@ impl Mobile {
         let mut note = None;
         let mut error = None;
         let mut busy = false;
+        let mut warning = None;
+        let mut fingerprints = Vec::new();
         let mut actions = Vec::new();
         let back_label = match setup.step {
             Step::Preset => i18n::s(Key::Cancel),
@@ -634,7 +719,10 @@ impl Mobile {
             Step::Servers if setup.servers.as_ref().is_some_and(|f| f.submitted()) => {
                 i18n::s(Key::Close)
             }
-            Step::Servers => i18n::s(Key::Cancel),
+            Step::Device if setup.device.as_ref().is_some_and(|f| !f.typing()) => {
+                i18n::s(Key::Close)
+            }
+            Step::Servers | Step::Device => i18n::s(Key::Cancel),
             Step::Addresses
                 if setup
                     .addresses
@@ -856,6 +944,76 @@ impl Mobile {
                     }
                 }
             }
+            Step::Device => {
+                use device_login::Outcome;
+                if let Some(form) = setup.device.as_ref() {
+                    match form.outcome(state) {
+                        Some(Outcome::Testing) => {
+                            busy = true;
+                            note = Some(clean(&i18n::f(Key::SigningIn, &[("email", &form.email)])));
+                        }
+                        Some(Outcome::Kept(text)) => note = Some(text.to_owned()),
+                        Some(Outcome::Failed(failure)) => {
+                            error = Some(clean(&i18n::f(
+                                Key::LoginFailedColon,
+                                &[("error", &failure)],
+                            )));
+                            actions.push(
+                                self.setup_button(i18n::s(Key::EditAgain), SetupAct::EditAgain),
+                            );
+                        }
+                        None => {
+                            warning = form.warning().map(str::to_owned);
+                            fields.push(field(
+                                Field::Email,
+                                i18n::s(Key::Username),
+                                &clean(&form.email),
+                                InputKind::Email,
+                                &form.login,
+                            ));
+                            fields.push(field(
+                                Field::Password,
+                                i18n::s(Key::Password),
+                                "",
+                                InputKind::Password,
+                                "",
+                            ));
+                            let mut lines = vec![i18n::s(Key::PasswordGoesTo).to_owned()];
+                            for server in form.servers() {
+                                lines.push(format!("{}: {}", server.label, server.text));
+                                lines.extend(server.changed);
+                            }
+                            note = Some(format!(
+                                "{}\n\n{}\n\n{}",
+                                lines.join("\n"),
+                                i18n::s(Key::DeviceLoginHint),
+                                i18n::s(Key::DeviceLoginLost)
+                            ));
+                            for (i, pin) in form.pins().into_iter().enumerate() {
+                                let label = if i == 0 {
+                                    // The first one carries the heading of the list.
+                                    format!("{}\n{}", i18n::s(Key::TrustedCertificates), pin.title)
+                                } else {
+                                    pin.title
+                                };
+                                let lines = pin.lines;
+                                fingerprints.push(Fingerprint { label, lines });
+                            }
+                            error = form.problem(state).map(str::to_owned);
+                            if form.moved(state) {
+                                actions.push(self.setup_button(
+                                    i18n::s(Key::ShowNewServers),
+                                    SetupAct::ShowServers,
+                                ));
+                            } else if form.ready(state) {
+                                actions.push(
+                                    self.setup_button(i18n::s(Key::SaveAndTest), SetupAct::Submit),
+                                );
+                            }
+                        }
+                    }
+                }
+            }
             Step::Test => match setup.status(state) {
                 (1, _) => {
                     note = Some(i18n::s(Key::ConnectedLogin).to_owned());
@@ -913,8 +1071,8 @@ impl Mobile {
             fields,
             note,
             error,
-            warning: None,
-            fingerprints: Vec::new(),
+            warning,
+            fingerprints,
             busy,
             actions,
             back,

@@ -158,6 +158,17 @@ pub fn mailboxes(state: &AppState) -> Vec<(Line<'static>, Option<app_core::Mailb
             app_front::status::AccountState::Offline { .. } => {
                 name.push(Span::styled(s(Key::OfflineSuffix), dim()));
             }
+            // RES-5: the words of a needed password are in the status line and the settings.
+            app_front::status::AccountState::Direct { returning } => name.push(Span::styled(
+                format!(
+                    " {}",
+                    app_front::device_login::direct_text(returning, app_front::i18n::current())
+                ),
+                dim(),
+            )),
+            app_front::status::AccountState::PasswordNeeded => {
+                name.push(Span::styled(" ⚠", bold()));
+            }
         }
         let name = Line::from(name);
         lines.push((name, None));
@@ -354,9 +365,13 @@ pub fn status(state: &AppState, now_ms: i64, parts: &StatusParts<'_>, width: u16
     if let Some(link) = app_front::server::summary(state, parts.lang) {
         let style = match link.tone {
             app_front::server::Tone::Offline => bold(),
-            app_front::server::Tone::Online | app_front::server::Tone::Busy => Style::default(),
+            app_front::server::Tone::Online
+            | app_front::server::Tone::Busy
+            | app_front::server::Tone::Direct => Style::default(),
         };
         segments.push((link.text, style));
+        // A segment of its own, so that a narrow line keeps the link.
+        segments.extend(link.note.map(|note| (note, bold())));
     }
     segments.push((status::sync_text(state, now_ms, parts.lang), dim()));
     if status::searching(state) {

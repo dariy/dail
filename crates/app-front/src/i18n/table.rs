@@ -9004,4 +9004,238 @@ strings! {
         "O correio e as palavras-passe guardadas nele foram eliminados. Para voltar a usar o servidor dail, emparelhe de novo este dispositivo.",
         "Epistulae eius et tesserae hic servatae deletae sunt. Ut servitore dail iterum utaris, hoc instrumentum denuo copula.",
         "La posta e le password conservate qui sono state eliminate. Per usare di nuovo il server dail, associa di nuovo questo dispositivo.";
+    Username:
+        "Username",
+        "Nom d’utilisateur",
+        "Usuario",
+        "Nume de utilizator",
+        "Usuário",
+        "Utilizador",
+        "Nomen usoris",
+        "Nome utente";
+    EnterUsername:
+        "Enter the username.",
+        "Saisissez le nom d’utilisateur.",
+        "Escribe el usuario.",
+        "Introduceți numele de utilizator.",
+        "Digite o usuário.",
+        "Introduza o utilizador.",
+        "Nomen usoris insere.",
+        "Inserisci il nome utente.";
+    OnServerOnly:
+        "On the server only",
+        "Sur le serveur seulement",
+        "Solo en el servidor",
+        "Doar pe server",
+        "Só no servidor",
+        "Só no servidor",
+        "In servitore tantum",
+        "Solo sul server";
+    AlsoOnDevice:
+        "Also on this device",
+        "Aussi sur cet appareil",
+        "También en este dispositivo",
+        "Și pe acest dispozitiv",
+        "Também neste dispositivo",
+        "Também neste dispositivo",
+        "In hoc quoque instrumento",
+        "Anche su questo dispositivo";
+    AlsoOnDeviceDots:
+        "Also on this device…",
+        "Aussi sur cet appareil…",
+        "También en este dispositivo…",
+        "Și pe acest dispozitiv…",
+        "Também neste dispositivo…",
+        "Também neste dispositivo…",
+        "In hoc quoque instrumento…",
+        "Anche su questo dispositivo…";
+    DevicePasswordDots:
+        "Password on this device…",
+        "Mot de passe sur cet appareil…",
+        "Contraseña en este dispositivo…",
+        "Parola de pe acest dispozitiv…",
+        "Senha neste dispositivo…",
+        "Palavra-passe neste dispositivo…",
+        "Tessera in hoc instrumento…",
+        "Password su questo dispositivo…";
+    PasswordNeededHere:
+        "Password needed on this device",
+        "Mot de passe requis sur cet appareil",
+        "Se necesita la contraseña en este dispositivo",
+        "Este necesară parola pe acest dispozitiv",
+        "Senha necessária neste dispositivo",
+        "Palavra-passe necessária neste dispositivo",
+        "Tessera in hoc instrumento requiritur",
+        "Password necessaria su questo dispositivo";
+    NamesOthers:
+        "The dail server now names other servers or certificates for this account. Check them and type the password again.",
+        "Le serveur dail indique maintenant d’autres serveurs ou certificats pour ce compte. Vérifiez-les et saisissez à nouveau le mot de passe.",
+        "El servidor dail indica ahora otros servidores o certificados para esta cuenta. Compruébalos y escribe de nuevo la contraseña.",
+        "Serverul dail indică acum alte servere sau certificate pentru acest cont. Verificați-le și introduceți din nou parola.",
+        "O servidor dail indica agora outros servidores ou certificados para esta conta. Verifique-os e digite a senha novamente.",
+        "O servidor dail indica agora outros servidores ou certificados para esta conta. Verifique-os e introduza a palavra-passe novamente.",
+        "Servitor dail nunc alios servitores aut alia testimonia huic rationi nominat. Ea inspice et tesseram iterum insere.",
+        "Il server dail ora indica altri server o certificati per questo account. Controllali e inserisci di nuovo la password.";
+    Direct:
+        "Direct",
+        "Direct",
+        "Directo",
+        "Direct",
+        "Direto",
+        "Direto",
+        "Recta",
+        "Diretto";
+    DirectSome:
+        "Direct: {n} of {all}",
+        "Direct : {n} sur {all}",
+        "Directo: {n} de {all}",
+        "Direct: {n} din {all}",
+        "Direto: {n} de {all}",
+        "Direto: {n} de {all}",
+        "Recta: {n} ex {all}",
+        "Diretto: {n} di {all}";
+    DirectReturning:
+        "{status} · returning",
+        "{status} · retour en cours",
+        "{status} · volviendo",
+        "{status} · în curs de revenire",
+        "{status} · voltando",
+        "{status} · a regressar",
+        "{status} · redit",
+        "{status} · in rientro";
+    DirectHint:
+        "The dail server is away. This device gets and sends this account's mail itself.",
+        "Le serveur dail est absent. Cet appareil reçoit et envoie lui-même le courrier de ce compte.",
+        "El servidor dail no está disponible. Este dispositivo recibe y envía por sí mismo el correo de esta cuenta.",
+        "Serverul dail nu este disponibil. Acest dispozitiv primește și trimite singur corespondența acestui cont.",
+        "O servidor dail não está disponível. Este dispositivo recebe e envia sozinho o correio desta conta.",
+        "O servidor dail não está disponível. Este dispositivo recebe e envia sozinho o correio desta conta.",
+        "Servitor dail abest. Hoc instrumentum epistulas huius rationis ipsum accipit et mittit.",
+        "Il server dail non è disponibile. Questo dispositivo riceve e invia da solo la posta di questo account.";
+    DirectReturningHint:
+        "The dail server answers again. This account goes back to it on its own.",
+        "Le serveur dail répond de nouveau. Ce compte y revient de lui-même.",
+        "El servidor dail responde de nuevo. Esta cuenta vuelve a él por sí sola.",
+        "Serverul dail răspunde din nou. Acest cont revine la el de la sine.",
+        "O servidor dail voltou a responder. Esta conta volta a ele por conta própria.",
+        "O servidor dail voltou a responder. Esta conta regressa a ele por si só.",
+        "Servitor dail iterum respondet. Haec ratio sua sponte ad eum redit.",
+        "Il server dail risponde di nuovo. Questo account vi ritorna da solo.";
+    DeviceLoginHint:
+        "The username and the password are used only while the dail server is away. They stay in this device's secure storage and never go to the dail server.",
+        "Le nom d’utilisateur et le mot de passe ne servent que lorsque le serveur dail est absent. Ils restent dans le stockage sécurisé de cet appareil et ne vont jamais au serveur dail.",
+        "El usuario y la contraseña solo se usan mientras el servidor dail no está disponible. Se quedan en el almacenamiento seguro de este dispositivo y nunca van al servidor dail.",
+        "Numele de utilizator și parola sunt folosite doar cât timp serverul dail nu este disponibil. Rămân în spațiul de stocare securizat al acestui dispozitiv și nu ajung niciodată la serverul dail.",
+        "O usuário e a senha só são usados enquanto o servidor dail não está disponível. Ficam no armazenamento seguro deste dispositivo e nunca vão para o servidor dail.",
+        "O utilizador e a palavra-passe só são usados enquanto o servidor dail não está disponível. Ficam no armazenamento seguro deste dispositivo e nunca vão para o servidor dail.",
+        "Nomen usoris et tessera tantum adhibentur cum servitor dail abest. In repositorio tuto huius instrumenti manent nec umquam ad servitorem dail eunt.",
+        "Il nome utente e la password si usano solo quando il server dail non è disponibile. Restano nello spazio protetto di questo dispositivo e non vanno mai al server dail.";
+    DeviceLoginLost:
+        "If you lose this device and it never connects to the dail server again, it keeps this password, even after you revoke it. Then change the password at your provider.",
+        "Si vous perdez cet appareil et qu’il ne se connecte plus jamais au serveur dail, il garde ce mot de passe, même après sa révocation. Changez alors le mot de passe chez votre fournisseur.",
+        "Si pierdes este dispositivo y no vuelve a conectarse al servidor dail, conserva esta contraseña, incluso después de revocarlo. En ese caso, cambia la contraseña en tu proveedor.",
+        "Dacă pierdeți acest dispozitiv și el nu se mai conectează niciodată la serverul dail, păstrează această parolă, chiar și după ce îl revocați. În acest caz, schimbați parola la furnizorul dumneavoastră.",
+        "Se você perder este dispositivo e ele nunca mais se conectar ao servidor dail, ele mantém esta senha, mesmo depois de revogado. Nesse caso, altere a senha no seu provedor.",
+        "Se perder este dispositivo e ele nunca mais se ligar ao servidor dail, ele mantém esta palavra-passe, mesmo depois de revogado. Nesse caso, altere a palavra-passe no seu fornecedor.",
+        "Si hoc instrumentum amiseris nec umquam rursus cum servitore dail conectetur, hanc tesseram servat, etiam postquam id revocaveris. Tum tesseram apud provisorem tuum muta.",
+        "Se perdi questo dispositivo e non si connette mai più al server dail, conserva questa password, anche dopo che lo hai revocato. In quel caso cambia la password presso il tuo provider.";
+    RevokedKeepsPasswords:
+        "If it is lost and never connects again, it keeps the passwords typed on it: change them at the provider.",
+        "S’il est perdu et ne se connecte plus jamais, il garde les mots de passe saisis dessus : changez-les chez le fournisseur.",
+        "Si se ha perdido y no vuelve a conectarse, conserva las contraseñas escritas en él: cámbialas en el proveedor.",
+        "Dacă este pierdut și nu se mai conectează niciodată, păstrează parolele introduse pe el: schimbați-le la furnizor.",
+        "Se ele foi perdido e nunca mais se conectar, mantém as senhas digitadas nele: altere-as no provedor.",
+        "Se foi perdido e nunca mais se ligar, mantém as palavras-passe introduzidas nele: altere-as no fornecedor.",
+        "Si amissum est nec umquam rursus conectetur, tesseras in eo insertas servat: eas apud provisorem muta.",
+        "Se è perso e non si connette mai più, conserva le password inserite su di esso: cambiale presso il provider.";
+    PasswordGoesTo:
+        "The password goes only to these servers:",
+        "Le mot de passe ne va qu’à ces serveurs :",
+        "La contraseña solo va a estos servidores:",
+        "Parola ajunge doar la aceste servere:",
+        "A senha vai só para estes servidores:",
+        "A palavra-passe vai só para estes servidores:",
+        "Tessera ad hos tantum servitores it:",
+        "La password va solo a questi server:";
+    ServerWas:
+        "Changed. It was {server}",
+        "Modifié. C’était {server}",
+        "Ha cambiado. Era {server}",
+        "Schimbat. Era {server}",
+        "Mudou. Era {server}",
+        "Mudou. Era {server}",
+        "Mutatus. Erat {server}",
+        "Cambiato. Era {server}";
+    TrustedCertificates:
+        "Certificates trusted for this account (SHA-256)",
+        "Certificats approuvés pour ce compte (SHA-256)",
+        "Certificados de confianza para esta cuenta (SHA-256)",
+        "Certificate de încredere pentru acest cont (SHA-256)",
+        "Certificados confiáveis para esta conta (SHA-256)",
+        "Certificados de confiança para esta conta (SHA-256)",
+        "Testimonia huic rationi credita (SHA-256)",
+        "Certificati attendibili per questo account (SHA-256)";
+    CertNew:
+        "{certificate} (new)",
+        "{certificate} (nouveau)",
+        "{certificate} (nuevo)",
+        "{certificate} (nou)",
+        "{certificate} (novo)",
+        "{certificate} (novo)",
+        "{certificate} (novum)",
+        "{certificate} (nuovo)";
+    ServersChanged:
+        "The servers or certificates have changed since you last saw them here. Type the password only if you expected that.",
+        "Les serveurs ou les certificats ont changé depuis que vous les avez vus ici. Ne saisissez le mot de passe que si vous vous y attendiez.",
+        "Los servidores o los certificados han cambiado desde la última vez que los viste aquí. Escribe la contraseña solo si lo esperabas.",
+        "Serverele sau certificatele s-au schimbat de când le-ați văzut ultima dată aici. Introduceți parola doar dacă vă așteptați la aceasta.",
+        "Os servidores ou os certificados mudaram desde a última vez que você os viu aqui. Digite a senha só se você esperava isso.",
+        "Os servidores ou os certificados mudaram desde a última vez que os viu aqui. Introduza a palavra-passe só se esperava isso.",
+        "Servitores aut testimonia mutata sunt ex quo ea hic proxime vidisti. Tesseram insere tantum si id exspectabas.",
+        "I server o i certificati sono cambiati dall’ultima volta che li hai visti qui. Inserisci la password solo se te lo aspettavi.";
+    ServersMoved:
+        "The dail server has just named other servers or certificates. Look at them before you save.",
+        "Le serveur dail vient d’indiquer d’autres serveurs ou certificats. Regardez-les avant d’enregistrer.",
+        "El servidor dail acaba de indicar otros servidores o certificados. Míralos antes de guardar.",
+        "Serverul dail tocmai a indicat alte servere sau certificate. Verificați-le înainte de a salva.",
+        "O servidor dail acabou de indicar outros servidores ou certificados. Veja-os antes de salvar.",
+        "O servidor dail acabou de indicar outros servidores ou certificados. Veja-os antes de guardar.",
+        "Servitor dail modo alios servitores aut alia testimonia nominavit. Ea inspice antequam serves.",
+        "Il server dail ha appena indicato altri server o certificati. Guardali prima di salvare.";
+    ShowNewServers:
+        "Show the new servers",
+        "Afficher les nouveaux serveurs",
+        "Mostrar los nuevos servidores",
+        "Afișați serverele noi",
+        "Mostrar os novos servidores",
+        "Mostrar os novos servidores",
+        "Novos servitores monstra",
+        "Mostra i nuovi server";
+    DeviceLoginKept:
+        "Connected. The username and the password are kept on this device.",
+        "Connecté. Le nom d’utilisateur et le mot de passe sont gardés sur cet appareil.",
+        "Conectado. El usuario y la contraseña se guardan en este dispositivo.",
+        "Conectat. Numele de utilizator și parola sunt păstrate pe acest dispozitiv.",
+        "Conectado. O usuário e a senha estão guardados neste dispositivo.",
+        "Ligado. O utilizador e a palavra-passe estão guardados neste dispositivo.",
+        "Conexum. Nomen usoris et tessera in hoc instrumento servantur.",
+        "Connesso. Il nome utente e la password sono conservati su questo dispositivo.";
+    DeviceLoginUntested:
+        "Kept on this device, but not tested: the mail server could not be reached.",
+        "Gardés sur cet appareil, mais non testés : le serveur de messagerie est injoignable.",
+        "Guardados en este dispositivo, pero sin probar: no se pudo contactar con el servidor de correo.",
+        "Păstrate pe acest dispozitiv, dar netestate: serverul de e-mail nu a putut fi contactat.",
+        "Guardados neste dispositivo, mas não testados: não foi possível contatar o servidor de e-mail.",
+        "Guardados neste dispositivo, mas não testados: não foi possível contactar o servidor de correio.",
+        "In hoc instrumento servata, sed non probata: servitor epistularum attingi non potuit.",
+        "Conservati su questo dispositivo, ma non verificati: il server di posta non è raggiungibile.";
+    NewServersFooter:
+        "Enter show the new servers · Esc cancel",
+        "Entrée afficher les nouveaux serveurs · Échap annuler",
+        "Intro mostrar los nuevos servidores · Esc cancelar",
+        "Enter afișați serverele noi · Esc anulați",
+        "Enter mostrar os novos servidores · Esc cancelar",
+        "Enter mostrar os novos servidores · Esc cancelar",
+        "Enter novos servitores monstra · Esc rescinde",
+        "Invio mostra i nuovi server · Esc annulla";
 }

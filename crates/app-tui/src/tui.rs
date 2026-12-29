@@ -736,6 +736,9 @@ impl Tui {
             if let Some(account) = outcome.password {
                 self.setup = Setup::reenter(state, account);
             }
+            if let Some(account) = outcome.device_login {
+                self.setup = Setup::device_login(state, account);
+            }
             return outcome
                 .requests
                 .into_iter()
@@ -771,6 +774,9 @@ impl Tui {
             }
             if let Some(account) = outcome.addresses {
                 self.setup = Setup::addresses(state, account);
+            }
+            if let Some(account) = outcome.device_login {
+                self.setup = Setup::device_login(state, account);
             }
             if outcome.pair {
                 self.pair = Some(PairView::default());
@@ -1026,6 +1032,10 @@ impl Tui {
             }
             Action::Password(account) => {
                 self.setup = Setup::reenter(state, account);
+                Vec::new()
+            }
+            Action::DeviceLogin(account) => {
+                self.setup = Setup::device_login(state, account);
                 Vec::new()
             }
         }

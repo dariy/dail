@@ -44,6 +44,9 @@ pub enum Background {
     WizardLookup,
     /// The password form's `set_password` (the test's result arrives in the account's status).
     WizardPassword,
+    /// The credentials dialog's `set_device_credentials` (the test's result arrives in
+    /// `link.credentials`).
+    DeviceLogin,
     /// `start_pairing` of the *Pair a device…* dialog (its reply carries the code).
     Pairing,
     /// `connect_server` and `trust_server` of the wizard's *Connect to a dail server* (their

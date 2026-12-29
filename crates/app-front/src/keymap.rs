@@ -226,6 +226,8 @@ pub enum Action {
     Wizard,
     /// Open the password form for an account.
     Password(app_core::AccountId),
+    /// Open the credentials dialog of an account on a device of a dail server (RES-5).
+    DeviceLogin(app_core::AccountId),
 }
 
 /// The Vim preset's keys, where they differ from the registry's (Gmail's).
@@ -422,6 +424,7 @@ pub fn resolve(binding: &Binding, state: &AppState) -> Option<Action> {
             palette::Flow::Ask(ask) => Some(Action::Ask(ask)),
             palette::Flow::Wizard => Some(Action::Wizard),
             palette::Flow::Password(account) => Some(Action::Password(account)),
+            palette::Flow::DeviceLogin(account) => Some(Action::DeviceLogin(account)),
             // Only the account's actions open the servers and the addresses forms.
             palette::Flow::Servers(_) | palette::Flow::Addresses(_) | palette::Flow::Hidden => None,
         },

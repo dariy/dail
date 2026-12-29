@@ -247,3 +247,30 @@ fn the_history_backfill_shows_its_count_and_a_progress_bar() {
     );
     h.get(By::new().role(Role::ProgressIndicator));
 }
+
+/// RES-5: while the dail server is away, the link chip and the account say *Direct*, or that this
+/// device needs a password.
+#[test]
+fn direct_and_a_needed_password_are_shown() {
+    let mut state = crate::support::keeps_credentials(synced_state());
+    let id = *state.accounts.keys().next().unwrap();
+    let link = state.link.as_mut().unwrap();
+    link.status = app_core::LinkStatus::Offline;
+    link.direct.insert(id, app_core::DirectAccount::default());
+    let mut h = gui(state.clone());
+    h.run();
+    h.get(By::new().role(Role::Button).label("Direct"));
+    assert!(h.get_all_by_label("Direct").count() >= 2, "the account too");
+
+    let link = state.link.as_mut().unwrap();
+    link.direct.clear();
+    link.credentials.get_mut(&id).unwrap().stale = true;
+    let mut h = gui(state);
+    h.run();
+    h.get(
+        By::new()
+            .role(Role::Button)
+            .label("Offline · Password needed on this device"),
+    );
+    h.get_by_label("Password needed on this device");
+}

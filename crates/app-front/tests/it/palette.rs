@@ -297,6 +297,7 @@ fn every_registry_command_is_reachable_from_the_palette() {
             }
             Flow::Wizard => assert_eq!(name, CommandName::AddAccount),
             Flow::Password(_) => assert_eq!(name, CommandName::SetPassword),
+            Flow::DeviceLogin(_) => assert_eq!(name, CommandName::SetDeviceCredentials),
             other => panic!("{name:?} ended in {other:?}"),
         }
     }

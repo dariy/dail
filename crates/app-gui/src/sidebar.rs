@@ -250,6 +250,16 @@ pub fn show(ui: &mut Ui, t: &Tokens, state: &AppState, queue: &mut Vec<Request>)
                         queue.push(Request::user(fold(account_key.clone(), !account_folded)));
                     }
                 });
+                if app_front::status::account_state(state, account.id)
+                    == app_front::status::AccountState::PasswordNeeded
+                {
+                    // Too long for the caption's row (RES-5).
+                    ui.label(ui::text(
+                        &t.type_scale.label_sm,
+                        t.s(Key::PasswordNeededHere),
+                        t.danger,
+                    ));
+                }
                 ui.add_space(t.m.space.xs / 2.0);
                 let nodes = app_front::mailbox::sidebar_tree(state, account.id);
                 if account_folded {
@@ -374,11 +384,29 @@ fn favourite_label(state: &AppState, mailbox: &Mailbox) -> String {
 }
 
 /// The account's sync state next to its name (UX-9): a busy dot while it syncs, a failed dot
-/// with the error on hover, `offline` while changes wait for the server.
+/// with the error on hover, `offline` while changes wait for the server; on a device of a dail
+/// server *Direct* while it does the account's work, and a failed dot when its password here does
+/// not work (RES-5; the words are on the next line).
 fn account_state(ui: &mut Ui, t: &Tokens, state: &AppState, account: AccountId) {
     use app_front::status::AccountState;
+    let detail = || {
+        app_front::device_login::line(state, account, t.lang)
+            .and_then(|line| line.detail)
+            .unwrap_or_default()
+    };
     match app_front::status::account_state(state, account) {
         AccountState::Idle => {}
+        AccountState::Direct { returning } => {
+            ui.label(ui::text(
+                &t.type_scale.label_sm,
+                app_front::device_login::direct_text(returning, t.lang),
+                t.text_muted,
+            ))
+            .on_hover_text(detail());
+        }
+        AccountState::PasswordNeeded => {
+            ui::status_dot(ui, t, ui::Dot::Failed).on_hover_text(detail());
+        }
         AccountState::Syncing => {
             ui::status_dot(ui, t, ui::Dot::Busy).on_hover_text(t.s(Key::SyncingNow));
         }

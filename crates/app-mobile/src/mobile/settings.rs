@@ -696,15 +696,23 @@ impl Mobile {
                 self.link(i18n::s(Key::AddressesLink), Act::Addresses(id)),
                 self.link(i18n::s(Key::Remove), Act::RemoveAccount(id)),
             ];
-            // RES-2: a device of a dail server that keeps a password for the account.
-            if app_front::device_login::held(state, id) {
-                let run = app_front::actions::Run::ForgetCredentials(id);
-                actions.push(self.link(i18n::s(Key::RemoveFromDevice), Act::Action(run)));
+            // RES-2, RES-5: a device of a dail server may keep a password for the account.
+            for entry in app_front::actions::device_password_actions(state, id) {
+                actions.push(self.entry_link(entry));
+            }
+            let mut value = value;
+            let mut hint: Vec<String> = Vec::new();
+            if !account.display_name.is_empty() {
+                hint.push(clean(&account.display_name));
+            }
+            if let Some(line) = app_front::device_login::line(state, id, self.lang) {
+                value = format!("{value} · {}", line.text);
+                hint.extend(line.detail);
             }
             rows.push(SettingRow {
                 label: clean(&account.email),
                 value,
-                hint: (!account.display_name.is_empty()).then(|| clean(&account.display_name)),
+                hint: (!hint.is_empty()).then(|| hint.join("\n")),
                 choices: Vec::new(),
                 actions,
             });

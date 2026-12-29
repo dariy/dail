@@ -87,7 +87,8 @@ fn the_link_reads_online_connecting_or_offline_with_its_queue() {
         text(LinkStatus::Online, 0, Lang::English),
         app_front::server::Summary {
             text: "Online".into(),
-            tone: Tone::Online
+            tone: Tone::Online,
+            note: None,
         }
     );
     assert_eq!(

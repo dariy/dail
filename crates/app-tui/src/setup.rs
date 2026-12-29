@@ -17,6 +17,9 @@
 //! [`Setup::addresses`] is *Sending addresses* (PAR-6): `app_front::identities::Form`'s list,
 //! then one address with its name and its signature (Enter is a new line there, Ctrl+S saves).
 //!
+//! [`Setup::device_login`] is *Also on this device* (RES-5): `app_front::device_login::Form`'s username
+//! and masked password over the servers they go to, then the login test's answer.
+//!
 //! *Connect to a dail server instead* (ADR 0017, SRV-6), the last choice of the first step on a
 //! profile without accounts (or [`Setup::connect`]), draws `app_front::connect::ConnectFlow`: the
 //! server or a pasted `dail://pair` link, `connect_server`, the offered fingerprint to compare
@@ -27,7 +30,7 @@ use app_core::{
     AccountId, AccountStatus, AppState, Command, CommandName, Endpoint, ProviderPreset, Secret,
 };
 use app_front::connect::{Availability, ConnectFlow, Retry, Stage as Connect, availability};
-use app_front::device_login::{Keep, View};
+use app_front::device_login::{self, Keep, View};
 use app_front::i18n::Key;
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -77,6 +80,8 @@ pub enum Step {
     Servers,
     /// *Sending addresses* of an account that exists (PAR-6).
     Addresses,
+    /// *Also on this device*: the credentials dialog of an account (RES-5).
+    Device,
 }
 
 /// What a key in the wizard led to.
@@ -111,6 +116,8 @@ pub struct Setup {
     signature: TextArea<'static>,
     /// *Keep it on this device too*, after a password was changed (RES-2).
     keep: Option<Keep>,
+    /// *Also on this device*: the form (its field is `field`, 0 username or 1 password).
+    device: Option<device_login::Form>,
 }
 
 impl Default for Setup {
@@ -129,6 +136,7 @@ impl Default for Setup {
             addresses: None,
             signature: TextArea::default(),
             keep: None,
+            device: None,
         }
     }
 }
@@ -172,6 +180,9 @@ impl Setup {
     pub fn sync(&mut self, state: &AppState, now_ms: i64) {
         if self.step == Step::Server {
             self.flow.sync(state, now_ms);
+        }
+        if let Some(form) = &mut self.device {
+            form.sync(state);
         }
         self.settle_address(state);
     }
@@ -263,6 +274,144 @@ impl Setup {
             addresses: Some(form),
             ..Self::default()
         })
+    }
+
+    /// *Also on this device* of `account`; `None` where this device can keep no password.
+    pub fn device_login(state: &AppState, account: AccountId) -> Option<Self> {
+        let form = device_login::Form::of(state, account)?;
+        Some(Self {
+            step: Step::Device,
+            account: Some(account),
+            device: Some(form),
+            ..Self::default()
+        })
+    }
+
+    /// A key at *Also on this device*. A device that is no longer linked closes it.
+    fn device_key(
+        &mut self,
+        key: KeyEvent,
+        typed: Option<char>,
+        state: &AppState,
+        out: &mut Outcome,
+    ) {
+        let Some(form) = self
+            .device
+            .as_mut()
+            .filter(|form| device_login::offered(state, form.account))
+        else {
+            out.close = true;
+            return;
+        };
+        if let Some(outcome) = form.outcome(state) {
+            match (outcome, key.code) {
+                (device_login::Outcome::Failed(_), KeyCode::Char('e')) => form.edit(),
+                (device_login::Outcome::Kept(_), KeyCode::Enter) | (_, KeyCode::Esc) => {
+                    out.close = true;
+                }
+                _ => {}
+            }
+            return;
+        }
+        if form.moved(state) {
+            // Other servers than those on screen: nothing is typed or sent before they are shown.
+            match key.code {
+                KeyCode::Enter => form.review(state),
+                KeyCode::Esc => out.close = true,
+                _ => {}
+            }
+            return;
+        }
+        match key.code {
+            KeyCode::Tab | KeyCode::BackTab | KeyCode::Down | KeyCode::Up => {
+                self.field = 1 - self.field.min(1);
+            }
+            KeyCode::Enter if self.field == 0 => self.field = 1,
+            KeyCode::Enter => out.requests.extend(form.submit(state).map(|cmd| Request {
+                purpose: Purpose::Setup,
+                cmd,
+            })),
+            KeyCode::Esc => out.close = true,
+            code => {
+                let field = if self.field == 0 {
+                    &mut form.login
+                } else {
+                    &mut form.password
+                };
+                match (code, typed) {
+                    (KeyCode::Backspace, _) => {
+                        field.pop();
+                    }
+                    (_, Some(c)) => field.push(c),
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    /// The lines and footer of *Also on this device*.
+    fn device_lines(&self, state: &AppState, lines: &mut Vec<(String, Style)>) -> &'static str {
+        let Some(form) = &self.device else {
+            return "";
+        };
+        match form.outcome(state) {
+            Some(device_login::Outcome::Testing) => {
+                lines.push((s(Key::TestingLogin).to_owned(), dim()));
+                return "";
+            }
+            Some(device_login::Outcome::Kept(text)) => {
+                lines.push((text.to_owned(), bold()));
+                return s(Key::ConnectDoneFooter);
+            }
+            Some(device_login::Outcome::Failed(error)) => {
+                lines.push((s(Key::LoginFailedCap).to_owned(), bold()));
+                lines.push((clean(&error), Style::default()));
+                return s(Key::EditCloseFooter);
+            }
+            None => {}
+        }
+        if let Some(warning) = form.warning() {
+            lines.push((warning.to_owned(), bold()));
+        }
+        let masked = "•".repeat(form.password.chars().count());
+        let fields = [
+            (s(Key::Username), clean(&form.login)),
+            (s(Key::Password), masked),
+        ];
+        for (i, (label, value)) in fields.into_iter().enumerate() {
+            let here = i == self.field;
+            let cursor = if here { "▏" } else { "" };
+            lines.push((
+                format!("{label}: {value}{cursor}"),
+                if here { bold() } else { Style::default() },
+            ));
+        }
+        lines.push((s(Key::PasswordGoesTo).to_owned(), dim()));
+        for server in form.servers() {
+            lines.push((
+                format!("{}: {}", server.label, server.text),
+                Style::default(),
+            ));
+            lines.extend(server.changed.map(|changed| (changed, bold())));
+        }
+        let pins = form.pins();
+        if !pins.is_empty() {
+            lines.push((s(Key::TrustedCertificates).to_owned(), dim()));
+        }
+        for pin in pins {
+            lines.push((pin.title, Style::default()));
+            lines.extend(pin.lines.into_iter().map(|line| (line, dim())));
+        }
+        if let Some(problem) = form.problem(state) {
+            lines.push((problem.to_owned(), bold()));
+        }
+        lines.push((s(Key::DeviceLoginHint).to_owned(), dim()));
+        lines.push((s(Key::DeviceLoginLost).to_owned(), Style::default()));
+        if form.moved(state) {
+            s(Key::NewServersFooter)
+        } else {
+            s(Key::ServersFooter)
+        }
     }
 
     /// Goes back to the list of *Sending addresses* once the state shows the saved address.
@@ -625,6 +774,16 @@ impl Setup {
             self.flow.accept(result, now_ms);
             return None;
         }
+        if reply.tag == Purpose::Setup && reply.name == CommandName::SetDeviceCredentials {
+            if let Some(form) = &mut self.device {
+                form.accept(match &reply.result {
+                    Ok(Ok(_)) => Ok(()),
+                    Ok(Err(err)) => Err(app_front::i18n::message(&err.to_string())),
+                    Err(err) => Err(app_front::i18n::message(&err.to_string())),
+                });
+            }
+            return None;
+        }
         if reply.tag == Purpose::Setup
             && matches!(
                 reply.name,
@@ -699,6 +858,15 @@ impl Setup {
                                 .insert_str(scrub(&text.replace("\r\n", "\n")));
                             edit.signature = text_of(&self.signature);
                         }
+                    }
+                }
+            }
+            Step::Device => {
+                if let Some(form) = self.device.as_mut().filter(|form| form.typing()) {
+                    if self.field == 0 {
+                        form.login.push_str(line);
+                    } else {
+                        form.password.push_str(line);
                     }
                 }
             }
@@ -813,6 +981,7 @@ impl Setup {
             Step::Server => self.server_key(key, typed, state, &mut out),
             Step::Servers => self.servers_key(key, typed, state, &mut out),
             Step::Addresses => self.addresses_key(key, typed, state, &mut out),
+            Step::Device => self.device_key(key, typed, state, &mut out),
             Step::Test => {
                 let status = self
                     .account
@@ -1031,6 +1200,8 @@ impl Setup {
             s(Key::ConnectToServer)
         } else if self.step == Step::Servers {
             s(Key::EditServers)
+        } else if self.step == Step::Device {
+            device_login::Form::title()
         } else if let Some(form) = &self.addresses {
             form.title()
         } else {
@@ -1056,7 +1227,7 @@ impl Setup {
             Step::Address => s(Key::Step2),
             Step::Password => s(Key::Step3),
             Step::Test => s(Key::Step4),
-            Step::Server | Step::Servers | Step::Addresses => "",
+            Step::Server | Step::Servers | Step::Addresses | Step::Device => "",
         };
         if self.step == Step::Server {
             lines.push((s(Key::ConnectToServer).to_owned(), bold()));
@@ -1065,6 +1236,9 @@ impl Setup {
                 format!("{} · {}", s(Key::EditServers), clean(&form.email)),
                 bold(),
             ));
+        } else if let Some(form) = self.device.as_ref() {
+            let title = device_login::Form::title();
+            lines.push((format!("{title} · {}", clean(&form.email)), bold()));
         } else if let Some(form) = self.addresses.as_ref() {
             lines.push((format!("{} · {}", form.title(), clean(&form.email)), bold()));
         } else if self.existing {
@@ -1193,6 +1367,7 @@ impl Setup {
             Step::Server => self.server_lines(state, &mut lines),
             Step::Servers => self.servers_lines(state, &mut lines),
             Step::Addresses => self.addresses_lines(state, &mut lines),
+            Step::Device => self.device_lines(state, &mut lines),
         };
         if let Some(error) = &self.error {
             lines.push((String::new(), Style::default()));
