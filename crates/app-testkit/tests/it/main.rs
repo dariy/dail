@@ -1,6 +1,7 @@
 //! Integration tests of `app-testkit`, built as one binary: a crate links one test executable
 //! instead of one per file.
 
+mod blackout;
 mod compose;
 mod device_credentials;
 mod direct;

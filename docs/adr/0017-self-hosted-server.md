@@ -458,6 +458,27 @@ message it quotes, and the open thread and the selection use it too. What has no
   (`servers`): the engine refuses others (`ERR017`) before a login runs, so a change on the way is caught too. *Keep it
   on this device too* shows the servers and is offered only while they are the ones confirmed before.
 
+### Tests of the situations (RES-6)
+End to end means a dail server, its devices and the one fake mail server they share, in `app-testkit/tests/it/`:
+`blackout.rs` and `direct.rs`. *core* is `app-core/tests/it/direct.rs`.
+
+| # | Tests |
+|---|---|
+| S1 | `remote.rs`, `remote_offline.rs` |
+| S2 | `device_credentials.rs`; `a_device_goes_back_when_the_server_is_up_again` (nothing is asked of the mail server after the return) |
+| S3 | `without_credentials_the_account_is_only_offline` |
+| S4 | `a_device_goes_back_when_the_server_is_up_again`, `a_draft_written_in_direct_mode_is_in_the_drafts_folder`; core `an_account_goes_direct_after_a_minute_and_two_failed_dials`, `it_needs_usable_credentials_a_user_device_and_a_runtime_that_can`; restarts: `a_device_restarted_*`, `a_dial_that_never_ends_does_not_hold_direct_mode` |
+| S5 | `split_brain_rules_and_sends_do_nothing_twice`; core `each_send_has_one_owner`, `offline_work_leaves_the_queue_and_the_servers_work_stays` |
+| S6 | `a_flapping_link_never_goes_direct`, `a_link_that_breaks_during_the_return_goes_back_to_direct` |
+| S7 | `a_device_goes_back_when_the_server_is_up_again`, `two_direct_accounts_return_at_once`, `drafts_with_files_go_back_and_a_discarded_one_goes`, `a_server_that_cannot_sync_does_not_hold_the_device`; core for each step |
+| S8 | `credentials_removed_while_direct_leave_the_rest_to_the_server` |
+| S9 | `a_changed_password_waits_for_the_new_one`, `only_a_refused_login_ends_direct_mode`; `app-sync/tests/it/live.rs`, `a_refused_device_login_is_reported_and_not_tried_again` |
+| S10 | `servers_that_changed_meanwhile_are_confirmed_before_the_next_time`; core `credentials.rs` |
+| S11 | `an_account_removed_meanwhile_goes_with_its_credentials` |
+| S12 | `a_device_revoked_while_direct_wipes_itself_when_it_learns_it`; `device_credentials.rs` |
+| S13 | `two_devices_direct_at_once_meet_at_the_mail_server` |
+| S14 | `app-sync/tests/it/user_connection.rs`, `a_known_limit_below_three_keeps_interactive_effects_on_the_shared_connection` |
+
 ### Answers of the user (2026-12-28)
 The proposal asked five questions. The user accepted the proposed answer to each:
 1. **The grace period** is 60 s **and** two failed dials, counted across restarts of the app. Two failed dials alone

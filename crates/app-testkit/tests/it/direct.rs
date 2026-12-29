@@ -14,43 +14,54 @@ use app_testkit::{Fixture, TestDevice, TestServer};
 
 use crate::remote::{options, server, starred, thread, until};
 
-const ALICE: &str = "alice@example.com";
-const PASSWORD: &str = "pw";
-const HOUR: i64 = 3_600_000;
+pub(crate) const ALICE: &str = "alice@example.com";
+pub(crate) const PASSWORD: &str = "pw";
+pub(crate) const HOUR: i64 = 3_600_000;
 
-/// A tick `ms` from now: the grace period and the draft's idle time without waiting for them.
-async fn tick(device: &TestDevice, ms: i64) {
+/// The time `ms` from now.
+fn from_now(ms: i64) -> i64 {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap();
-    let now_ms = i64::try_from(now.as_millis()).unwrap() + ms;
+    i64::try_from(now.as_millis()).unwrap() + ms
+}
+
+/// A tick `ms` from now: the grace period and the draft's idle time without waiting for them.
+pub(crate) async fn tick(device: &TestDevice, ms: i64) {
+    let now_ms = from_now(ms);
     device.session.ingest(Event::Tick { now_ms }).await.unwrap();
     device.session.flush().await.unwrap();
 }
 
-fn is_direct(state: &AppState) -> bool {
+pub(crate) fn is_direct(state: &AppState) -> bool {
     !state.link.as_ref().unwrap().direct.is_empty()
 }
 
 /// Online, with no account in direct mode and nothing waiting.
-fn is_back(state: &AppState) -> bool {
+pub(crate) fn is_back(state: &AppState) -> bool {
     let link = state.link.as_ref().unwrap();
     link.status == LinkStatus::Online && link.direct.is_empty() && link.queued.is_empty()
 }
 
 /// A dail server and its device, which keeps a login for the server's account.
-struct Pair {
-    server: TestServer,
-    device: TestDevice,
+pub(crate) struct Pair {
+    pub(crate) server: TestServer,
+    pub(crate) device: TestDevice,
     conn: Connection,
-    account: AccountId,
+    /// Alice's.
+    pub(crate) account: AccountId,
 }
 
 impl Pair {
     /// Both reach the same mail server; the link is up.
-    async fn new(name: &str) -> Self {
+    pub(crate) async fn new(name: &str) -> Self {
         let mut fixture = Fixture::builtin("basic").unwrap();
         fixture.accounts[0].password = Some(PASSWORD.to_owned());
+        Self::over(name, fixture).await
+    }
+
+    /// As [`Pair::new`], over the mail server `fixture`; its first account is Alice's.
+    pub(crate) async fn over(name: &str, fixture: Fixture) -> Self {
         let server = server(name, fixture).await;
         let device = server.device(DeviceRole::User, 1, options()).await.unwrap();
         device.session.remote().unwrap().wait_settled().await;
@@ -78,7 +89,7 @@ impl Pair {
     }
 
     /// The dail server is away for the grace period: the account is direct and has synced.
-    async fn direct(name: &str) -> Self {
+    pub(crate) async fn direct(name: &str) -> Self {
         let mut pair = Self::new(name).await;
         pair.lose().await;
         tick(&pair.device, HOUR).await;
@@ -90,7 +101,7 @@ impl Pair {
     }
 
     /// The dail server cannot be reached, and two dials have failed.
-    async fn lose(&mut self) {
+    pub(crate) async fn lose(&mut self) {
         self.server.stop_listening();
         self.until("two dials failed", |state| {
             state.link.as_ref().unwrap().failed_dials == 2
@@ -99,25 +110,25 @@ impl Pair {
     }
 
     /// The device stops and starts again.
-    async fn restarted(mut self, options: app_sync::RemoteOptions) -> Self {
+    pub(crate) async fn restarted(mut self, options: app_sync::RemoteOptions) -> Self {
         self.device = self.device.restart(1 << 20, options).await.unwrap();
         self.conn = self.device.session.connection();
         self
     }
 
-    fn state(&self) -> std::sync::Arc<AppState> {
+    pub(crate) fn state(&self) -> std::sync::Arc<AppState> {
         self.device.session.state()
     }
 
-    async fn run(&self, cmd: Command) -> app_core::CommandReceipt {
+    pub(crate) async fn run(&self, cmd: Command) -> app_core::CommandReceipt {
         self.conn.submit(cmd, Origin::Gui).await.unwrap().unwrap()
     }
 
-    async fn until(&self, what: &str, check: impl Fn(&AppState) -> bool) {
+    pub(crate) async fn until(&self, what: &str, check: impl Fn(&AppState) -> bool) {
         until(&self.device.session, what, check).await;
     }
 
-    async fn draft(&self, subject: &str, body: &str) -> DraftId {
+    pub(crate) async fn draft(&self, subject: &str, body: &str) -> DraftId {
         let create = Command::CreateDraft {
             account: self.account,
             to: vec![app_core::Addr {
@@ -133,7 +144,7 @@ impl Pair {
         serde_json::from_value(created.data["id"].clone()).unwrap()
     }
 
-    async fn star(&self, id: ThreadId) {
+    pub(crate) async fn star(&self, id: ThreadId) {
         self.run(Command::Star {
             ids: vec![id],
             messages: Vec::new(),
@@ -142,7 +153,7 @@ impl Pair {
     }
 
     /// New mail in the INBOX of the mail server.
-    fn deliver(&self, subject: &str) {
+    pub(crate) fn deliver(&self, subject: &str) {
         self.device.backend.edit_server(|mail| {
             let boxes = &mut mail.accounts[0].mailboxes;
             let inbox = boxes.iter_mut().find(|m| m.path == "INBOX").unwrap();
@@ -157,20 +168,52 @@ impl Pair {
     }
 
     /// What the device asked of the mail servers so far.
-    fn mail_effects(&self) -> usize {
+    pub(crate) fn mail_effects(&self) -> usize {
         let executed = self.device.backend.executed();
         executed.iter().filter(|e| e.runs_direct()).count()
     }
 
     /// How many messages of the mailbox at `path` contain `text`.
-    fn on_mail_server(&self, path: &str, text: &str) -> usize {
+    pub(crate) fn on_mail_server(&self, path: &str, text: &str) -> usize {
         let mail = self.device.backend.server();
         let messages = &mail.mailbox(ALICE, path).unwrap().messages;
         messages.iter().filter(|m| m.raw.contains(text)).count()
     }
 
-    fn server_state(&self) -> std::sync::Arc<AppState> {
+    pub(crate) fn server_state(&self) -> std::sync::Arc<AppState> {
         self.server.session().unwrap().state()
+    }
+
+    /// A tick of the dail server's own, `ms` from now.
+    pub(crate) async fn server_tick(&self, ms: i64) {
+        let session = self.server.session().unwrap();
+        let now_ms = from_now(ms);
+        session.ingest(Event::Tick { now_ms }).await.unwrap();
+        session.flush().await.unwrap();
+    }
+
+    /// Another device of the server, with a login for the account too.
+    pub(crate) async fn second_device(&self) -> TestDevice {
+        let device = self
+            .server
+            .device(DeviceRole::User, 1 << 30, options())
+            .await
+            .unwrap();
+        device.session.remote().unwrap().wait_settled().await;
+        let set = Command::SetDeviceCredentials {
+            account: self.account,
+            login: None,
+            password: Secret::new(PASSWORD),
+            servers: None,
+        };
+        let conn = device.session.connection();
+        conn.submit(set, Origin::Gui).await.unwrap().unwrap();
+        until(&device.session, "the credentials are kept", |state| {
+            let kept = &state.link.as_ref().unwrap().credentials;
+            kept.get(&self.account).is_some_and(|c| c.kept())
+        })
+        .await;
+        device
     }
 }
 
