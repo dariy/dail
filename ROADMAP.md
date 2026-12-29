@@ -1626,9 +1626,10 @@ is accepted (2026-12-28). All new text ships in the 8 languages.
   changed since last time flagged; inherited certificate pins listed); the link chip and account rows say *Direct*;
   *Password needed on this device*; the *Revoke…* confirmation and *Also on this device* say that a device that
   never connects again keeps the passwords typed on it, so a lost one needs new passwords at the provider
-- [ ] RES-6 (M) [sync][tk]: scripted tests of the design notes' situations: server down with and without
+- [x] RES-6 (M) [sync][tk]: scripted tests of the design notes' situations: server down with and without
   credentials, split brain with rules and sends on both sides, a flapping link, a wrong password, credentials removed
-  while direct, the return
+  while direct, the return *(`app-testkit/tests/it/blackout.rs`; ADR 0017 lists the tests of each situation. With it the
+  user's decision of 2026-12-29: no account goes direct before the first dial of a run is answered)*
 - [ ] RES-7 [user]: live check with `ai@darii.net`: stop `dail serve` on the home server, the desktop and the phone go
   direct, read, triage and send, start the server, both return
 
