@@ -377,7 +377,14 @@ message it quotes, and the open thread and the selection use it too. What has no
   password at the provider. The *Revoke…* confirmation and *Also on this device* say so. This weakens a consequence
   above ("a lost phone is one `revoke_device`"), which stays true only for a device without credentials.
 - A server that lost its `[[serve.devices]]` gives the same answer, so its devices wipe themselves too. They must be
-  paired again and the passwords typed again.
+  paired again and the passwords typed again. This also happens when `config.toml` is restored from a backup older than
+  the pairing, because the server keeps its key and with it the certificate the devices pin.
+- **Local state is not vital** (decided by the user on 2026-12-29). The mail server holds the truth, drafts included: a
+  dail server saves drafts there by itself. Offline work is an addition, synchronized when the link returns. So a device
+  that the server no longer knows wipes itself, and its pending offline work goes with it: queued triage, drafts not
+  yet saved to the mail server, queued sends. That is an accepted cost, also when nobody revoked the device and an older
+  backup was restored. Two softer ways were considered and not taken: a server that remembers which devices it revoked,
+  and a device that deletes only its credentials.
 - **A server that lies.** A compromised server could mirror a hostile endpoint to collect a password. The credentials
   dialog shows host, port, security and the inherited certificate pins (ADR 0016), and flags what changed since the
   last time. The dialog alone is not enough: the server could change the endpoint after the password was typed. So
