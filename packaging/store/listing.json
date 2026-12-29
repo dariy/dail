@@ -1,0 +1,177 @@
+{
+  "en-US": {
+    "feature": [
+      [
+        "From",
+        "your mail server"
+      ],
+      [
+        "To",
+        "your phone"
+      ],
+      [
+        "Via",
+        "nobody"
+      ]
+    ],
+    "phone": [
+      "No middleman.\nNot even us.",
+      "Tracking number:\nnone.",
+      "Night mail.",
+      "Sort the mail\nwith one thumb.",
+      "Return to sender\nwithin ten seconds.",
+      "Every address,\none mailbox.",
+      "One word will do."
+    ]
+  },
+  "es-ES": {
+    "feature": [
+      [
+        "De",
+        "tu servidor"
+      ],
+      [
+        "Para",
+        "tu móvil"
+      ],
+      [
+        "Vía",
+        "nadie"
+      ]
+    ],
+    "phone": [
+      "Sin intermediarios.\nNi siquiera nosotros.",
+      "Número de rastreo:\nninguno.",
+      "Correo nocturno.",
+      "Clasifica el correo\ncon el pulgar.",
+      "Devolver al remitente\nen diez segundos.",
+      "Todas tus direcciones,\nun solo buzón.",
+      "Basta una palabra."
+    ]
+  },
+  "fr-FR": {
+    "feature": [
+      [
+        "De",
+        "votre serveur"
+      ],
+      [
+        "À",
+        "votre téléphone"
+      ],
+      [
+        "Via",
+        "personne"
+      ]
+    ],
+    "phone": [
+      "Aucun intermédiaire.\nPas même nous.",
+      "Numéro de suivi :\naucun.",
+      "Courrier de nuit.",
+      "Triez le courrier\ndu bout du pouce.",
+      "Retour à l’expéditeur\nsous dix secondes.",
+      "Toutes vos adresses,\nune seule boîte.",
+      "Un mot suffit."
+    ]
+  },
+  "it-IT": {
+    "feature": [
+      [
+        "Da",
+        "il tuo server"
+      ],
+      [
+        "A",
+        "il tuo telefono"
+      ],
+      [
+        "Via",
+        "nessuno"
+      ]
+    ],
+    "phone": [
+      "Nessun intermediario.\nNemmeno noi.",
+      "Tracciamento:\nnessuno.",
+      "Posta notturna.",
+      "Smista la posta\ncon il pollice.",
+      "Ritorno al mittente\nentro dieci secondi.",
+      "Tutti i tuoi indirizzi,\nuna sola cassetta.",
+      "Basta una parola."
+    ]
+  },
+  "pt-BR": {
+    "feature": [
+      [
+        "De",
+        "seu servidor"
+      ],
+      [
+        "Para",
+        "seu celular"
+      ],
+      [
+        "Via",
+        "ninguém"
+      ]
+    ],
+    "phone": [
+      "Sem intermediários.\nNem mesmo nós.",
+      "Código de rastreio:\nnenhum.",
+      "Correio noturno.",
+      "Organize o correio\ncom o polegar.",
+      "Devolver ao remetente\nem dez segundos.",
+      "Todos os endereços,\numa só caixa.",
+      "Basta uma palavra."
+    ]
+  },
+  "pt-PT": {
+    "feature": [
+      [
+        "De",
+        "o seu servidor"
+      ],
+      [
+        "Para",
+        "o seu telemóvel"
+      ],
+      [
+        "Via",
+        "ninguém"
+      ]
+    ],
+    "phone": [
+      "Sem intermediários.\nNem sequer nós.",
+      "Código de rastreio:\nnenhum.",
+      "Correio noturno.",
+      "Organize o correio\ncom o polegar.",
+      "Devolver ao remetente\nem dez segundos.",
+      "Todos os endereços,\numa só caixa.",
+      "Basta uma palavra."
+    ]
+  },
+  "ro": {
+    "feature": [
+      [
+        "De la",
+        "serverul de e-mail"
+      ],
+      [
+        "Către",
+        "telefon"
+      ],
+      [
+        "Prin",
+        "nimeni"
+      ]
+    ],
+    "phone": [
+      "Fără intermediari.\nNici măcar noi.",
+      "Număr de urmărire:\nniciunul.",
+      "Poștă de noapte.",
+      "Sortați poșta\ncu un singur deget.",
+      "Retur la expeditor\nîn zece secunde.",
+      "Toate adresele,\no singură cutie.",
+      "Ajunge un cuvânt."
+    ]
+  }
+}

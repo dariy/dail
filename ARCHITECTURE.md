@@ -3171,22 +3171,33 @@ window, `dail.exe` resource, MSI, iOS `AppIcon`) are committed renderings of `li
 re-rendered by `icons.yml` only when the SVG changes (MISC-39). `release.yml` runs on
 `vX.Y.Z` tags behind a guard job (`cargo xtask release check-tag`; the version sites are `SITES` in
 `xtask/src/release.rs`, which `cargo xtask release bump <x.y.z>` rewrites); by hand it is a dry run (ADR 0011).
-The store listings live in `fastlane/metadata/android/{en-US,fr-FR}` (title, short and full description, images), the
-single source for Google Play and F-Droid (STORE-18); `es-ES`, `it-IT`, `ro`, `pt-BR` and `pt-PT` hold the text only and show the
-English images. Their `phoneScreenshots` and `tenInchScreenshots` come from
-`store-screenshots.yml` (by hand, or on a push that changes it, `StoreScreenshotsTest` or
-`scripts/android-store-shots.sh`): the test, off unless the runner gets `store=true`, reaches the inbox, the reader,
-the palette, the composer and the Appearance settings by command through the debug bridge, in English then French,
-with SystemUI's demo mode on; the artifact is laid out as `fastlane/metadata/android` and is committed by hand. `release bump` also writes each language's
+The store listings live in `fastlane/metadata/android/<language>` (title, short and full description, images) for
+`en-US`, `es-ES`, `fr-FR`, `it-IT`, `pt-BR`, `pt-PT` and `ro`, the single source for Google Play and F-Droid (STORE-18).
+`cargo xtask store` (`xtask/src/store.rs`: resvg, app-theme's Geist) draws their images from `packaging/store/`: an SVG
+template each for the icon, the feature graphic, a phone and a tablet screenshot, and `listing.json`, the words on them
+in every language. The design is postal stationery without its colours, for an app without colours. The feature graphic
+is an open airmail envelope whose letter is addressed as an email is (*From* your mail server, *To* your phone, *Via*
+nobody). A phone screenshot is a sheet of airmail paper with the caption where the address goes and the app as the
+letter, on white paper in the light theme and on ink in the dark one. A tablet screenshot has no caption: Play asks for
+none on large screens. The captions of a language share one size; a test keeps every one of them readable. The app's
+pixels are captures of `store-screenshots.yml` (by hand, or on a push that changes it, the test or its mailboxes):
+`StoreScreenshotsTest`, off unless the runner gets `store=true`, drives the demo build over the `listing` fixture
+(`-Pdail.fixture=listing`, `app_testkit::listing`: per store language a person with two accounts, whose mail came today)
+through the debug bridge, once with a phone's window and once with a tablet's. Each capture is exactly as large as its
+place in the template, with the system bars hidden, so nothing is scaled. Only what dail shows for a touch alone is
+touched: a swipe under way, the undo it offers, a send's countdown. The run's artifact `store-captures` is what
+`cargo xtask store <dir>` takes; `store-screenshots` is laid out as `fastlane/metadata/android` and is committed by
+hand. `release bump` also writes each language's
 `changelogs/<versionCode>.txt` for the AAB's and each ABI's code, at most 500 characters; `bump.yml` commits them and the `play` job sends the AAB's to Play. `PRIVACY.md` is the privacy
 policy, linked from the phone's About (`About.privacy`) and the listings; `docs/store/play-console.md` drafts the
 Play declarations (Data safety, foreground services, content rating, target audience; STORE-19). A tag's `play` job
 (`release.yml`, environment `release`) uploads the signed AAB (`scripts/release-android.sh` writes it to `aab/`, outside
 the GitHub Release and the manifest) to Play's internal track with `r0adkll/upload-google-play` pinned to a SHA;
 without the `DAIL_PLAY_SERVICE_ACCOUNT` secret it says so and skips. Promotion stays manual (STORE-20).
-The icons follow `packaging/linux/dail.svg` (STORE-17): an adaptive launcher icon with a monochrome layer
-(`mipmap-anydpi/ic_launcher.xml`), `drawable/ic_notification.xml` for every notification, and the store's 512 px icon
-and 1024x500 feature graphic rendered from `packaging/store/*.svg` into the fastlane `images/`.
+Android's icons show the mark of `packaging/store/icon.svg` (STORE-17), an envelope whose edge rises into a *d*, on a
+grid of 16 with its fold at the stripes' 45°: an adaptive launcher icon with a monochrome layer
+(`mipmap-anydpi/ic_launcher.xml`) and `drawable/ic_notification.xml` for every notification. The desktop and iOS icons
+still follow `packaging/linux/dail.svg`, the plain envelope.
 `bump.yml` makes the tag: after `ci` passes on a merge into `main` (`workflow_run`), it bumps the version (patch unless
 a `release:minor|major|skip` label), commits it and pushes `vX.Y.Z` with a GitHub App token, so `main` runs
 ci → bump → release; `ci` skips the bump commit, and a commit a tag already holds is not released again (MISC-9,

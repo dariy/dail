@@ -4,6 +4,7 @@
 
 pub mod backend;
 pub mod fixture;
+pub mod listing;
 pub mod remote;
 pub mod secrets;
 pub mod store;

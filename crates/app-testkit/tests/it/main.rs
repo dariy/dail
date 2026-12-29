@@ -5,6 +5,7 @@ mod compose;
 mod edit_draft;
 mod error_codes;
 mod folders;
+mod listing;
 mod media;
 mod offline;
 mod original;

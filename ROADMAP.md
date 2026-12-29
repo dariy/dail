@@ -962,13 +962,15 @@ text ships in English and French.
   can differ from the device's. `dependenciesInfo` off, and `apk-check` fails if the block returns. Native symbols go
   into the AAB while the APK stays stripped
 - [ ] STORE-17 (M) [user][kt]: adaptive and monochrome launcher icon, dail's own notification icon, 512 px store icon,
-  feature graphic *(made from the desktop logo, `packaging/store/`; waits for the user's approval of the art)*
+  feature graphic *(redrawn on 2026-12-29 as monochrome airmail stationery, with a mark of its own in place of the plain
+  envelope: `packaging/store/`, `cargo xtask store`; waits for the user's approval of the art, and for the decision
+  whether the desktop and iOS icons take the mark too)*
 - [x] STORE-18 (M): `fastlane/metadata/android/{en-US,fr-FR}` as the single source for both stores: title, descriptions,
   and phone and tablet screenshots from the demo build. `cargo xtask release bump` writes a user-facing
-  `changelogs/<versionCode>.txt` (500 characters at most) *(the screenshots come from `store-screenshots.yml`:
-  `StoreScreenshotsTest` reaches five screens by command in English and French, on a phone and a Pixel Tablet AVD;
-  run it again and commit its artifact when the screens change; since 2026-12-28 the listing text is also in Spanish,
-  Italian, Romanian and both Portuguese, which show the English images)*
+  `changelogs/<versionCode>.txt` (500 characters at most) *(since 2026-12-28 the listing text is in all seven store
+  languages, since 2026-12-29 the images too: seven phone screenshots with captions and four of a tablet, drawn by
+  `cargo xtask store` from the captures of `store-screenshots.yml`; run it again and commit its artifact when the
+  screens change)*
 - [x] STORE-19 (S): `PRIVACY.md`, linked from About and the listing; `docs/store/play-console.md` with drafted answers
   (Data safety, foreground services, content rating, target audience)
 - [x] STORE-20 (S) [ci]: `release.yml` uploads the AAB to Play's internal track from the `release` environment, with the

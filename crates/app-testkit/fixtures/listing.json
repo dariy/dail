@@ -1,0 +1,618 @@
+{
+  "en-US": {
+    "name": "Nora Hale",
+    "me": "nora@hale.example",
+    "studio": "nora@northlight.example",
+    "folders": [
+      "House",
+      "Receipts"
+    ],
+    "inbox": [
+      {
+        "name": "Tomás Reyes",
+        "email": "tomas@reyes.example",
+        "subject": "The keys are under the blue pot",
+        "body": "Nora,\n\nThe keys are under the blue pot by the side door, the one with the chipped rim. The boiler takes ten minutes to wake up, so light the stove first.\n\nThere is soup in the freezer and bread in the tin. Feed Miso before you feed yourself, or you will never hear the end of it.\n\nThe neighbor will wave. Wave back: she has the spare key and excellent plums.\n\nIf the lights go out, the fuse box is behind the calendar. If the calendar is gone, it is behind the clock.\n\nStay as long as you like. We are back on the 14th.\n\nTomás"
+      },
+      {
+        "name": "Ines Calder",
+        "email": "ines@calder.example",
+        "subject": "Saturday, if the ferry runs",
+        "body": "The forecast says wind until noon. If the first boat goes, I am on it. If not, we take the long road and stop for pie.\n\nEither way, bring a thermos. The harbor café is closed until March, and I will not face the lighthouse without coffee.\n\nShall I book the table for seven?\n\nInes"
+      },
+      {
+        "name": "Foglamp Books",
+        "email": "hello@foglamp.example",
+        "subject": "Your order is ready to collect",
+        "body": "<p>Hello Nora,</p><p>Both books came in this morning. They are waiting at the counter under your name.</p><table><tr><th>Title</th><th>Price</th></tr><tr><td>A Field Guide to Fog</td><td>14.00</td></tr><tr><td>Letters from the Night Ferry</td><td>18.50</td></tr><tr><td><b>To pay in the shop</b></td><td><b>32.50</b></td></tr></table><p>We are open until six, and until eight on Thursdays.</p><p><img src=\"cid:window\" alt=\"Our window on Harbor Street\"></p>",
+        "file": "window.jpg"
+      },
+      {
+        "name": "Ruth Okafor",
+        "email": "ruth@okafor.example",
+        "subject": "Re: Chapter two",
+        "body": "Read it twice. The second half sings. My notes are in the file; ignore the grumpy ones.",
+        "file": "chapter-two.pdf"
+      },
+      {
+        "name": "City Library",
+        "email": "loans@citylibrary.example",
+        "subject": "Two loans are due on Friday",
+        "body": "The Tide Tables and Bread Without Fear are due back on Friday. You can renew each of them once."
+      },
+      {
+        "name": "Jun Mori",
+        "email": "jun@mori.example",
+        "subject": "Photos from the ridge",
+        "body": "The light lasted four minutes. I took forty pictures and kept this one.",
+        "file": "ridge.jpg"
+      },
+      {
+        "name": "Marsh & Daughter",
+        "email": "office@marsh.example",
+        "subject": "Invoice 0412, paid",
+        "body": "Thank you, the payment arrived this morning. The shelf will be ready on the 9th."
+      },
+      {
+        "name": "Ada Lindqvist",
+        "email": "ada@lindqvist.example",
+        "subject": "The recipe, as promised",
+        "body": "My grandmother never wrote the amounts down, so these are mine. Be generous with the cardamom."
+      }
+    ],
+    "studio_inbox": [
+      {
+        "name": "Priya Raman",
+        "email": "priya@raman.example",
+        "subject": "Draft two, with your notes",
+        "body": "I kept your opening and cut the middle. Have a look before the call."
+      },
+      {
+        "name": "The print room",
+        "email": "print@northlight.example",
+        "subject": "Proofs are on the table",
+        "body": "Three versions, the warm one on top."
+      },
+      {
+        "name": "Mateo Silva",
+        "email": "mateo@silva.example",
+        "subject": "Monday’s call is at ten",
+        "body": "The room is booked until half past eleven."
+      },
+      {
+        "name": "Front desk",
+        "email": "desk@northlight.example",
+        "subject": "The heating is back",
+        "body": "Thank you for your patience, and for the cookies."
+      }
+    ]
+  },
+  "es-ES": {
+    "name": "Lucía Vega",
+    "me": "lucia@vega.example",
+    "studio": "lucia@estudio-norte.example",
+    "folders": [
+      "Casa",
+      "Recibos"
+    ],
+    "inbox": [
+      {
+        "name": "Tomás Reyes",
+        "email": "tomas@reyes.example",
+        "subject": "Las llaves, bajo la maceta azul",
+        "body": "Lucía:\n\nLas llaves están bajo la maceta azul, junto a la puerta lateral, la del borde desportillado. La caldera tarda diez minutos en despertar, así que enciende antes la estufa.\n\nHay sopa en el congelador y pan en la lata. Da de comer a Miso antes de comer tú, o te lo recordará toda la noche.\n\nLa vecina te saludará. Devuélvele el saludo: tiene la llave de repuesto y unas ciruelas excelentes.\n\nSi se va la luz, el cuadro eléctrico está detrás del calendario. Si no está el calendario, detrás del reloj.\n\nQuédate todo lo que quieras. Volvemos el día 14.\n\nTomás"
+      },
+      {
+        "name": "Inés Calderón",
+        "email": "ines@calderon.example",
+        "subject": "El sábado, si sale el ferri",
+        "body": "Dan viento hasta el mediodía. Si sale el primer barco, voy en él. Si no, vamos por carretera y paramos a comer tarta.\n\nEn cualquier caso, trae un termo. El café del puerto está cerrado hasta marzo y no pienso enfrentarme al faro sin café.\n\n¿Reservo la mesa para las siete?\n\nInés"
+      },
+      {
+        "name": "Librería La Niebla",
+        "email": "hola@laniebla.example",
+        "subject": "Tu pedido está listo",
+        "body": "<p>Hola, Lucía:</p><p>Tus dos libros han llegado esta mañana. Te esperan en el mostrador, a tu nombre.</p><table><tr><th>Título</th><th>Precio</th></tr><tr><td>Guía de campo de la niebla</td><td>14,00</td></tr><tr><td>Cartas del ferri nocturno</td><td>18,50</td></tr><tr><td><b>A pagar en la tienda</b></td><td><b>32,50</b></td></tr></table><p>Abrimos hasta las seis, y los jueves hasta las ocho.</p><p><img src=\"cid:window\" alt=\"Nuestro escaparate en la calle del Puerto\"></p>",
+        "file": "escaparate.jpg"
+      },
+      {
+        "name": "Rut Ocampo",
+        "email": "rut@ocampo.example",
+        "subject": "Re: Capítulo dos",
+        "body": "Lo he leído dos veces. La segunda mitad canta. Mis notas van en el archivo; no hagas caso de las gruñonas.",
+        "file": "capitulo-dos.pdf"
+      },
+      {
+        "name": "Biblioteca municipal",
+        "email": "prestamos@biblioteca.example",
+        "subject": "Dos préstamos vencen el viernes",
+        "body": "«La tabla de mareas» y «Pan sin miedo» vencen el viernes. Puedes renovar cada uno una vez."
+      },
+      {
+        "name": "Jun Mori",
+        "email": "jun@mori.example",
+        "subject": "Fotos desde la cresta",
+        "body": "La luz duró cuatro minutos. Hice cuarenta fotos y me quedé con esta.",
+        "file": "cresta.jpg"
+      },
+      {
+        "name": "Carpintería Soler",
+        "email": "taller@soler.example",
+        "subject": "Factura 0412, pagada",
+        "body": "Gracias, el pago ha llegado esta mañana. La estantería estará lista el día 9."
+      },
+      {
+        "name": "Ada Lindqvist",
+        "email": "ada@lindqvist.example",
+        "subject": "La receta, como prometí",
+        "body": "Mi abuela nunca apuntaba las cantidades, así que estas son las mías. Sé generosa con el cardamomo."
+      }
+    ],
+    "studio_inbox": [
+      {
+        "name": "Priya Raman",
+        "email": "priya@raman.example",
+        "subject": "Versión dos, con tus notas",
+        "body": "He dejado tu comienzo y recortado el centro. Échale un vistazo antes de la llamada."
+      },
+      {
+        "name": "La imprenta",
+        "email": "imprenta@estudio-norte.example",
+        "subject": "Las pruebas están en la mesa",
+        "body": "Tres versiones, la más cálida encima."
+      },
+      {
+        "name": "Mateo Silva",
+        "email": "mateo@silva.example",
+        "subject": "La llamada del lunes, a las diez",
+        "body": "La sala está reservada hasta las once y media."
+      },
+      {
+        "name": "Recepción",
+        "email": "recepcion@estudio-norte.example",
+        "subject": "Ha vuelto la calefacción",
+        "body": "Gracias por la paciencia, y por las galletas."
+      }
+    ]
+  },
+  "fr-FR": {
+    "name": "Claire Morel",
+    "me": "claire@morel.example",
+    "studio": "claire@atelier-nord.example",
+    "folders": [
+      "Maison",
+      "Reçus"
+    ],
+    "inbox": [
+      {
+        "name": "Hugo Lambert",
+        "email": "hugo@lambert.example",
+        "subject": "Les clés sont sous le pot bleu",
+        "body": "Claire,\n\nLes clés sont sous le pot bleu, près de la porte de côté, celui au bord ébréché. La chaudière met dix minutes à se réveiller, alors allume d’abord le poêle.\n\nIl y a de la soupe au congélateur et du pain dans la boîte. Nourris Miso avant de manger toi-même, sinon tu n’as pas fini d’en entendre parler.\n\nLa voisine te fera signe. Réponds-lui : elle a le double des clés et d’excellentes prunes.\n\nSi la lumière saute, le tableau électrique est derrière le calendrier. S’il n’y a plus de calendrier, derrière l’horloge.\n\nReste aussi longtemps que tu veux. Nous rentrons le 14.\n\nHugo"
+      },
+      {
+        "name": "Inès Caradec",
+        "email": "ines@caradec.example",
+        "subject": "Samedi, si le ferry part",
+        "body": "On annonce du vent jusqu’à midi. Si le premier bateau part, je suis dessus. Sinon, on prend la route et on s’arrête manger une tarte.\n\nDans tous les cas, apporte un thermos. Le café du port est fermé jusqu’en mars et je n’affronterai pas le phare sans café.\n\nJe réserve la table pour 19 h ?\n\nInès"
+      },
+      {
+        "name": "Librairie Brumaire",
+        "email": "bonjour@brumaire.example",
+        "subject": "Votre commande est prête",
+        "body": "<p>Bonjour Claire,</p><p>Vos deux livres sont arrivés ce matin. Ils vous attendent au comptoir, à votre nom.</p><table><tr><th>Titre</th><th>Prix</th></tr><tr><td>Petit guide du brouillard</td><td>14,00</td></tr><tr><td>Lettres du ferry de nuit</td><td>18,50</td></tr><tr><td><b>À régler en boutique</b></td><td><b>32,50</b></td></tr></table><p>Nous sommes ouverts jusqu’à 18 h, et jusqu’à 20 h le jeudi.</p><p><img src=\"cid:window\" alt=\"Notre vitrine, rue du Port\"></p>",
+        "file": "vitrine.jpg"
+      },
+      {
+        "name": "Rose Diallo",
+        "email": "rose@diallo.example",
+        "subject": "Re: Chapitre deux",
+        "body": "Je l’ai lu deux fois. La seconde moitié chante. Mes remarques sont dans le fichier ; oublie les grognonnes.",
+        "file": "chapitre-deux.pdf"
+      },
+      {
+        "name": "Bibliothèque municipale",
+        "email": "prets@bibliotheque.example",
+        "subject": "Deux prêts à rendre vendredi",
+        "body": "« La Table des marées » et « Le Pain sans peur » sont à rendre vendredi. Vous pouvez prolonger chacun une fois."
+      },
+      {
+        "name": "Jun Mori",
+        "email": "jun@mori.example",
+        "subject": "Photos de la crête",
+        "body": "La lumière a duré quatre minutes. J’ai pris quarante photos et gardé celle-ci.",
+        "file": "crete.jpg"
+      },
+      {
+        "name": "Menuiserie Colin",
+        "email": "atelier@colin.example",
+        "subject": "Facture 0412, réglée",
+        "body": "Merci, le paiement est arrivé ce matin. L’étagère sera prête le 9."
+      },
+      {
+        "name": "Ada Lindqvist",
+        "email": "ada@lindqvist.example",
+        "subject": "La recette, comme promis",
+        "body": "Ma grand-mère ne notait jamais les quantités, voici donc les miennes. N’aie pas peur de la cardamome."
+      }
+    ],
+    "studio_inbox": [
+      {
+        "name": "Priya Raman",
+        "email": "priya@raman.example",
+        "subject": "Version deux, avec tes notes",
+        "body": "J’ai gardé ton début et coupé le milieu. Jette un œil avant l’appel."
+      },
+      {
+        "name": "L’imprimerie",
+        "email": "imprimerie@atelier-nord.example",
+        "subject": "Les épreuves sont sur la table",
+        "body": "Trois versions, la plus chaude au-dessus."
+      },
+      {
+        "name": "Mateo Silva",
+        "email": "mateo@silva.example",
+        "subject": "L’appel de lundi est à dix heures",
+        "body": "La salle est réservée jusqu’à onze heures et demie."
+      },
+      {
+        "name": "Accueil",
+        "email": "accueil@atelier-nord.example",
+        "subject": "Le chauffage est revenu",
+        "body": "Merci pour votre patience, et pour les biscuits."
+      }
+    ]
+  },
+  "it-IT": {
+    "name": "Giulia Ferri",
+    "me": "giulia@ferri.example",
+    "studio": "giulia@studio-nord.example",
+    "folders": [
+      "Casa",
+      "Ricevute"
+    ],
+    "inbox": [
+      {
+        "name": "Tommaso Galli",
+        "email": "tommaso@galli.example",
+        "subject": "Le chiavi sono sotto il vaso blu",
+        "body": "Giulia,\n\nle chiavi sono sotto il vaso blu accanto alla porta laterale, quello con il bordo scheggiato. La caldaia ci mette dieci minuti a svegliarsi, quindi accendi prima la stufa.\n\nC’è della zuppa nel congelatore e il pane è nella scatola di latta. Dai da mangiare a Miso prima di mangiare tu, o te lo ricorderà per tutta la notte.\n\nLa vicina ti saluterà. Ricambia: ha la chiave di riserva e delle prugne eccellenti.\n\nSe salta la luce, il quadro elettrico è dietro il calendario. Se il calendario non c’è più, è dietro l’orologio.\n\nResta quanto vuoi. Noi torniamo il 14.\n\nTommaso"
+      },
+      {
+        "name": "Irene Caldara",
+        "email": "irene@caldara.example",
+        "subject": "Sabato, se parte il traghetto",
+        "body": "Danno vento fino a mezzogiorno. Se parte la prima corsa, ci sono sopra. Se no, facciamo la strada lunga e ci fermiamo per una crostata.\n\nIn ogni caso, porta un thermos. Il bar del porto è chiuso fino a marzo e io il faro senza caffè non lo affronto.\n\nPrenoto il tavolo per le sette?\n\nIrene"
+      },
+      {
+        "name": "Libreria Nebbia",
+        "email": "ciao@nebbia.example",
+        "subject": "Il tuo ordine è pronto",
+        "body": "<p>Ciao Giulia,</p><p>i tuoi due libri sono arrivati stamattina. Ti aspettano al banco, a tuo nome.</p><table><tr><th>Titolo</th><th>Prezzo</th></tr><tr><td>Piccola guida alla nebbia</td><td>14,00</td></tr><tr><td>Lettere dal traghetto di notte</td><td>18,50</td></tr><tr><td><b>Da pagare in negozio</b></td><td><b>32,50</b></td></tr></table><p>Siamo aperti fino alle 18, il giovedì fino alle 20.</p><p><img src=\"cid:window\" alt=\"La nostra vetrina in via del Porto\"></p>",
+        "file": "vetrina.jpg"
+      },
+      {
+        "name": "Rita Okoye",
+        "email": "rita@okoye.example",
+        "subject": "Re: Capitolo due",
+        "body": "L’ho letto due volte. La seconda metà canta. Le mie note sono nel file; ignora quelle brontolone.",
+        "file": "capitolo-due.pdf"
+      },
+      {
+        "name": "Biblioteca civica",
+        "email": "prestiti@biblioteca-civica.example",
+        "subject": "Due prestiti scadono venerdì",
+        "body": "«La tavola delle maree» e «Pane senza paura» scadono venerdì. Puoi rinnovarli una volta ciascuno."
+      },
+      {
+        "name": "Jun Mori",
+        "email": "jun@mori.example",
+        "subject": "Foto dalla cresta",
+        "body": "La luce è durata quattro minuti. Ho scattato quaranta foto e ho tenuto questa.",
+        "file": "cresta.jpg"
+      },
+      {
+        "name": "Falegnameria Conti",
+        "email": "bottega@conti.example",
+        "subject": "Fattura 0412, pagata",
+        "body": "Grazie, il pagamento è arrivato stamattina. Lo scaffale sarà pronto il 9."
+      },
+      {
+        "name": "Ada Lindqvist",
+        "email": "ada@lindqvist.example",
+        "subject": "La ricetta, come promesso",
+        "body": "Mia nonna non scriveva mai le dosi, quindi queste sono le mie. Abbonda con il cardamomo."
+      }
+    ],
+    "studio_inbox": [
+      {
+        "name": "Priya Raman",
+        "email": "priya@raman.example",
+        "subject": "Bozza due, con le tue note",
+        "body": "Ho tenuto il tuo inizio e tagliato la parte centrale. Dacci un’occhiata prima della chiamata."
+      },
+      {
+        "name": "La tipografia",
+        "email": "tipografia@studio-nord.example",
+        "subject": "Le prove sono sul tavolo",
+        "body": "Tre versioni, la più calda in cima."
+      },
+      {
+        "name": "Mateo Silva",
+        "email": "mateo@silva.example",
+        "subject": "La chiamata di lunedì è alle dieci",
+        "body": "La sala è prenotata fino alle undici e mezza."
+      },
+      {
+        "name": "Portineria",
+        "email": "portineria@studio-nord.example",
+        "subject": "È tornato il riscaldamento",
+        "body": "Grazie per la pazienza, e per i biscotti."
+      }
+    ]
+  },
+  "pt-BR": {
+    "name": "Marina Duarte",
+    "me": "marina@duarte.example",
+    "studio": "marina@estudio-norte.example",
+    "folders": [
+      "Casa",
+      "Recibos"
+    ],
+    "inbox": [
+      {
+        "name": "Tomás Reis",
+        "email": "tomas@reis.example",
+        "subject": "As chaves estão sob o vaso azul",
+        "body": "Marina,\n\nAs chaves estão sob o vaso azul perto da porta lateral, aquele com a borda lascada. O aquecedor leva dez minutos para acordar, então acenda antes o fogão a lenha.\n\nTem sopa no congelador e pão na lata. Dê comida ao Miso antes de comer, ou você vai ouvir falar disso a noite toda.\n\nA vizinha vai acenar. Acene de volta: ela tem a chave reserva e ameixas excelentes.\n\nSe a luz cair, o quadro de energia fica atrás do calendário. Se não houver calendário, atrás do relógio.\n\nFique o quanto quiser. Voltamos no dia 14.\n\nTomás"
+      },
+      {
+        "name": "Inês Caldas",
+        "email": "ines@caldas.example",
+        "subject": "Sábado, se a balsa sair",
+        "body": "A previsão é de vento até o meio-dia. Se a primeira balsa sair, estou nela. Se não, vamos pela estrada e paramos para uma torta.\n\nDe qualquer jeito, leve uma garrafa térmica. O café do porto está fechado até março e eu não encaro o farol sem café.\n\nReservo a mesa para as sete?\n\nInês"
+      },
+      {
+        "name": "Livraria Neblina",
+        "email": "oi@neblina.example",
+        "subject": "Seu pedido está pronto",
+        "body": "<p>Olá, Marina,</p><p>Seus dois livros chegaram hoje de manhã. Eles esperam por você no balcão, em seu nome.</p><table><tr><th>Título</th><th>Preço</th></tr><tr><td>Pequeno guia da neblina</td><td>54,00</td></tr><tr><td>Cartas da balsa noturna</td><td>68,50</td></tr><tr><td><b>A pagar na loja</b></td><td><b>122,50</b></td></tr></table><p>Abrimos até as 18h, e às quintas até as 20h.</p><p><img src=\"cid:window\" alt=\"Nossa vitrine na rua do Porto\"></p>",
+        "file": "vitrine.jpg"
+      },
+      {
+        "name": "Rute Okafor",
+        "email": "rute@okafor.example",
+        "subject": "Re: Capítulo dois",
+        "body": "Li duas vezes. A segunda metade canta. Minhas notas estão no arquivo; ignore as ranzinzas.",
+        "file": "capitulo-dois.pdf"
+      },
+      {
+        "name": "Biblioteca municipal",
+        "email": "emprestimos@biblioteca-municipal.example",
+        "subject": "Dois livros vencem na sexta",
+        "body": "“A tábua das marés” e “Pão sem medo” vencem na sexta. Você pode renovar cada um uma vez."
+      },
+      {
+        "name": "Jun Mori",
+        "email": "jun@mori.example",
+        "subject": "Fotos da serra",
+        "body": "A luz durou quatro minutos. Tirei quarenta fotos e fiquei com esta.",
+        "file": "serra.jpg"
+      },
+      {
+        "name": "Marcenaria Prado",
+        "email": "oficina@prado.example",
+        "subject": "Fatura 0412, paga",
+        "body": "Obrigado, o pagamento chegou hoje de manhã. A estante fica pronta no dia 9."
+      },
+      {
+        "name": "Ada Lindqvist",
+        "email": "ada@lindqvist.example",
+        "subject": "A receita, como prometi",
+        "body": "Minha avó nunca anotava as medidas, então estas são as minhas. Capriche no cardamomo."
+      }
+    ],
+    "studio_inbox": [
+      {
+        "name": "Priya Raman",
+        "email": "priya@raman.example",
+        "subject": "Versão dois, com suas notas",
+        "body": "Mantive o seu começo e cortei o meio. Dê uma olhada antes da chamada."
+      },
+      {
+        "name": "A gráfica",
+        "email": "grafica@estudio-norte.example",
+        "subject": "As provas estão na mesa",
+        "body": "Três versões, a mais quente em cima."
+      },
+      {
+        "name": "Mateo Silva",
+        "email": "mateo@silva.example",
+        "subject": "A chamada de segunda é às dez",
+        "body": "A sala está reservada até as onze e meia."
+      },
+      {
+        "name": "Recepção",
+        "email": "recepcao@estudio-norte.example",
+        "subject": "O aquecimento voltou",
+        "body": "Obrigado pela paciência, e pelos biscoitos."
+      }
+    ]
+  },
+  "pt-PT": {
+    "name": "Inês Carvalho",
+    "me": "ines@carvalho.example",
+    "studio": "ines@atelier-norte.example",
+    "folders": [
+      "Casa",
+      "Recibos"
+    ],
+    "inbox": [
+      {
+        "name": "Tomás Reis",
+        "email": "tomas@reis.example",
+        "subject": "As chaves estão sob o vaso azul",
+        "body": "Inês,\n\nAs chaves estão sob o vaso azul ao lado da porta lateral, aquele com a borda lascada. A caldeira demora dez minutos a acordar, por isso acende primeiro a salamandra.\n\nHá sopa no congelador e pão na lata. Dá de comer ao Miso antes de comeres tu, ou vais ouvir falar disso a noite toda.\n\nA vizinha vai acenar. Acena de volta: ela tem a chave suplente e ameixas excelentes.\n\nSe a luz for abaixo, o quadro elétrico está atrás do calendário. Se já não houver calendário, atrás do relógio.\n\nFica o tempo que quiseres. Voltamos no dia 14.\n\nTomás"
+      },
+      {
+        "name": "Helena Caldas",
+        "email": "helena@caldas.example",
+        "subject": "Sábado, se houver barco",
+        "body": "Dão vento até ao meio-dia. Se o primeiro barco sair, vou nele. Se não, vamos pela estrada e paramos para comer uma tarte.\n\nSeja como for, traz um termo. O café do porto está fechado até março e eu não enfrento o farol sem café.\n\nReservo a mesa para as sete?\n\nHelena"
+      },
+      {
+        "name": "Livraria Nevoeiro",
+        "email": "ola@nevoeiro.example",
+        "subject": "A sua encomenda está pronta",
+        "body": "<p>Olá, Inês,</p><p>Os seus dois livros chegaram esta manhã. Esperam por si ao balcão, em seu nome.</p><table><tr><th>Título</th><th>Preço</th></tr><tr><td>Pequeno guia do nevoeiro</td><td>14,00</td></tr><tr><td>Cartas do barco da noite</td><td>18,50</td></tr><tr><td><b>A pagar na loja</b></td><td><b>32,50</b></td></tr></table><p>Estamos abertos até às 18h, e às quintas até às 20h.</p><p><img src=\"cid:window\" alt=\"A nossa montra na rua do Porto\"></p>",
+        "file": "montra.jpg"
+      },
+      {
+        "name": "Rute Barros",
+        "email": "rute@barros.example",
+        "subject": "Re: Capítulo dois",
+        "body": "Li duas vezes. A segunda metade canta. As minhas notas estão no ficheiro; ignora as rabugentas.",
+        "file": "capitulo-dois.pdf"
+      },
+      {
+        "name": "Biblioteca municipal",
+        "email": "emprestimos@biblioteca-municipal.example",
+        "subject": "Dois livros a devolver na sexta",
+        "body": "«A tábua das marés» e «Pão sem medo» devem ser devolvidos na sexta. Pode renovar cada um uma vez."
+      },
+      {
+        "name": "Jun Mori",
+        "email": "jun@mori.example",
+        "subject": "Fotografias da serra",
+        "body": "A luz durou quatro minutos. Tirei quarenta fotografias e fiquei com esta.",
+        "file": "serra.jpg"
+      },
+      {
+        "name": "Carpintaria Rocha",
+        "email": "oficina@rocha.example",
+        "subject": "Fatura 0412, paga",
+        "body": "Obrigado, o pagamento chegou esta manhã. A estante fica pronta no dia 9."
+      },
+      {
+        "name": "Ada Lindqvist",
+        "email": "ada@lindqvist.example",
+        "subject": "A receita, como prometido",
+        "body": "A minha avó nunca apontava as quantidades, por isso estas são as minhas. Sê generosa com o cardamomo."
+      }
+    ],
+    "studio_inbox": [
+      {
+        "name": "Priya Raman",
+        "email": "priya@raman.example",
+        "subject": "Versão dois, com as tuas notas",
+        "body": "Mantive o teu início e cortei o meio. Dá uma vista de olhos antes da chamada."
+      },
+      {
+        "name": "A gráfica",
+        "email": "grafica@atelier-norte.example",
+        "subject": "As provas estão na mesa",
+        "body": "Três versões, a mais quente por cima."
+      },
+      {
+        "name": "Mateo Silva",
+        "email": "mateo@silva.example",
+        "subject": "A chamada de segunda é às dez",
+        "body": "A sala está reservada até às onze e meia."
+      },
+      {
+        "name": "Receção",
+        "email": "rececao@atelier-norte.example",
+        "subject": "O aquecimento voltou",
+        "body": "Obrigado pela paciência, e pelas bolachas."
+      }
+    ]
+  },
+  "ro": {
+    "name": "Ioana Munteanu",
+    "me": "ioana@munteanu.example",
+    "studio": "ioana@atelier-nord.example",
+    "folders": [
+      "Casă",
+      "Chitanțe"
+    ],
+    "inbox": [
+      {
+        "name": "Toma Radu",
+        "email": "toma@radu.example",
+        "subject": "Cheile sunt sub ghiveciul verde",
+        "body": "Ioana,\n\nCheile sunt sub ghiveciul verde de lângă ușa laterală, cel cu marginea ciobită. Centrala are nevoie de zece minute ca să se trezească, așa că aprinde întâi soba.\n\nE supă în congelator și pâine în cutie. Dă-i lui Miso să mănânce înainte să mănânci tu, altfel o să-ți amintească toată noaptea.\n\nVecina îți va face cu mâna. Fă-i și tu: are cheia de rezervă și niște prune excelente.\n\nDacă se ia curentul, tabloul electric e în spatele calendarului. Dacă nu mai e calendarul, e în spatele ceasului.\n\nStai cât vrei. Ne întoarcem pe 14.\n\nToma"
+      },
+      {
+        "name": "Ines Călin",
+        "email": "ines@calin.example",
+        "subject": "Sâmbătă, dacă pleacă feribotul",
+        "body": "Anunță vânt până la prânz. Dacă pleacă prima cursă, sunt în ea. Dacă nu, mergem pe drumul lung și ne oprim la o plăcintă.\n\nOricum ar fi, adu un termos. Cafeneaua din port e închisă până în martie, iar eu nu înfrunt farul fără cafea.\n\nRezerv masa pentru ora șapte?\n\nInes"
+      },
+      {
+        "name": "Librăria Ceața",
+        "email": "salut@ceata.example",
+        "subject": "Comanda dumneavoastră e gata",
+        "body": "<p>Bună ziua, Ioana,</p><p>Cele două cărți au sosit azi-dimineață. Vă așteaptă la casă, pe numele dumneavoastră.</p><table><tr><th>Titlu</th><th>Preț</th></tr><tr><td>Mic ghid al ceții</td><td>64,00</td></tr><tr><td>Scrisori de pe feribotul de noapte</td><td>82,50</td></tr><tr><td><b>De plătit în magazin</b></td><td><b>146,50</b></td></tr></table><p>Suntem deschiși până la 18, iar joia până la 20.</p><p><img src=\"cid:window\" alt=\"Vitrina noastră de pe strada Portului\"></p>",
+        "file": "vitrina.jpg"
+      },
+      {
+        "name": "Ruxandra Oprea",
+        "email": "ruxandra@oprea.example",
+        "subject": "Re: Capitolul doi",
+        "body": "L-am citit de două ori. A doua jumătate cântă. Notele mele sunt în fișier; nu le lua în seamă pe cele morocănoase.",
+        "file": "capitolul-doi.pdf"
+      },
+      {
+        "name": "Biblioteca municipală",
+        "email": "imprumuturi@biblioteca-municipala.example",
+        "subject": "Două cărți de returnat vineri",
+        "body": "„Tabla mareelor” și „Pâine fără teamă” trebuie returnate vineri. Le puteți prelungi pe fiecare o dată."
+      },
+      {
+        "name": "Jun Mori",
+        "email": "jun@mori.example",
+        "subject": "Poze de pe creastă",
+        "body": "Lumina a ținut patru minute. Am făcut patruzeci de poze și am păstrat-o pe asta.",
+        "file": "creasta.jpg"
+      },
+      {
+        "name": "Tâmplăria Dobre",
+        "email": "atelier@dobre.example",
+        "subject": "Factura 0412, achitată",
+        "body": "Mulțumim, plata a ajuns azi-dimineață. Raftul va fi gata pe 9."
+      },
+      {
+        "name": "Ada Lindqvist",
+        "email": "ada@lindqvist.example",
+        "subject": "Rețeta, cum am promis",
+        "body": "Bunica nu nota niciodată cantitățile, așa că acestea sunt ale mele. Nu te zgârci la cardamom."
+      }
+    ],
+    "studio_inbox": [
+      {
+        "name": "Priya Raman",
+        "email": "priya@raman.example",
+        "subject": "A doua versiune, cu notele tale",
+        "body": "Am păstrat începutul tău și am tăiat mijlocul. Aruncă o privire înainte de apel."
+      },
+      {
+        "name": "Tipografia",
+        "email": "tipografia@atelier-nord.example",
+        "subject": "Probele sunt pe masă",
+        "body": "Trei versiuni, cea mai caldă deasupra."
+      },
+      {
+        "name": "Mateo Silva",
+        "email": "mateo@silva.example",
+        "subject": "Apelul de luni e la ora zece",
+        "body": "Sala e rezervată până la unsprezece și jumătate."
+      },
+      {
+        "name": "Recepția",
+        "email": "receptie@atelier-nord.example",
+        "subject": "A revenit căldura",
+        "body": "Mulțumim pentru răbdare și pentru biscuiți."
+      }
+    ]
+  }
+}

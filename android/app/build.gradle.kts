@@ -79,7 +79,9 @@ android {
         create("demo") {
             dimension = "backend"
             applicationIdSuffix = ".demo"
-            buildConfigField("String", "BACKEND", "\"{\\\"memory\\\": \\\"media\\\"}\"")
+            // The demo's mailbox, a built-in fixture of app-testkit; the store screenshots set `listing` (STORE-18).
+            val fixture = findProperty("dail.fixture") as String? ?: "media"
+            buildConfigField("String", "BACKEND", "\"{\\\"memory\\\": \\\"$fixture\\\"}\"")
         }
     }
 

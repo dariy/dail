@@ -1,12 +1,29 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 500" width="1024" height="500">
-  <!-- STORE-17: the 1024x500 feature graphic for Google Play. -->
-  <rect width="1024" height="500" fill="#09090b"/>
-  <g transform="translate(250 250) scale(2.4) translate(-64 -65)">
-    <rect x="24" y="38" width="80" height="54" rx="6" fill="none" stroke="#ffffff" stroke-width="7"/>
-    <path d="M27 42 L64 70 L101 42" fill="none" stroke="#ffffff" stroke-width="7" stroke-linejoin="round"/>
+  <!-- STORE-17: the 1024x500 feature graphic, filled in by `cargo xtask store`. An open airmail envelope without its
+       colours: the striped lining, the letter, the pocket. The letter is addressed as mail is, and as an email is.
+       What matters stays in the middle: Play crops the edges on some screens. -->
+  <rect width="1024" height="500" fill="#ffffff"/>
+  <g transform="skewX(-45)" stroke-width="500">
+    <path stroke="#0e0e0e" stroke-dasharray="38 89" stroke-dashoffset="19" d="M0 250H1524"/>
+    <path stroke="#8f8f8f" stroke-dasharray="38 89" stroke-dashoffset="82.5" d="M0 250H1524"/>
   </g>
-  <text x="440" y="232" font-family="Geist, Inter, DejaVu Sans, sans-serif" font-size="120" font-weight="700" fill="#ffffff">dail</text>
-  <text x="444" y="308" font-family="Geist, Inter, DejaVu Sans, sans-serif" font-size="30" fill="#a1a1aa">
-    <tspan x="444">Your mail, on your phone</tspan><tspan x="444" dy="40">and your servers.</tspan>
-  </text>
+  <rect x="92" y="40" width="840" height="420" fill="#ffffff"/>
+  <g font-family="Geist" font-weight="600" font-size="{{size}}" letter-spacing="{{tracking}}">
+    <g fill="#767676">
+      <text x="140" y="{{y1}}">{{key1}}</text>
+      <text x="140" y="{{y2}}">{{key2}}</text>
+      <text x="140" y="{{y3}}">{{key3}}</text>
+    </g>
+    <g fill="#0e0e0e">
+      <text x="{{x}}" y="{{y1}}">{{value1}}</text>
+      <text x="{{x}}" y="{{y2}}">{{value2}}</text>
+      <text x="{{x}}" y="{{y3}}">{{value3}}</text>
+    </g>
+  </g>
+  <path fill="#0e0e0e" d="M0 338L512 430L1024 338V500H0Z"/>
+  <!-- The pocket's own airmail edge, in step with the lining: the image ends somewhere on a dark page too. -->
+  <g transform="skewX(-45)" stroke-width="34">
+    <path stroke="#ffffff" stroke-dasharray="38 89" stroke-dashoffset="19" d="M0 483H1524"/>
+    <path stroke="#8f8f8f" stroke-dasharray="38 89" stroke-dashoffset="82.5" d="M0 483H1524"/>
+  </g>
 </svg>

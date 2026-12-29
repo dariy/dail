@@ -192,8 +192,9 @@ android-native-keyring-store = "2"
 # security-framework, which links Security.framework and compiles no C). keyring's `v1` Entry refuses iOS too.
 apple-native-keyring-store = { version = "1", features = ["protected"] }
 ndk-context = "0.1"
-# xtask only (`cargo xtask icons`, MISC-39): renders packaging/linux/dail.svg to PNG; nothing that ships links it.
-resvg = { version = "0.50", default-features = false }
+# xtask only (`cargo xtask icons`, MISC-39, and `cargo xtask store`, STORE-17): renders the icons and the store
+# graphics (their captions in app-theme's Geist, the app's screenshots as PNG); nothing that ships links it.
+resvg = { version = "0.50", default-features = false, features = ["text", "raster-images"] }
 png = "0.18" # xtask only: the iOS icon as RGB without alpha (already in the tree via tiny-skia)
 anyhow = "1.0" # binaries (app-cli, xtask) only; libraries use thiserror
 # QR codes of the `dail://pair` URI (ADR 0017, SRV-QR1, app-front): the matrix only, no `image`/`svg`/`pic`/`eps`

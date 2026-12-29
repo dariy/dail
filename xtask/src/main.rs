@@ -39,6 +39,7 @@ mod ios;
 mod manifest;
 mod release;
 mod smoke;
+mod store;
 
 /// One gate of the Verification Loop.
 struct Gate {
@@ -230,6 +231,7 @@ fn main() -> Result<()> {
         Some("icons") => icons::run(&args.collect::<Vec<_>>()),
         Some("ios") => ios::run(&args.collect::<Vec<_>>()),
         Some("release") => release::run(&args.collect::<Vec<_>>()),
+        Some("store") => store::run(&args.collect::<Vec<_>>()),
         Some("android") => match args.next().as_deref() {
             Some("check") => android_check(),
             Some("apk") => android_apk(),
@@ -252,6 +254,7 @@ fn main() -> Result<()> {
             writeln!(err, "       {}", icons::USAGE)?;
             writeln!(err, "       {}", ios::USAGE)?;
             writeln!(err, "       {}", release::USAGE)?;
+            writeln!(err, "       {}", store::USAGE)?;
             bail!("unknown or missing task")
         }
     }

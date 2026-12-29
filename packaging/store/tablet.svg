@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080">
+  <!-- STORE-18: a tablet screenshot, filled in by `cargo xtask store`: phone.svg's paper on its side. No caption: Play
+       asks for none on large screens. `shot` is a 1824x984 capture, drawn 1:1. -->
+  <rect width="1920" height="1080" fill="{{paper}}"/>
+  <g transform="skewX(-45)" stroke-width="1080">
+    <path stroke="{{ink}}" stroke-dasharray="60 140" stroke-dashoffset="30" d="M0 540H3000"/>
+    <path stroke="{{grey}}" stroke-dasharray="60 140" stroke-dashoffset="130" d="M0 540H3000"/>
+  </g>
+  <image x="48" y="48" width="1824" height="984" href="shot"/>
+</svg>

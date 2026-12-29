@@ -1,10 +1,12 @@
 # The store listing's screenshots (STORE-18), by hand, on any branch:
 #   gh workflow run store-screenshots.yml --ref <branch>
-# and on a push that changes this file or the test (a workflow must be on main before it can be run by hand).
-# StoreScreenshotsTest drives the demo build through the debug bridge in English and French, once with the window of a
-# phone (1080x1920, 420 dpi) and once on a Pixel Tablet AVD (2560x1600, 320 dpi); the artifact `store-screenshots`
-# holds `<lang>/images/{phoneScreenshots,tenInchScreenshots}/<n>.png`, laid out as fastlane/metadata/android wants them.
-# Copy it there and commit. It reads golden-path.yml's caches (AVD snapshot, Rust) and writes none.
+# and on a push that changes this file, the test or its mailboxes (a workflow must be on main before it can be run by
+# hand). StoreScreenshotsTest drives the demo build through the debug bridge in every store language, once with a
+# phone's window and once with a tablet's, each as large as its place in packaging/store/{phone,tablet}.svg. The
+# artifact `store-captures` holds what it shot, `<device>/<language>/<n>.png`; `store-screenshots` holds what
+# `cargo xtask store` made of it, laid out as fastlane/metadata/android wants it: copy it there and commit. After a
+# change of the captions or the paper alone, run `cargo xtask store <store-captures>` instead of this workflow.
+# It reads golden-path.yml's caches (AVD snapshot, Rust) and writes none.
 name: store-screenshots
 
 on:
@@ -13,6 +15,8 @@ on:
     paths:
       - .github/workflows/store-screenshots.yml
       - android/app/src/androidTest/kotlin/net/darii/dail/StoreScreenshotsTest.kt
+      - crates/app-testkit/fixtures/listing.json
+      - crates/app-testkit/src/listing.rs
       - scripts/android-store-shots.sh
 
 permissions:
@@ -26,8 +30,25 @@ env:
   EMULATOR_OPTIONS: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
 
 jobs:
-  store-screenshots:
+  capture:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The default AVD (golden-path.yml's snapshot) with the window of a large phone, 440 dp wide: the status line
+          # under the title fits in every language.
+          - device: phone
+            avd: test
+            profile: ""
+            options: -no-snapshot-save
+            window: 984x1452 358
+          # An AVD of its own with the Pixel Tablet's hardware, booted cold; 1216 dp wide.
+          - device: tablet
+            avd: dail-store-tablet
+            profile: pixel_tablet
+            options: -no-snapshot
+            window: 1824x984 240
     steps:
       # The API 36 AVD's userdata partition needs ~7.4 GB (see ci.yml's android-emulator job).
       - name: Free disk space
@@ -68,46 +89,51 @@ jobs:
           echo "missing:${need:- nothing}"
           [ -z "$need" ] || yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" $need > /dev/null
       # golden-path.yml's snapshot of the booted AVD, when it has one; else the emulator boots cold.
-      - id: avd
+      - if: matrix.device == 'phone'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.android/avd/*
             ~/.android/adb*
           key: avd-${{ env.API_LEVEL }}-x86_64-default
-      # The phone: the default AVD (golden-path.yml's snapshot) at 1080x1920, 420 dpi.
-      - name: Phone screenshots
+      - name: Capture
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: ${{ env.API_LEVEL }}
           arch: x86_64
           target: default
+          profile: ${{ matrix.profile }}
+          avd-name: ${{ matrix.avd }}
           force-avd-creation: false
-          emulator-options: -no-snapshot-save ${{ env.EMULATOR_OPTIONS }}
+          emulator-options: ${{ matrix.options }} ${{ env.EMULATOR_OPTIONS }}
           disable-animations: true
-          script: scripts/android-store-shots.sh shots/phone 1080x1920 420
-      # The tablet: an AVD of its own with the Pixel Tablet's hardware (2560x1600, 320 dpi), booted cold.
-      - name: Tablet screenshots
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+          script: scripts/android-store-shots.sh captures/${{ matrix.device }} ${{ matrix.window }}
+      # Also what a failed run shot, with the screen it ended on.
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          api-level: ${{ env.API_LEVEL }}
-          arch: x86_64
-          target: default
-          profile: pixel_tablet
-          avd-name: dail-store-tablet
-          emulator-options: -no-snapshot ${{ env.EMULATOR_OPTIONS }}
-          disable-animations: true
-          script: scripts/android-store-shots.sh shots/tablet
-      - name: Lay out as fastlane wants
-        run: |
-          for lang in en-US fr-FR; do
-            mkdir -p "store/$lang/images/phoneScreenshots" "store/$lang/images/tenInchScreenshots"
-            cp shots/phone/$lang/*.png "store/$lang/images/phoneScreenshots/"
-            cp shots/tablet/$lang/*.png "store/$lang/images/tenInchScreenshots/"
-          done
-          find store -type f | sort
+          name: capture-${{ matrix.device }}
+          path: captures/
+          if-no-files-found: warn
+
+  draw:
+    needs: capture
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: capture-*
+          path: captures
+          merge-multiple: true
+      - run: cargo xtask store captures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: store-captures
+          path: captures/
+          if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: store-screenshots
-          path: store/
+          path: fastlane/metadata/android/*/images/
           if-no-files-found: error

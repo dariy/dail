@@ -3,6 +3,29 @@
 Drafts for the declarations STORE-22 submits. They follow the code as of 2026-12-28; check each against the app before
 submitting, and update this file when the app changes what it does.
 
+## Graphics
+
+One set per store language in `fastlane/metadata/android/<language>/images/`, drawn by `cargo xtask store`:
+
+| Field | File |
+|---|---|
+| App icon | `icon.png` |
+| Feature graphic | `featureGraphic.png` |
+| Phone screenshots | `phoneScreenshots/1.png` to `7.png`, in this order |
+| 7-inch and 10-inch tablet screenshots | `sevenInchScreenshots/`, `tenInchScreenshots/`: `1.png` to `4.png`, the same in both |
+
+The captions (`packaging/store/listing.json`) are claims. What each rests on:
+
+| Caption | In the app |
+|---|---|
+| *From* your mail server, *To* your phone, *Via* nobody; No middleman. Not even us. | dail has no server of its own (`PRIVACY.md`) |
+| Tracking number: none. | The reader never loads anything remote, so a tracking pixel never answers; dail sends no read receipts |
+| Night mail. | The dark theme |
+| Sort the mail with one thumb. | Swipe to archive or delete, with undo |
+| Return to sender within ten seconds. | Undo send; ten seconds is the default of `undo_send_ms`. If the default changes, so does the caption |
+| Every address, one mailbox. | All inboxes |
+| One word will do. | The command palette |
+
 ## Data safety
 
 - **Does your app collect or share any of the required user data types?** No.
