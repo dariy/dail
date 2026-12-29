@@ -5,7 +5,7 @@
 
 use app_core::{CommandName, CoreError};
 
-use super::{Lang, commands, pseudo};
+use super::{Key, Lang, commands, pseudo};
 
 /// A text in French, Spanish, Romanian, Brazilian and European Portuguese, Latin and Italian, in [`column`]
 /// order.
@@ -2611,12 +2611,12 @@ fn translated_error(col: usize, err: &CoreError) -> String {
 pub fn label_in(lang: Lang, label: &str) -> String {
     match (lang, column(lang)) {
         (Lang::Pseudo, _) => pseudo(label),
-        (_, Some(col)) => translated_label(col, label),
+        (_, Some(col)) => translated_label(lang, col, label),
         (_, None) => label.to_owned(),
     }
 }
 
-fn translated_label(col: usize, label: &str) -> String {
+fn translated_label(lang: Lang, col: usize, label: &str) -> String {
     if let Some((_, tr)) = LABELS.iter().find(|(english, _)| *english == label) {
         return tr[col].to_owned();
     }
@@ -2632,9 +2632,22 @@ fn translated_label(col: usize, label: &str) -> String {
         .find_map(|(english, tr)| {
             let rest = label.strip_prefix(english)?;
             let rest = rest.strip_suffix(" offline").unwrap_or(rest);
-            Some(format!("{}{rest}", tr[col]))
+            Some(format!("{}{}", tr[col], counted(lang, rest)))
         })
         .unwrap_or_else(|| label.to_owned())
+}
+
+/// The engine's message count, `(1 message)` or `(3 messages)`, in `lang`; any other value as it is.
+fn counted(lang: Lang, value: &str) -> String {
+    let count = value
+        .strip_prefix('(')
+        .and_then(|rest| rest.strip_suffix(')')?.split_once(' '));
+    let text = match count {
+        Some(("1", "message")) => super::tr(lang, Key::OneMessageCounted, &[]),
+        Some((n, "messages")) => super::tr(lang, Key::NMessages, &[("n", n)]),
+        _ => return value.to_owned(),
+    };
+    format!("({text})")
 }
 
 /// A command's one-sentence help in `lang`: settings tips and the palette's help line.

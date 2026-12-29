@@ -165,7 +165,11 @@ fn spanish_and_romanian_translate_helps_errors_and_labels() {
     );
     assert_eq!(
         label_in(Lang::Spanish, "Archive (3 messages)"),
-        "Archivar (3 messages)"
+        "Archivar (3 mensajes)"
+    );
+    assert_eq!(
+        label_in(Lang::Romanian, "Star (1 message)"),
+        "Marcare cu stea (1 mesaj)"
     );
     // CA-2's texts are translated too.
     assert_eq!(
@@ -210,7 +214,7 @@ fn portuguese_latin_and_italian_translate_errors_and_labels() {
     );
     assert_eq!(
         label_in(Lang::Latin, "Archive (3 messages)"),
-        "In archivum condere (3 messages)"
+        "In archivum condere (3 epistulae)"
     );
     assert_eq!(
         error_in(Lang::Italian, &err),

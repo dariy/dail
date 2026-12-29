@@ -3208,6 +3208,15 @@ strings! {
         "O início de sessão falhou: {error}",
         "Ingressus defecit: {error}",
         "Accesso non riuscito: {error}";
+    OneMessageCounted:
+        "1 message",
+        "1 message",
+        "1 mensaje",
+        "1 mesaj",
+        "1 mensagem",
+        "1 mensagem",
+        "1 epistula",
+        "1 messaggio";
     NMessages:
         "{n} messages",
         "{n} messages",
