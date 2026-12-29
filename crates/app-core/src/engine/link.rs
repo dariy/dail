@@ -340,7 +340,7 @@ impl Engine {
                 Effect::ReadDraft { draft, .. } => drafts.get(draft).map(|d| d.account),
                 effect => effect.direct_account(),
             }?;
-            let direct = link.direct_ready && link.direct.contains_key(&account);
+            let direct = link.runs_direct() && link.direct.contains_key(&account);
             let kept = link.credentials.get(&account).filter(|_| direct)?;
             Some(kept.secret.clone())
         };
@@ -477,6 +477,7 @@ impl Engine {
                 if reason == LinkFailure::Refused {
                     outcome.effects.extend(self.leave_direct(None, ctx));
                 }
+                outcome.effects.extend(self.first_dial_answered(false, ctx));
                 outcome.effects.extend(self.direct_tick(ctx.now_ms));
                 outcome
             }

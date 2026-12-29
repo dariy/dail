@@ -110,6 +110,11 @@ pub struct RemoteOptions {
     /// How many connections of their own the pre-loading uses at once (at least 1). They are
     /// not the commands' connection, so commands never wait for a body.
     pub preload_connections: usize,
+    /// How long the first dial of a run may take, however often a nudge starts it over: accounts
+    /// wait for its answer before they go direct (ADR 0017, Amendment 3). Longer than connecting
+    /// and `hello` allow themselves; it is for what has no limit of its own, such as a keyring
+    /// that waits.
+    pub first_dial: Duration,
 }
 
 impl Default for RemoteOptions {
@@ -120,6 +125,7 @@ impl Default for RemoteOptions {
             settle_timeout: Duration::from_secs(15),
             preload_bodies: 200,
             preload_connections: 2,
+            first_dial: Duration::from_secs(30),
         }
     }
 }
@@ -324,12 +330,15 @@ async fn run(link: Arc<RemoteLink>, mut control: mpsc::UnboundedReceiver<Control
     } = &task;
     let mut states = session.subscribe();
     let mut backoff = link.options.backoff_min;
+    // Since when a dial has been running without any answer in this run.
+    let mut first: Option<tokio::time::Instant> = None;
     loop {
         let (server, status) = {
             let state = states.borrow_and_update();
             (pinned(&state), state.link.as_ref().map(|l| l.status))
         };
         let Some(server) = server else {
+            first = None;
             // Not linked (a plain profile, or a pairing in progress): wait for a pin.
             tokio::select! {
                 changed = states.changed() => if changed.is_err() { return },
@@ -359,10 +368,16 @@ async fn run(link: Arc<RemoteLink>, mut control: mpsc::UnboundedReceiver<Control
         {
             return;
         }
+        let answered = session.state().link.as_ref().is_some_and(|l| l.dialed);
+        let deadline =
+            *first.get_or_insert_with(tokio::time::Instant::now) + link.options.first_dial;
         // A dial that hangs on a network that is gone (a VPN that came up meanwhile) gives way
         // to a nudge: dial again at once, on the network there is now.
         let dialed = tokio::select! {
             dialed = dial(&server, secrets) => dialed,
+            () = tokio::time::sleep_until(deadline), if !answered => {
+                Err(SyncError::Remote(format!("{}:{}: timed out", server.host, server.port)))
+            }
             nudged = nudge(&mut control) => {
                 if !nudged {
                     return;
@@ -371,6 +386,7 @@ async fn run(link: Arc<RemoteLink>, mut control: mpsc::UnboundedReceiver<Control
                 continue;
             }
         };
+        first = None;
         let mut reason = LinkFailure::Unreachable;
         let error = match dialed {
             Ok(client) => {

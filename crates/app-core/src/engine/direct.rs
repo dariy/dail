@@ -7,7 +7,8 @@
 //! user did offline meanwhile leaves the queue and runs here; what is the server's (its pending
 //! ops, its scheduled sends, a send it may have made) stays the server's. From then on the
 //! engine works on the account as on one of its own, and [`Engine::mirror`] lets its effects
-//! through. Drafts are saved to the account's Drafts mailbox as always. How it goes back is in
+//! through. After a restart nothing of this happens before the first dial is answered: the server
+//! may be back ([`crate::LinkState::runs_direct`]). Drafts are saved to the account's Drafts mailbox as always. How it goes back is in
 //! `returning`.
 
 use crate::command::Command;
@@ -34,12 +35,12 @@ impl Engine {
         self.state.link.as_ref()?.direct.get(&account)
     }
 
-    /// Whether the engine works on `account`'s mail while some accounts are direct: on those only.
+    /// Whether the engine works on `account`'s mail while some accounts are direct: on those only,
+    /// and not before the first dial of this run is answered.
     pub(super) fn runs_mail(&self, account: AccountId) -> bool {
-        self.state
-            .link
-            .as_ref()
-            .is_none_or(|link| link.direct.is_empty() || link.direct.contains_key(&account))
+        self.state.link.as_ref().is_none_or(|link| {
+            link.direct.is_empty() || (link.runs_direct() && link.direct.contains_key(&account))
+        })
     }
 
     /// The accounts in direct mode, as what `sync_now {}` syncs; `None` if there are none.
@@ -70,7 +71,9 @@ impl Engine {
     /// The accounts that would go direct once the server has been away long enough.
     fn direct_candidates(&self) -> Vec<AccountId> {
         let Some(link) = self.state.link.as_ref().filter(|link| {
-            link.direct_ready && link.down_since_ms.is_some() && link.role == Some(DeviceRole::User)
+            link.runs_direct()
+                && link.down_since_ms.is_some()
+                && link.role == Some(DeviceRole::User)
         }) else {
             return Vec::new();
         };
@@ -298,7 +301,19 @@ impl Engine {
             .or_default()
             .last_full_ms = Some(now_ms);
         effects.extend(self.start_polling(now_ms));
-        effects.extend(self.pump_ops(account, now_ms, changes));
+        effects.extend(self.finish_direct(account, now_ms, changes));
+        effects
+    }
+
+    /// Starts what this device has to finish of `account`: its ops, its scheduled sends, the
+    /// server drafts being opened.
+    fn finish_direct(
+        &mut self,
+        account: AccountId,
+        now_ms: i64,
+        changes: &mut CacheChanges,
+    ) -> Vec<Effect> {
+        let mut effects = self.pump_ops(account, now_ms, changes);
         let drafts: Vec<Draft> = self
             .state
             .drafts
@@ -461,7 +476,8 @@ impl Engine {
         out
     }
 
-    /// `direct_available`: accounts that were direct when dail stopped go on where they were.
+    /// `direct_available`: the runtime can work on accounts directly. Those that were direct when
+    /// dail stopped go on once a dial is answered.
     pub(super) fn ingest_direct_available(
         &mut self,
         ctx: &Ctx,
@@ -470,7 +486,35 @@ impl Engine {
         let Some(link) = self.state.link.as_mut() else {
             return Outcome::new(receipt.with_data(serde_json::json!({ "ignored": true })));
         };
+        let waited = !link.runs_direct();
         link.direct_ready = true;
+        let mut outcome = Outcome::new(receipt.affecting(EntityRef::Link));
+        if waited && link.dialed {
+            outcome.effects.extend(self.resume_direct(false, ctx));
+        }
+        outcome.effects.extend(self.direct_tick(ctx.now_ms));
+        outcome
+    }
+
+    /// The first dial of this run is answered: `back` if the server did. Accounts that were direct
+    /// when dail stopped go on where they were; with the server back they only finish what this
+    /// device has to do, before they return.
+    pub(super) fn first_dial_answered(&mut self, back: bool, ctx: &Ctx) -> Vec<Effect> {
+        let Some(link) = self.state.link.as_mut().filter(|link| !link.dialed) else {
+            return Vec::new();
+        };
+        link.dialed = true;
+        if link.runs_direct() {
+            self.resume_direct(back, ctx)
+        } else {
+            Vec::new()
+        }
+    }
+
+    fn resume_direct(&mut self, back: bool, ctx: &Ctx) -> Vec<Effect> {
+        let Some(link) = self.state.link.as_ref() else {
+            return Vec::new();
+        };
         // Only with the credentials for the servers that were confirmed.
         let (going, lost): (Vec<AccountId>, Vec<AccountId>) =
             link.direct.keys().copied().partition(|id| {
@@ -484,13 +528,14 @@ impl Engine {
             effects.extend(self.leave_direct(Some(account), ctx));
         }
         for account in going {
-            effects.extend(self.start_direct(account, ctx.now_ms, &mut changes));
+            if back {
+                self.forget_running(account);
+                effects.extend(self.finish_direct(account, ctx.now_ms, &mut changes));
+            } else {
+                effects.extend(self.start_direct(account, ctx.now_ms, &mut changes));
+            }
         }
-        effects.extend(self.direct_tick(ctx.now_ms));
-        let mut outcome = Outcome::new(receipt.affecting(EntityRef::Link));
-        outcome.effects.extend(self.persisted(changes));
-        outcome.effects.extend(effects);
-        outcome
+        self.persisted(changes).into_iter().chain(effects).collect()
     }
 
     /// `device_login_refused`: the account is offline until other credentials are typed.

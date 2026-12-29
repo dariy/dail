@@ -442,10 +442,13 @@ message it quotes, and the open thread and the selection use it too. What has no
   that is given up has no entry in `link.rejected`: the server runs the same rules. An `undo` made in direct mode is
   kept as the commands it ran, because the server has no such step. What the device hands over is submitted as `batch`:
   a server takes no `runtime` from a device. A login refused for too many connections is no refused password.
-- RES-4, a restart: `down_since_ms` and the failed dials survive a restart, as answer 1 says. So a device that was closed
-  while the server was away goes direct as soon as it starts, before its first dial has an answer, also when the
-  server is back by then. It then returns by itself: one sync at the mail servers and one return, and what waited in the
-  offline queue runs directly instead of on the server. The rule was left as it is.
+- RES-4, a restart (decided by the user on 2026-12-29): `down_since_ms` and the failed dials survive a restart, as
+  answer 1 says, but no account goes direct before the first dial of the new run is answered: it failed, was refused or
+  timed out. The server may be back by then. After that answer the rule above applies unchanged, so one failed dial
+  after an old outage is enough. An account that was direct when dail stopped waits too (`link.dialed`, not stored):
+  what the user does meanwhile is kept, and nothing is asked of the mail servers. If the server answers, the device only
+  finishes what it had not, without a sync of its own, and the account returns by the steps above. The first dial has
+  a limit (`RemoteOptions::first_dial`, 30 s) that a nudge does not start over, so a dial that hangs cannot hold it.
 
 - RES-5: *Password needed on this device* is for an account the user chose to keep here: its login was refused, nothing
   is kept, or the dail server names other servers or certificates than the confirmed ones (answer 2). An account without

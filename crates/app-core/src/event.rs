@@ -560,7 +560,7 @@ pub enum Event {
     },
     /// The runtime can reach mail servers with the credentials this device keeps
     /// (`link.direct_ready`, ADR 0017 Amendment 3): reported once per run. Accounts that were
-    /// direct when dail stopped go on. Ignored without a link.
+    /// direct when dail stopped go on once a dial of this run is answered. Ignored without a link.
     DirectAvailable {},
     /// What the return of a direct account waited for is done (ADR 0017, Amendment 3): the dail
     /// server has synced the account, or has its drafts. The next snapshot was taken after that

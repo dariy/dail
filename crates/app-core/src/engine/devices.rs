@@ -188,7 +188,8 @@ impl Engine {
         ctx: &Ctx,
         receipt: CommandReceipt,
     ) -> Outcome {
-        let returns = self.begin_returns(ctx.now_ms);
+        let mut returns = self.first_dial_answered(true, ctx);
+        returns.extend(self.begin_returns(ctx.now_ms));
         match self.state.link.as_mut() {
             Some(link) => {
                 link.device = Some(device);

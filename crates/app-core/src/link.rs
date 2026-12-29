@@ -180,6 +180,11 @@ pub struct LinkState {
     /// (`Event::DirectAvailable`). Without it no account goes direct. Not stored.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub direct_ready: bool,
+    /// Whether a dial of this run has had an answer: the server's, or that none came. Before
+    /// that no account is worked on directly, whatever an earlier run left ([`Self::runs_direct`]).
+    /// Not stored.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dialed: bool,
     /// The server this device connects to (`connect_server`), with the certificate fingerprint
     /// it offered and the one the user trusted (`trust_server`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -202,6 +207,14 @@ pub struct LinkState {
     /// them.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub credentials: BTreeMap<AccountId, DeviceCredentials>,
+}
+
+impl LinkState {
+    /// Whether the accounts in [`Self::direct`] are worked on: the runtime can reach the mail
+    /// servers, and a dial of this run was answered. After a restart they wait for that.
+    pub const fn runs_direct(&self) -> bool {
+        self.direct_ready && self.dialed
+    }
 }
 
 /// What a device remembers in the clear of the credentials it keeps for an account (ADR 0017,

@@ -71,6 +71,7 @@ expression: first
         }
       },
       "device": "00000000-0000-0000-0000-0000000000dd",
+      "dialed": true,
       "direct_ready": true,
       "queued": [
         {

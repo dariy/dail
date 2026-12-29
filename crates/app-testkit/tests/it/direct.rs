@@ -98,6 +98,13 @@ impl Pair {
         .await;
     }
 
+    /// The device stops and starts again.
+    async fn restarted(mut self, options: app_sync::RemoteOptions) -> Self {
+        self.device = self.device.restart(1 << 20, options).await.unwrap();
+        self.conn = self.device.session.connection();
+        self
+    }
+
     fn state(&self) -> std::sync::Arc<AppState> {
         self.device.session.state()
     }
@@ -403,18 +410,86 @@ async fn a_body_only_the_server_had_comes_from_the_mail_server() {
 /// The device restarts in direct mode: it goes on, and still returns.
 #[tokio::test]
 async fn a_device_restarted_in_direct_mode_still_returns() {
-    let mut pair = Pair::direct("return-restart").await;
+    let pair = Pair::direct("return-restart").await;
     let draft = pair.draft("Notes", "Kept").await;
-    pair.device = pair.device.restart(1 << 20, options()).await.unwrap();
-    pair.conn = pair.device.session.connection();
-    pair.until("the runtime can", |state| {
-        state.link.as_ref().unwrap().direct_ready
+    let mut pair = pair.restarted(options()).await;
+    pair.until("it goes on", |state| {
+        state.link.as_ref().unwrap().runs_direct()
     })
     .await;
     assert!(is_direct(&pair.state()));
     pair.server.listen_again().await.unwrap();
     pair.until("the account is the server's", is_back).await;
     assert_eq!(pair.server_state().drafts[&draft].body_text, "Kept");
+}
+
+/// The server is back by the time the device starts again: the first dial finds it, so the device
+/// asks nothing more of the mail servers than what it had not finished.
+#[tokio::test]
+async fn a_device_restarted_with_its_server_back_only_finishes() {
+    let mut pair = Pair::direct("return-restart-back").await;
+    let q3 = thread(&pair.state(), "Q3 numbers");
+    pair.device.backend.set_offline(true);
+    pair.star(q3).await;
+    pair.device.session.flush().await.unwrap();
+    assert_eq!(pair.state().outbox.len(), 1);
+    pair.device.backend.set_offline(false);
+    pair.server.listen_again().await.unwrap();
+    let before = pair.device.backend.executed().len();
+    let pair = pair.restarted(options()).await;
+    pair.until("the link is up", |state| {
+        state.link.as_ref().unwrap().status == LinkStatus::Online
+    })
+    .await;
+    // The failed attempt is due again.
+    tick(&pair.device, 60_000).await;
+    pair.until("the account is the server's", is_back).await;
+    let executed = pair.device.backend.executed();
+    let kinds: Vec<&str> = executed[before..]
+        .iter()
+        .filter(|e| e.runs_direct())
+        .map(Effect::name)
+        .collect();
+    assert!(kinds.contains(&"run_remote_op"), "{kinds:?}");
+    assert!(!kinds.contains(&"list_mailboxes"), "{kinds:?}");
+    assert!(starred(&pair.server_state(), q3));
+    assert!(pair.state().link.as_ref().unwrap().rejected.is_empty());
+}
+
+/// A server that takes the connection and never answers, and nudges that start the dial over:
+/// the first dial still ends, and the account goes on directly. Before that nothing is asked of
+/// the mail servers.
+#[tokio::test]
+async fn a_dial_that_never_ends_does_not_hold_direct_mode() {
+    let pair = Pair::direct("first-dial").await;
+    let hole = loop {
+        match tokio::net::TcpListener::bind(pair.server.addr()).await {
+            Ok(hole) => break hole,
+            Err(_) => tokio::time::sleep(std::time::Duration::from_millis(50)).await,
+        }
+    };
+    let before = pair.mail_effects();
+    let pair = pair
+        .restarted(app_sync::RemoteOptions {
+            first_dial: std::time::Duration::from_millis(600),
+            ..options()
+        })
+        .await;
+    for _ in 0..4 {
+        tick(&pair.device, HOUR).await;
+        assert!(!pair.state().link.as_ref().unwrap().dialed);
+        assert_eq!(pair.mail_effects(), before, "no answer yet");
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        pair.device.session.remote().unwrap().network_changed();
+    }
+    pair.until("the first dial ended", |state| {
+        state.link.as_ref().unwrap().runs_direct()
+    })
+    .await;
+    pair.device.session.flush().await.unwrap();
+    assert!(is_direct(&pair.state()));
+    assert!(pair.mail_effects() > before, "it works at the mail server");
+    drop(hole);
 }
 
 /// The mail server holds the truth, drafts included: what is written in direct mode is in the

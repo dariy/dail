@@ -248,6 +248,8 @@ pub(crate) fn keeps_credentials(mut state: app_core::AppState) -> app_core::AppS
             ..app_core::ServerEndpoint::default()
         }),
         role: Some(app_core::DeviceRole::User),
+        direct_ready: true,
+        dialed: true,
         credentials: [(account.id, kept)].into_iter().collect(),
         ..app_core::LinkState::default()
     });

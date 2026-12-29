@@ -61,7 +61,11 @@ fn status_text(status: LinkStatus, lang: Lang) -> &'static str {
 pub fn summary(state: &AppState, lang: Lang) -> Option<Summary> {
     let link = state.link.as_ref()?;
     // Direct accounts count, whatever the dials do meanwhile (RES-5).
-    let direct = link.direct.len();
+    let accounts = state.accounts.keys().copied();
+    let returning: Vec<bool> = accounts
+        .filter_map(|id| crate::device_login::direct(state, id))
+        .collect();
+    let direct = returning.len();
     let word = match direct {
         0 => status_text(link.status, lang).to_owned(),
         n if n < state.accounts.len() => tr(
@@ -74,8 +78,7 @@ pub fn summary(state: &AppState, lang: Lang) -> Option<Summary> {
         ),
         _ => i18n::text(lang, Key::Direct).to_owned(),
     };
-    let returning = link.direct.values().any(|d| d.returning.is_some());
-    let word = if returning {
+    let word = if returning.contains(&true) {
         tr(lang, Key::DirectReturning, &[("status", &word)])
     } else {
         word
@@ -143,7 +146,13 @@ pub fn details(state: &AppState, lang: Lang) -> Vec<Field> {
             .collect()
     };
     for (label, accounts) in [
-        (Key::Direct, emails(&mut link.direct.keys())),
+        (
+            Key::Direct,
+            emails(
+                &mut (link.direct.keys())
+                    .filter(|id| crate::device_login::direct(state, **id).is_some()),
+            ),
+        ),
         (
             Key::PasswordNeededHere,
             emails(&mut crate::device_login::needed_now(state).iter()),

@@ -560,7 +560,10 @@ A device with a remote profile runs its own engine over a *mirror* of a dail ser
   `hello` (`LinkIdentified`), across `connecting` and restarts; `refused` (another protocol version, `ERR217`) is not
   away. On a `Tick` after `DIRECT_GRACE_MS` (60 s) and `DIRECT_FAILED_DIALS` (2) every account whose credentials are
   `usable` (typed for the servers and certificates the mirror names, not `stale`) enters `link.direct`, if the runtime
-  reported `DirectAvailable` and the device's role is `user`. `Engine::mirror` then lets through the effects that
+  reported `DirectAvailable` and the device's role is `user`, and a dial of this run was answered
+  (`link.dialed`, `LinkState::runs_direct`): after a restart also the accounts that were direct wait for that
+  (`first_dial_answered`), and with the server back they only finish (`finish_direct`) before they return. The link task
+  ends a first dial after `RemoteOptions::first_dial` (30 s), nudges included. `Engine::mirror` then lets through the effects that
   `Effect::runs_direct`, with the device's keyring entry in the login (`log_in_with`). `DirectAccount` says what stays
   the dail server's (`server_ops`, `server_sends`), which drafts it knows, and which commands still run here.
   `CommandName::changes_mail` (exhaustive) says what may run without the server. `Engine::plan` splits a command between

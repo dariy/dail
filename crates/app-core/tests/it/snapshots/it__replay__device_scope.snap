@@ -75,6 +75,7 @@ expression: first
     "drafts": {},
     "link": {
       "device": "00000000-0000-0000-0000-0000000000d2",
+      "dialed": true,
       "revision": 0,
       "status": "offline"
     },

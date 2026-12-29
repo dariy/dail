@@ -115,6 +115,7 @@ impl Device {
             }),
             role: Some(DeviceRole::User),
             direct_ready: true,
+            dialed: true,
             credentials: [(m.account, kept)].into_iter().collect(),
             ..LinkState::default()
         });
@@ -190,6 +191,14 @@ impl Device {
     fn queued(&self) -> Vec<&'static str> {
         let queued = self.link().queued.iter();
         queued.map(|q| q.command.name()).collect()
+    }
+}
+
+/// The dail server answers a dial.
+fn hello() -> Event {
+    Event::LinkIdentified {
+        device: app_core::DeviceId::from_uuid(uuid::Uuid::from_u128(0xdd)),
+        role: Some(DeviceRole::User),
     }
 }
 
@@ -836,7 +845,11 @@ fn a_restart_goes_on_where_it_was() {
             .iter()
             .all(Effect::is_device_local)
     );
-    let outcome = device.m.feed(Event::DirectAvailable {});
+    device.m.feed(Event::DirectAvailable {});
+    // Nor before the first dial is answered.
+    let waiting = device.tick(T0 + 3_600_000);
+    assert!(waiting.effects.iter().all(Effect::is_device_local));
+    let outcome = device.lose(1);
     only_direct_work(&device, &outcome);
     let names = names(&outcome.effects);
     assert!(names.contains(&"list_mailboxes") && names.contains(&"run_remote_op"));
@@ -900,14 +913,6 @@ impl Device {
         };
         self.m.feed(ready);
         self.snapshot(server)
-    }
-
-    /// A return with nothing to hand over.
-    fn op_free_return(&mut self) {
-        let server = Self::new().state().clone();
-        self.answered(&server);
-        self.step_done(&server);
-        self.step_done(&server);
     }
 
     fn deliver_all(&mut self) {
@@ -1165,21 +1170,95 @@ fn an_undo_made_here_is_handed_over_as_what_it_did() {
     );
 }
 
-/// The grace period counts across restarts (answer 1 of the amendment): a device that was closed
-/// while the server was away is direct at once, before its first dial has an answer.
+/// `device` after dail stopped and started again an hour later, before its first dial is
+/// answered. The runtime says it can work directly.
+fn restarted(device: &mut Device) -> Outcome {
+    let mut state = device.state().clone();
+    let link = state.link.as_mut().unwrap();
+    link.direct_ready = false;
+    link.dialed = false;
+    link.status = LinkStatus::Connecting;
+    device.m.engine = Engine::new(state);
+    device.m.seed += 3_600;
+    device.m.feed(Event::DirectAvailable {})
+}
+
+/// The grace period counts across restarts (answer 1 of the amendment), but the first dial of the
+/// new run is answered first (decided on 2026-12-29): one that fails makes the account direct at
+/// once, and a server that is back keeps it.
 #[test]
 fn after_a_restart_the_old_outage_still_counts() {
     let mut device = Device::new();
     device.lose(3);
-    let mut state = device.state().clone();
-    state.link.as_mut().unwrap().direct_ready = false;
-    device.m.engine = Engine::new(state);
-    device.m.seed += 3_600;
-    let outcome = device.m.feed(Event::DirectAvailable {});
+    let outcome = restarted(&mut device);
+    assert!(of_kind(&outcome.effects, "schedule_tick").is_empty());
+    device.tick_after(3_600_000);
+    assert!(!device.is_direct(), "no answer yet");
+    let mut back = Device::new();
+    back.m.engine = Engine::new(device.state().clone());
+    // One failed dial is enough: the earlier ones count.
+    let outcome = device.lose(1);
     assert_eq!(of_kind(&outcome.effects, "schedule_tick").len(), 1);
-    device.tick_after(DIRECT_GRACE_MS);
+    let outcome = device.tick_after(DIRECT_GRACE_MS);
     assert!(device.is_direct());
-    // The server was back all along: it returns, with nothing to finish.
-    device.op_free_return();
+    only_direct_work(&device, &outcome);
+    // The server answers the first dial.
+    back.m.feed(hello());
+    back.m.feed(Event::LinkFailed {
+        error: "gone".into(),
+        reason: LinkFailure::Unreachable,
+    });
+    back.tick_after(3_600_000);
+    assert!(!back.is_direct(), "a new outage starts from nothing");
+}
+
+/// An account that was direct when dail stopped waits for that answer too. What is done meanwhile
+/// is kept, and the device finishes it, whatever the answer is.
+#[test]
+fn a_direct_account_waits_for_the_first_dial_after_a_restart() {
+    for back in [false, true] {
+        let mut device = Device::direct();
+        device.m.run(star(vec![device.thread(1)])).unwrap();
+        let outcome = restarted(&mut device);
+        assert!(outcome.effects.iter().all(Effect::is_device_local));
+        // Typed while it waits: a change and a send.
+        let flagged = device.m.run(star(vec![device.thread(2)])).unwrap();
+        assert!(flagged.effects.iter().all(Effect::is_device_local));
+        let draft = device.draft();
+        device.m.run(Command::SendDraft { id: draft }).unwrap();
+        let outcome = device.tick(T0 + 7_200_000);
+        assert!(outcome.effects.iter().all(Effect::is_device_local));
+        assert!(!device.state().drafts[&draft].sending, "not before");
+        let outcome = if back {
+            device.m.feed(hello())
+        } else {
+            device.lose(1)
+        };
+        only_direct_work(&device, &outcome);
+        let names = names(&outcome.effects);
+        assert!(names.contains(&"run_remote_op"), "{names:?}");
+        // With the server back only the rest is finished; it syncs the account itself.
+        assert_eq!(names.contains(&"list_mailboxes"), !back);
+        let returning = device.link().direct[&device.m.account].returning;
+        assert_eq!(returning.is_some(), back);
+        let outcome = device.tick(T0 + 7_200_001);
+        assert_eq!(of_kind(&outcome.effects, "smtp_send").len(), 1);
+    }
+}
+
+/// A server that answers the first dial and refuses this device ends direct mode: nothing ran, and
+/// what was not finished waits in the queue.
+#[test]
+fn a_first_dial_that_is_refused_ends_direct_mode() {
+    let mut device = Device::direct();
+    device.m.run(star(vec![device.thread(1)])).unwrap();
+    restarted(&mut device);
+    let outcome = device.m.feed(Event::LinkFailed {
+        error: "another version".into(),
+        reason: LinkFailure::Refused,
+    });
     assert!(!device.is_direct());
+    let local = |e: &Effect| e.is_device_local() || e.name() == "close_connections";
+    assert!(outcome.effects.iter().all(local));
+    assert_eq!(device.queued(), ["star"]);
 }

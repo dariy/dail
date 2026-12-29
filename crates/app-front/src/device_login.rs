@@ -88,9 +88,11 @@ pub fn needed(state: &AppState, account: AccountId) -> bool {
     matches!(place(state, account), Some(Place::Needed(_))) && direct(state, account).is_none()
 }
 
-/// Whether `account` is direct, and then whether it is returning to the dail server.
+/// Whether `account` is direct, and then whether it is returning to the dail server. One that was
+/// when dail stopped is not until a dial is answered.
 pub fn direct(state: &AppState, account: AccountId) -> Option<bool> {
-    let direct = state.link.as_ref()?.direct.get(&account)?;
+    let link = state.link.as_ref().filter(|link| link.runs_direct())?;
+    let direct = link.direct.get(&account)?;
     Some(direct.returning.is_some())
 }
 

@@ -54,6 +54,7 @@ expression: first
         }
       },
       "device": "00000000-0000-0000-0000-0000000000dd",
+      "dialed": true,
       "direct_ready": true,
       "error": "ERR217: the dail server refused this version of dail",
       "queued": [
