@@ -6,6 +6,7 @@ pub mod calendar;
 pub mod compose;
 pub mod config;
 pub mod document;
+mod footnotes;
 pub mod fulltext;
 pub mod images;
 pub mod markdown;
