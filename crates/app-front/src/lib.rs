@@ -14,6 +14,7 @@ pub mod body;
 pub mod certs;
 pub mod compose;
 pub mod connect;
+pub mod device_login;
 pub mod fold;
 pub mod format;
 pub mod highlight;

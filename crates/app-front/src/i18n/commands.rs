@@ -122,6 +122,8 @@ pub(super) const fn french(name: CommandName) -> &'static str {
         CommandName::ConnectServer => "Se connecter à un serveur dail",
         CommandName::TrustServer => "Faire confiance au serveur dail et s’y associer",
         CommandName::DisconnectServer => "Se déconnecter du serveur dail",
+        CommandName::SetDeviceCredentials => "Garder un mot de passe sur cet appareil",
+        CommandName::ForgetDeviceCredentials => "Retirer un mot de passe de cet appareil",
         CommandName::RetryOffline => "Réessayer les modifications hors ligne refusées",
         CommandName::DismissOfflineRejection => "Abandonner une modification hors ligne refusée",
     }
@@ -356,6 +358,12 @@ pub(super) const fn french_help(name: CommandName) -> &'static str {
         CommandName::DisconnectServer => {
             "Délier ce profil de son serveur dail : le courrier copié et les modifications hors ligne en attente sont perdus."
         }
+        CommandName::SetDeviceCredentials => {
+            "Garder sur cet appareil le nom d’utilisateur et le mot de passe d’un compte du serveur dail, pour quand celui-ci est absent."
+        }
+        CommandName::ForgetDeviceCredentials => {
+            "Supprimer le nom d’utilisateur et le mot de passe que cet appareil garde pour un compte."
+        }
         CommandName::RetryOffline => {
             "Remettre en file les modifications hors ligne que le serveur dail a refusées."
         }
@@ -484,6 +492,8 @@ pub(super) const fn spanish(name: CommandName) -> &'static str {
         CommandName::ConnectServer => "Conectarse a un servidor dail",
         CommandName::TrustServer => "Confiar en el servidor dail y vincularse",
         CommandName::DisconnectServer => "Desconectarse del servidor dail",
+        CommandName::SetDeviceCredentials => "Guardar una contraseña en este dispositivo",
+        CommandName::ForgetDeviceCredentials => "Quitar una contraseña de este dispositivo",
         CommandName::RetryOffline => "Reintentar los cambios sin conexión rechazados",
         CommandName::DismissOfflineRejection => "Descartar un cambio sin conexión rechazado",
     }
@@ -608,6 +618,8 @@ pub(super) const fn romanian(name: CommandName) -> &'static str {
         CommandName::ConnectServer => "Conectați-vă la un server dail",
         CommandName::TrustServer => "Acceptați serverul dail și asociați dispozitivul",
         CommandName::DisconnectServer => "Deconectați-vă de la serverul dail",
+        CommandName::SetDeviceCredentials => "Păstrați o parolă pe acest dispozitiv",
+        CommandName::ForgetDeviceCredentials => "Eliminați o parolă de pe acest dispozitiv",
         CommandName::RetryOffline => "Reîncercați modificările offline refuzate",
         CommandName::DismissOfflineRejection => "Renunțați la o modificare offline refuzată",
     }
@@ -836,6 +848,12 @@ pub(super) const fn spanish_help(name: CommandName) -> &'static str {
         CommandName::DisconnectServer => {
             "Desenlazar este perfil de su servidor dail: se pierden el correo copiado y los cambios sin conexión pendientes."
         }
+        CommandName::SetDeviceCredentials => {
+            "Guardar en este dispositivo el usuario y la contraseña de una cuenta del servidor dail, para cuando este no está disponible."
+        }
+        CommandName::ForgetDeviceCredentials => {
+            "Eliminar el usuario y la contraseña que este dispositivo guarda para una cuenta."
+        }
         CommandName::RetryOffline => {
             "Volver a poner en cola los cambios sin conexión que el servidor dail rechazó."
         }
@@ -1060,6 +1078,12 @@ pub(super) const fn romanian_help(name: CommandName) -> &'static str {
         CommandName::DisconnectServer => {
             "Dezlegați acest profil de serverul dail: e-mailurile copiate și modificările offline în așteptare se pierd."
         }
+        CommandName::SetDeviceCredentials => {
+            "Păstrați pe acest dispozitiv numele de utilizator și parola unui cont al serverului dail, pentru când acesta nu este disponibil."
+        }
+        CommandName::ForgetDeviceCredentials => {
+            "Ștergeți numele de utilizator și parola păstrate de acest dispozitiv pentru un cont."
+        }
         CommandName::RetryOffline => {
             "Puneți din nou în coadă modificările offline refuzate de serverul dail."
         }
@@ -1188,6 +1212,8 @@ pub(super) const fn portuguese_brazil(name: CommandName) -> &'static str {
         CommandName::ConnectServer => "Conectar a um servidor dail",
         CommandName::TrustServer => "Confiar no servidor dail e parear",
         CommandName::DisconnectServer => "Desconectar do servidor dail",
+        CommandName::SetDeviceCredentials => "Manter uma senha neste dispositivo",
+        CommandName::ForgetDeviceCredentials => "Remover uma senha deste dispositivo",
         CommandName::RetryOffline => "Tentar de novo as alterações offline recusadas",
         CommandName::DismissOfflineRejection => "Descartar uma alteração offline recusada",
     }
@@ -1312,6 +1338,8 @@ pub(super) const fn portuguese_portugal(name: CommandName) -> &'static str {
         CommandName::ConnectServer => "Ligar a um servidor dail",
         CommandName::TrustServer => "Confiar no servidor dail e emparelhar",
         CommandName::DisconnectServer => "Desligar do servidor dail",
+        CommandName::SetDeviceCredentials => "Manter uma palavra-passe neste dispositivo",
+        CommandName::ForgetDeviceCredentials => "Remover uma palavra-passe deste dispositivo",
         CommandName::RetryOffline => "Tentar de novo as alterações offline recusadas",
         CommandName::DismissOfflineRejection => "Rejeitar uma alteração offline recusada",
     }
@@ -1436,6 +1464,8 @@ pub(super) const fn latin(name: CommandName) -> &'static str {
         CommandName::ConnectServer => "Cum servitore dail conecte",
         CommandName::TrustServer => "Servitori dail confide et copula",
         CommandName::DisconnectServer => "A servitore dail disiunge",
+        CommandName::SetDeviceCredentials => "Tesseram in hoc instrumento serva",
+        CommandName::ForgetDeviceCredentials => "Tesseram ab hoc instrumento remove",
         CommandName::RetryOffline => "Mutationes sine conexione recusatas iterum conare",
         CommandName::DismissOfflineRejection => "Mutationem sine conexione recusatam abice",
     }
@@ -1643,6 +1673,12 @@ pub(super) const fn portuguese_brazil_help(name: CommandName) -> &'static str {
         }
         CommandName::DisconnectServer => {
             "Desvincular este perfil do servidor dail: os e-mails copiados e as alterações offline pendentes são perdidos."
+        }
+        CommandName::SetDeviceCredentials => {
+            "Manter neste dispositivo o usuário e a senha de uma conta do servidor dail, para quando ele não está disponível."
+        }
+        CommandName::ForgetDeviceCredentials => {
+            "Excluir o usuário e a senha que este dispositivo guarda para uma conta."
         }
         CommandName::RetryOffline => {
             "Colocar de novo na fila as alterações offline que o servidor dail recusou."
@@ -1860,6 +1896,12 @@ pub(super) const fn portuguese_portugal_help(name: CommandName) -> &'static str 
         CommandName::DisconnectServer => {
             "Desassociar este perfil do servidor dail: o correio copiado e as alterações offline pendentes perdem-se."
         }
+        CommandName::SetDeviceCredentials => {
+            "Manter neste dispositivo o utilizador e a palavra-passe de uma conta do servidor dail, para quando este não está disponível."
+        }
+        CommandName::ForgetDeviceCredentials => {
+            "Eliminar o utilizador e a palavra-passe que este dispositivo guarda para uma conta."
+        }
         CommandName::RetryOffline => {
             "Voltar a pôr na fila as alterações offline que o servidor dail recusou."
         }
@@ -2062,6 +2104,12 @@ pub(super) const fn latin_help(name: CommandName) -> &'static str {
         CommandName::DisconnectServer => {
             "Hanc profilem a servitore dail disiunge: epistulae exscriptae et mutationes sine conexione exspectantes amittuntur."
         }
+        CommandName::SetDeviceCredentials => {
+            "Nomen usoris et tesseram rationis servitoris dail in hoc instrumento servare, cum ille abest."
+        }
+        CommandName::ForgetDeviceCredentials => {
+            "Nomen usoris et tesseram delere quae hoc instrumentum pro ratione servat."
+        }
         CommandName::RetryOffline => {
             "Mutationes sine conexione a servitore dail recusatas iterum in ordinem pone."
         }
@@ -2190,6 +2238,8 @@ pub(super) const fn italian(name: CommandName) -> &'static str {
         CommandName::ConnectServer => "Connettiti a un server dail",
         CommandName::TrustServer => "Considera attendibile il server dail e associa",
         CommandName::DisconnectServer => "Disconnettiti dal server dail",
+        CommandName::SetDeviceCredentials => "Conserva una password su questo dispositivo",
+        CommandName::ForgetDeviceCredentials => "Rimuovi una password da questo dispositivo",
         CommandName::RetryOffline => "Riprova le modifiche offline rifiutate",
         CommandName::DismissOfflineRejection => "Ignora una modifica offline rifiutata",
     }
@@ -2415,6 +2465,12 @@ pub(super) const fn italian_help(name: CommandName) -> &'static str {
         }
         CommandName::DisconnectServer => {
             "Scollega questo profilo dal suo server dail: la posta copiata e le modifiche offline in attesa vanno perse."
+        }
+        CommandName::SetDeviceCredentials => {
+            "Conservare su questo dispositivo il nome utente e la password di un account del server dail, per quando questo non è disponibile."
+        }
+        CommandName::ForgetDeviceCredentials => {
+            "Eliminare il nome utente e la password che questo dispositivo conserva per un account."
         }
         CommandName::RetryOffline => {
             "Rimetti in coda le modifiche offline rifiutate dal server dail."

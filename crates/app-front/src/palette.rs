@@ -504,6 +504,39 @@ pub fn remove_account(state: &AppState, id: AccountId) -> Flow {
     )
 }
 
+/// *Remove from this device…* of account `id` (RES-2): a confirmation, then
+/// `forget_device_credentials`.
+pub fn forget_credentials(state: &AppState, id: AccountId) -> Flow {
+    let email = state
+        .accounts
+        .get(&id)
+        .map(|a| a.email.clone())
+        .unwrap_or_default();
+    ask(
+        crate::i18n::s(Key::RemoveFromDeviceQuestion),
+        AskKind::Confirm(crate::i18n::f(Key::RemovePasswordOf, &[("email", &email)])),
+        move |_, choice| match choice {
+            Choice::Yes => Flow::Run(Command::ForgetDeviceCredentials { account: id }),
+            _ => Flow::Hidden,
+        },
+    )
+}
+
+/// `forget_device_credentials`: one of the accounts this device keeps a password for.
+fn forget_which_credentials(state: &AppState) -> Flow {
+    let picks = state
+        .accounts
+        .values()
+        .filter(|a| crate::device_login::held(state, a.id))
+        .map(|a| (a.email.clone(), String::new(), a.id))
+        .collect();
+    pick(
+        crate::i18n::s(Key::RemoveFromDeviceQuestion),
+        picks,
+        |account| Command::ForgetDeviceCredentials { account },
+    )
+}
+
 /// `start_pairing`: which kind of device, then its name. The GUI and the TUI show the receipt
 /// (the code and its QR code) in their pairing dialog (`crate::pairing::PairDialog::submitted`).
 pub fn start_pairing() -> Flow {
@@ -2271,6 +2304,9 @@ pub fn flow(name: CommandName, state: &AppState) -> Flow {
         CommandName::SetDeviceAccounts => device_accounts(state),
         CommandName::ConnectServer => connect_server(),
         CommandName::TrustServer => trust_server(state),
+        CommandName::ForgetDeviceCredentials => forget_which_credentials(state),
+        // Not offered: see `offered`.
+        CommandName::SetDeviceCredentials => Flow::Hidden,
         CommandName::DisconnectServer => disconnect_server(state),
         CommandName::RetryOffline => Flow::Run(Command::RetryOffline {}),
         CommandName::DismissOfflineRejection => dismiss_offline_rejection(state),
@@ -2279,7 +2315,12 @@ pub fn flow(name: CommandName, state: &AppState) -> Flow {
 
 /// Whether the palette offers `name` at all.
 pub const fn offered(name: CommandName) -> bool {
-    !matches!(name, CommandName::OpenPalette | CommandName::RestoreDraft)
+    // `set_device_credentials` needs a password, which is never typed into the palette; its form is
+    // RES-5's.
+    !matches!(
+        name,
+        CommandName::OpenPalette | CommandName::RestoreDraft | CommandName::SetDeviceCredentials
+    )
 }
 
 /// One row of the palette.

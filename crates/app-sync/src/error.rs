@@ -84,4 +84,16 @@ pub enum SyncError {
         /// The server's message.
         message: String,
     },
+    /// A command that runs on this device only was about to be sent to its dail server
+    /// (`Placement::Client`, such as `set_device_credentials`, whose secrets must never go
+    /// there; ADR 0017, Amendment 3). Nothing was sent.
+    #[error("ERR215: `{command}` runs on this device only and is never sent to the dail server")]
+    DeviceOnly {
+        /// The command's name.
+        command: &'static str,
+    },
+    /// The pinned dail server does not know this device's token (any more): the device was
+    /// revoked (ADR 0017).
+    #[error("ERR216: the dail server does not know this device any more; pair it again")]
+    Revoked,
 }

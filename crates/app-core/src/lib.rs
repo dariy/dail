@@ -55,11 +55,13 @@ pub use ids::{
     ThreadId,
 };
 pub use link::{
-    AccountScope, Device, DeviceRole, LinkState, LinkStatus, OfflinePolicy, OfflineQueue,
+    AccountScope, ConfirmedServers, CredentialRow, CredentialTest, Device, DeviceCredentials,
+    DeviceRole, LinkDevice, LinkFailure, LinkState, LinkStatus, OfflinePolicy, OfflineQueue,
     OfflineRejection, PAIRING_CODE_LEN, PAIRING_TTL_MS, Placement, QueuedCommand, ServeInfo,
     ServerEndpoint,
 };
 pub use listing::ThreadSummary;
+pub use login::hide_login;
 pub use mailbox::{FolderKey, Mailbox, MailboxRole, RemoteMailbox};
 pub use message::{
     Addr, BodyState, Envelope, Flags, RemoteEnvelope, SNIPPET_CHARS, Thread, UidFlags, UidRange,

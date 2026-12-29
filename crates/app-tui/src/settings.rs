@@ -126,11 +126,16 @@ fn rows(state: &AppState, section: SettingsSection, when: (i64, Zone)) -> Vec<Ro
                         rule: None,
                         action: Some(RowAction::Run(run)),
                     };
-                    [
+                    let mut rows = vec![
                         account_row(a),
                         form(Key::EditServersDots, Run::Servers(a.id)),
                         form(Key::SendingAddresses, Run::Addresses(a.id)),
-                    ]
+                    ];
+                    // RES-2: a device of a dail server that keeps a password for the account.
+                    if app_front::device_login::held(state, a.id) {
+                        rows.push(form(Key::RemoveFromDevice, Run::ForgetCredentials(a.id)));
+                    }
+                    rows
                 })
                 .collect();
             // SRV-17: on a device of a dail server the accounts and their commands are the

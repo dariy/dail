@@ -94,6 +94,7 @@ impl Engine {
             trusted_certs: Vec::new(),
         };
         self.state.accounts.insert(id, account.clone());
+        self.state.status.revoked_by = None;
 
         let label = format!("Add account {}", account.email);
         let mut outcome = Outcome::new(
@@ -399,6 +400,8 @@ impl Engine {
             | Event::DeviceSeen { .. }
             | Event::LinkIdentified { .. }
             | Event::LinkFailed { .. }
+            | Event::DeviceCredentialsStored { .. }
+            | Event::DeviceCredentialsFailed { .. }
             | Event::ServerPaired { .. }
             | Event::ServeFailed { .. }
             | Event::ServeListening { .. }
@@ -428,13 +431,7 @@ impl Engine {
     /// the address itself. A mirror of a dail server checks it but keeps none: usernames live on
     /// the server (ADR 0017, Amendment 3).
     fn kept_login(&self, login: &Secret, email: &str) -> Result<Option<String>, CoreError> {
-        let login = login.expose().trim();
-        if login.len() > MAX_LOGIN || login.chars().any(char::is_control) {
-            return Err(invalid(
-                "login",
-                format!("at most {MAX_LOGIN} bytes, without control characters"),
-            ));
-        }
+        let login = checked_login(login)?;
         let kept = !login.is_empty() && login != email && self.state.link.is_none();
         Ok(kept.then(|| login.to_owned()))
     }
@@ -445,6 +442,18 @@ impl Engine {
             .get(&id)
             .ok_or_else(|| not_found("account", id))
     }
+}
+
+/// The typed username, trimmed (possibly empty), if it can be one.
+pub(super) fn checked_login(login: &Secret) -> Result<&str, CoreError> {
+    let login = login.expose().trim();
+    if login.len() > MAX_LOGIN || login.chars().any(char::is_control) {
+        return Err(invalid(
+            "login",
+            format!("at most {MAX_LOGIN} bytes, without control characters"),
+        ));
+    }
+    Ok(login)
 }
 
 /// The account in the receipt of `ctx`'s command: without its username for a paired device.

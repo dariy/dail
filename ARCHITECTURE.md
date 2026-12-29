@@ -98,7 +98,7 @@ dail replay <log> [--state]      # replay an audit log offline through a fresh e
 dail doctor                      # check the profile: config, store, backups, keyring, TLS
 dail mcp [--allow-send] [--http 127.0.0.1:PORT]   # MCP over stdio (or HTTP on loopback, ADR 0007); attaches to a running GUI
 dail account add --preset gmail --email me@gmail.com   # alias for exec add_account
-dail account password --email me@gmail.com           # alias for exec set_password
+dail account password --email me@gmail.com           # alias for exec set_password; --this-device: set_device_credentials
 ```
 
 `app-front` (ADR 0004) is the toolkit-free half of the front-ends: palette flows and ranking, the keymap, formatting,
@@ -456,7 +456,8 @@ messages shown in a mailbox as one undo step; redo plans again over the restored
 - **Pairing and link** (ADR 0017, SRV-2; §4.7): events `DevicePaired{device}`, `DeviceSeen{id, at_ms}`,
   `ServeFailed{error}`, `ServeListening{addresses, advertise, fingerprint}` (→ `status.serve`, §5.6), `ServerOffered{host, port, fingerprint}`, `ServerPaired{fingerprint}`, `LinkFailed{error}`; effects `OpenPairing{code,
   role, name, expires_at_ms}`, `RevokeDevice{id}` (the server's), `ProbeServer{host, port}`, `PairWithServer{host, port,
-  fingerprint, code, secret}`, `DisconnectServer{secret?}` (the device's own, device-local).
+  fingerprint, code, secret}`, `DisconnectServer{secret?}`, `StoreDeviceCredentials{account, attempt, email, login?, password, imap, smtp, trusted?,
+  secret}`, `ForgetDeviceCredentials{account, secret}` (the device's own, device-local).
 
 ### 4.4 Undo / redo semantics
 
@@ -554,6 +555,23 @@ A device with a remote profile runs its own engine over a *mirror* of a dail ser
   only, never device-local; a failure is `ServeFailed`). On a device, `Event::LinkIdentified{device}` (the `hello`
   answer's device ID, ingested by the link task before it replays its queue) sets `link.device`; ignored without a
   link.
+- **Credentials a device keeps** (ADR 0017 Amendment 3, RES-2; `engine/credentials.rs`, tests `tests/it/credentials.rs`,
+  fixture `device_credentials.jsonl`). `link.credentials: BTreeMap<AccountId, DeviceCredentials{secret, confirmed?:
+  ConfirmedServers{certs, imap, smtp}, verified_ms?, testing?, refused, error?}>` says which accounts have an entry and for
+  which servers it was typed; `link.role` is the device's own role from `hello`. Both are written as
+  `PersistDelta::LinkDevice` into `config.toml` (`[remote] role`, `[[remote.credentials]]`), never the username or the
+  password: these pass through `StoreDeviceCredentials` into one keyring entry (`app_sync::DeviceLogin`, JSON `{v, login,
+  password}`) named `SecretRef::for_device(token, account)` = `device/<link>/<account>`, so a server and a device
+  profile that share a keyring share no entry. The runtime logs in first (`AccountVerifier`, whose `LoginError.refused`
+  tells a refusal from a server that is away): refused reports `DeviceCredentialsFailed` and keeps what was there, else
+  `DeviceCredentialsStored`; `attempt` ties the answer to its command. Entries are deleted (`ForgetDeviceCredentials`)
+  by the command, when a `RemoteSynced` no longer holds the account, by `disconnect_server`, and when the pinned
+  server refuses the token (`SyncError::Revoked`, `ERR216`, `LinkFailed{reason: revoked}`): then the device forgets the
+  link, the mirror, its bodies, the queue and the token as `disconnect_server` does, and sets `status.revoked_by`.
+  `app_front::device_login`: after *Change the password* a device that keeps the old one offers *Keep it on this
+  device too* (`Keep`, drawn by the GUI's wizard, the TUI's setup and the phone's setup sheet); *Remove from this
+  device…* is among the account's actions. The form for the first credentials is RES-5; until then `dail account
+  password --this-device [--login <username>]` takes them, and the palette does not offer the command.
 - **No username on a device** (ADR 0017 Amendment 3, RES-1; `login.rs`). `Account.login` is the username when it is not
   the email address (`Account::username()` gives what logs in; `config.toml`'s `[[account]] login`, absent in older
   profiles). `scope_state` leaves it out for every scope, `all` included; so do the receipts and dry runs of a command
@@ -1542,7 +1560,7 @@ steps + final state with `insta` and checks that replaying twice is identical.
   paired_at_ms`, and `accounts = [..]` when the device carries only some accounts: a missing key is every account, as
   in every row written before SRV-15; absent otherwise); it loads into `state.devices`, and only `dail serve` writes it
   (`ConfigStore::update_serve`, under the same lock as every other change). A remote profile (ADR 0017, §5.6) has
-  `[remote]` (`host, port, fingerprint` — the pinned SHA-256, 64 lower-case hex — and `[remote.token]`, the
+  `[remote]` (`host, port, role?, fingerprint` — the pinned SHA-256, 64 lower-case hex — and `[remote.token]`, the
   `SecretRef` of the device token; absent otherwise), which loads into `state.link` (`connecting`, the pinned server)
   and is written by `PersistDelta::Remote`. A remote profile has no accounts: a config with both is refused at open
   (`IoError::RemoteWithAccounts`, `ERR108`), `ConfigStore` never writes one, and it ignores `Account`/`AccountRemoved`
@@ -2024,7 +2042,8 @@ and that every `Palette` entry is offered by the palette.
   password is in the keyring (looked up, never printed). With dail running on the profile it reports the running
   process's state instead (accounts, store/keyring/sync errors) and says to close it for the file checks. Not a
   registry command: like `replay` and `schema`, it inspects the installation rather than the mail.
-- `dail account password --email <addr> [--password-stdin]` dispatches `set_password` with a password read the same
+- `dail account password --email <addr> [--password-stdin]` (with `--this-device [--login <username>]`:
+  `set_device_credentials`, then its result) dispatches `set_password` with a password read the same
   way, waits for the login test and prints `account_status` like `add`; exit code `1` unless verified.
 - `dail serve [--listen <addr:port>]… [--advertise <host>]… [--allow-send]` runs the dail server until Ctrl+C or
   SIGTERM; `dail serve pair --role user|agent --name <name>` (attached to it), `dail serve devices` and `dail serve
@@ -3085,6 +3104,8 @@ credential store and the logs. It builds and is tested on every host; the iOS-on
 | `connect_server` | Mutation (no history) | `host, port` → `{host, port, undoable: false}`: `link` with `server{host, port}`, status `connecting`, and `ProbeServer{host, port}`; a profile with accounts `ERR013`, a bad host or port 0 `ERR002`, a link already pinned `ERR005` (`server link`); user only; placement `client` | SRV-2 |
 | `trust_server` | Mutation (no history) | `fingerprint, code: Secret` → `{host, port, fingerprint, undoable: false}`: the fingerprint (hex, colons and case ignored) must equal `link.server.offered` (`ERR002` on `fingerprint`: none offered yet, mismatch, malformed), `code` 8 base32 characters (case ignored, `ERR002` on `code`); sets `server.pairing` to the fingerprint and `server.token` = `SecretRef::for_server(uuid(id_seed))` (a retry keeps the first one) and emits `PairWithServer{host, port, fingerprint, code, secret}`; the fingerprint is pinned (`server.fingerprint`) only by `ServerPaired`, and `LinkFailed` clears `pairing`, so a refused or expired code is retried with a new one; no link `ERR012`, already paired `ERR005`; user only; placement `client` | SRV-2 |
 | `disconnect_server` | Destructive | `confirm` → `{disconnected: "host:port"?, lost: <queued commands>, undoable: false}`: clears `link`, the mirrored shared state (`StateDiff::clear`) and the history; emits `PersistState` removals of the mirrored accounts and mail (and the settings and synced document if they changed), so they don't come back from the store, then `DisconnectServer{secret?}`; without `confirm` `ERR006`, no link `ERR012`; user only; placement `client` | SRV-2 |
+| `set_device_credentials` | Mutation (no history) | `account, login?, password` (both write-only) → `{account, verification: "started", undoable: false}`: on a paired `user` device, one login test from here, then the username and password go into this device's keyring (`StoreDeviceCredentials`); the result is in `link.credentials`. Not linked `ERR012`, an agent device, an unknown role or a running test `ERR002`; user only; placement `client`, never on the link (`ERR215`) | RES-2 |
+| `forget_device_credentials` | Mutation (no history) | `account` → `{account, undoable: false}`: deletes that keyring entry (`ForgetDeviceCredentials`); none kept `ERR004`; user only; placement `client` | RES-2 |
 | `retry_offline` / `dismiss_offline_rejection` | Mutation (no history, like `retry_pending_ops` / `discard_pending_op`) | — / `id: RequestId`. Retry → `{retried: [new request IDs]}`: every `link.rejected` entry goes to the end of `link.queued` with its seed and origin (an agent's command stays the agent's) under a new request ID from `id_seed` (the server answers a known request ID from memory, so the old one would only bring back the refusal). Dismiss → `{dismissed, command}`; unknown `ERR004` (`offline rejection`). No link `ERR012`; agents allowed; placement `client` | SRV-2 |
 
 Search query language (pure parser in `app-core::search`, `Query::parse` → `Query { terms: [Term { negated, condition }] }`):
@@ -3102,7 +3123,7 @@ canonical form, which parses back to the same `Query`.
 |---|---|
 | Prompt injection via email | `untrusted_content` envelopes; MCP instructions; agents can't escalate via content; no auto-actions on content in the MVP |
 | Agent sends mail | `Origin::Mcp` + `send_draft` (also via `undo` of a `cancel_send` or `redo` of an approval) → `ApprovalRequest`, unless `--allow-send`; `approve_request`/`reject_request` refused from agent origins (`error_008_origin_not_allowed`); an agent's edit withdraws its request; IPC clients can't claim the `gui` origin (§5.4) |
-| Agent goes beyond triage and drafting | One policy per command in the registry (`CommandSpec.agents`: `allowed`, `approval`, `user_only`; ADR 0002), enforced by `Engine::dispatch`. User only: `add_account`, `update_account`, `set_password`, `set_identity`, `remove_identity`, `save_attachments`, `restore_draft`, `approve_request`, `reject_request`, `install_update`, and the dail server's pairing, link and device scopes (`start_pairing`, `revoke_device`, `set_device_accounts`, `connect_server`, `trust_server`, `disconnect_server`, ADR 0017) → `error_008_origin_not_allowed` (`install_update` runs downloaded code; `save_attachments` writes files where the caller says; an agent could plant one that gets run). `undo`/`redo` apply the engine's own history and are not checked again. The policy binds the MCP origins: a process that runs `dail exec` as the user (or claims `cli` on the profile socket) is the user |
+| Agent goes beyond triage and drafting | One policy per command in the registry (`CommandSpec.agents`: `allowed`, `approval`, `user_only`; ADR 0002), enforced by `Engine::dispatch`. User only: `add_account`, `update_account`, `set_password`, `set_identity`, `remove_identity`, `save_attachments`, `restore_draft`, `approve_request`, `reject_request`, `install_update`, and the dail server's pairing, link and device scopes (`start_pairing`, `revoke_device`, `set_device_accounts`, `connect_server`, `trust_server`, `disconnect_server`, `set_device_credentials`, `forget_device_credentials`, ADR 0017) → `error_008_origin_not_allowed` (`install_update` runs downloaded code; `save_attachments` writes files where the caller says; an agent could plant one that gets run). `undo`/`redo` apply the engine's own history and are not checked again. The policy binds the MCP origins: a process that runs `dail exec` as the user (or claims `cli` on the profile socket) is the user |
 | Agent exfiltrates local files | `attach_file` takes any readable path. The file leaves the machine when the draft is sent (agent sends need approval; the card lists attachments with their paths) and when the draft is saved to its account's Drafts mailbox, on a server only the user sets up (`add_account`/`update_account` are user only). An agent can't hand the engine a draft with a forged attachment check: `restore_draft` is user only, and it checks every attachment again anyway |
 | Agent mass-deletes | No permanent delete in the MVP besides `remove_account` (agents may run it: `Destructive`, needs `confirm`, MCP `destructiveHint`); trash is undoable |
 | Credential leak | Keyring only; `SecretRef` in state; `Secret` redacts itself in `Debug` and `Serialize` (receipts, effects, replay logs); the password goes only to the servers of its account, which agents can't change |

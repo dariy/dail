@@ -689,13 +689,18 @@ impl Mobile {
                     clean(&i18n::f(Key::Failed, &[("error", error)]))
                 }
             };
-            let actions = vec![
+            let mut actions = vec![
                 self.link(i18n::s(Key::Test), Act::Run(Command::TestAccount { id })),
                 self.link(i18n::s(Key::Password), Act::Reenter(id)),
                 self.link(i18n::s(Key::Servers), Act::Servers(id)),
                 self.link(i18n::s(Key::AddressesLink), Act::Addresses(id)),
                 self.link(i18n::s(Key::Remove), Act::RemoveAccount(id)),
             ];
+            // RES-2: a device of a dail server that keeps a password for the account.
+            if app_front::device_login::held(state, id) {
+                let run = app_front::actions::Run::ForgetCredentials(id);
+                actions.push(self.link(i18n::s(Key::RemoveFromDevice), Act::Action(run)));
+            }
             rows.push(SettingRow {
                 label: clean(&account.email),
                 value,

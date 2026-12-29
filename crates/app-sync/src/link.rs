@@ -72,8 +72,9 @@ use std::time::Duration;
 use std::collections::{HashSet, VecDeque};
 
 use app_core::{
-    AppState, BodyState, Command, CommandKind, Effect, Event, LinkStatus, MailboxRole, MessageId,
-    OfflinePolicy, Origin, PREFETCH_MAX_BYTES, Placement, QueuedCommand, RequestId, ServerEndpoint,
+    AppState, BodyState, Command, CommandKind, Effect, Event, LinkFailure, LinkStatus, MailboxRole,
+    MessageId, OfflinePolicy, Origin, PREFETCH_MAX_BYTES, Placement, QueuedCommand, RequestId,
+    ServerEndpoint,
 };
 use parking_lot::Mutex;
 use tokio::sync::{mpsc, oneshot, watch};
@@ -351,6 +352,7 @@ async fn run(link: Arc<RemoteLink>, mut control: mpsc::UnboundedReceiver<Control
                 continue;
             }
         };
+        let mut reason = LinkFailure::Unreachable;
         let error = match dialed {
             Ok(client) => {
                 let ended = online(&link, &mut control, &task, &mut states, &server, client).await;
@@ -368,11 +370,21 @@ async fn run(link: Arc<RemoteLink>, mut control: mpsc::UnboundedReceiver<Control
                     Ended::Gone => return,
                 }
             }
-            Err(err) => err.to_string(),
+            Err(err) => {
+                if matches!(err, SyncError::Revoked) {
+                    reason = LinkFailure::Revoked;
+                }
+                err.to_string()
+            }
         };
         tracing::info!(host = %server.host, port = server.port, %error, "dail server link down");
         let still_pinned = pinned(&session.state()).as_ref() == Some(&server);
-        if still_pinned && session.ingest(Event::LinkFailed { error }).await.is_err() {
+        if still_pinned
+            && session
+                .ingest(Event::LinkFailed { error, reason })
+                .await
+                .is_err()
+        {
             return;
         }
         match pause(backoff, &mut control, &mut states, &server).await {
@@ -440,6 +452,7 @@ async fn online(
     if session
         .ingest(Event::LinkIdentified {
             device: client.hello().device.id,
+            role: Some(client.hello().device.role),
         })
         .await
         .is_err()

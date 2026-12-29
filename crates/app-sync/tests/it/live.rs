@@ -64,7 +64,7 @@ impl AccountVerifier for TestVerifier {
         imap: &'a Endpoint,
         _smtp: &'a Endpoint,
         _trusted: &'a [String],
-    ) -> BoxFuture<'a, Result<(), String>> {
+    ) -> BoxFuture<'a, Result<(), app_sync::LoginError>> {
         Box::pin(async move {
             self.calls
                 .lock()
@@ -73,7 +73,10 @@ impl AccountVerifier for TestVerifier {
             if password.expose() == self.password {
                 Ok(())
             } else {
-                Err("IMAP LOGIN failed: invalid credentials".to_owned())
+                Err(app_sync::LoginError {
+                    refused: true,
+                    text: "IMAP LOGIN failed: invalid credentials".to_owned(),
+                })
             }
         })
     }
@@ -303,14 +306,14 @@ async fn connection_refused_is_reported_per_protocol() {
         .await
         .unwrap_err();
     assert!(
-        err.starts_with("IMAP 127.0.0.1:") && err.contains("connect failed"),
+        err.text.starts_with("IMAP 127.0.0.1:") && err.text.contains("connect failed"),
         "{err}"
     );
     let err = net()
         .verify_smtp(&local(port, Security::Tls), "me", &password, &[])
         .await
         .unwrap_err();
-    assert!(err.starts_with("SMTP 127.0.0.1:"), "{err}");
+    assert!(err.text.starts_with("SMTP 127.0.0.1:"), "{err}");
 
     let both = net()
         .verify(
@@ -322,8 +325,12 @@ async fn connection_refused_is_reported_per_protocol() {
         )
         .await
         .unwrap_err();
-    assert!(both.contains("IMAP") && both.contains("SMTP"), "{both}");
-    assert!(!both.contains("pw"));
+    assert!(!both.refused, "the login was not judged");
+    assert!(
+        both.text.contains("IMAP") && both.text.contains("SMTP"),
+        "{both}"
+    );
+    assert!(!both.text.contains("pw"));
 }
 
 #[tokio::test]
@@ -339,7 +346,7 @@ async fn plaintext_server_on_a_tls_port_fails_the_handshake() {
         .verify_imap(&local(port, Security::Tls), "me", &Secret::new("pw"), &[])
         .await
         .unwrap_err();
-    assert!(err.contains("TLS handshake failed"), "{err}");
+    assert!(err.text.contains("TLS handshake failed"), "{err}");
     let sent = server.await.unwrap();
     // Only a TLS ClientHello went out. Its random bytes can spell `pw` (about 1 run in 400), so
     // look for the password quoted, as LOGIN sends it.
@@ -375,7 +382,7 @@ async fn imap_starttls_refusal_never_sends_credentials() {
         )
         .await
         .unwrap_err();
-    assert!(err.contains("STARTTLS refused"), "{err}");
+    assert!(err.text.contains("STARTTLS refused"), "{err}");
     let sent = server.await.unwrap();
     assert!(sent.contains("STARTTLS"));
     assert!(!sent.contains("LOGIN") && !sent.contains("pw"), "{sent}");
@@ -414,7 +421,7 @@ async fn smtp_without_starttls_support_never_sends_credentials() {
         )
         .await
         .unwrap_err();
-    assert!(err.contains("STARTTLS failed"), "{err}");
+    assert!(err.text.contains("STARTTLS failed"), "{err}");
     let sent = server.await.unwrap();
     assert!(!sent.contains("AUTH"), "{sent}");
 }
@@ -437,7 +444,7 @@ async fn silent_server_times_out() {
         )
         .await
         .unwrap_err();
-    assert!(err.contains("timed out"), "{err}");
+    assert!(err.text.contains("timed out"), "{err}");
 }
 
 fn gmail_folders() -> Vec<FakeFolder> {

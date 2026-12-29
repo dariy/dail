@@ -280,6 +280,21 @@ fn examples() -> Vec<Effect> {
             secret: SecretRef::for_server(id(7)),
         },
         Effect::DisconnectServer { secret: None },
+        Effect::StoreDeviceCredentials {
+            account: account(),
+            attempt: app_core::RequestId::from_uuid(id(8)),
+            email: "me@example.com".into(),
+            login: Some(Secret::new("u")),
+            password: Secret::new("p"),
+            imap: endpoint(),
+            smtp: endpoint(),
+            trusted: Vec::new(),
+            secret: SecretRef::for_device(&SecretRef::for_server(id(7)), account()),
+        },
+        Effect::ForgetDeviceCredentials {
+            account: account(),
+            secret: SecretRef::for_device(&SecretRef::for_server(id(7)), account()),
+        },
         Effect::DropPreloads {
             account: account(),
             messages: vec![msg],
@@ -328,6 +343,8 @@ const fn covered(effect: &Effect) {
         | Effect::ProbeServer { .. }
         | Effect::PairWithServer { .. }
         | Effect::DisconnectServer { .. }
+        | Effect::StoreDeviceCredentials { .. }
+        | Effect::ForgetDeviceCredentials { .. }
         | Effect::DropPreloads { .. }
         | Effect::PromoteEnvelopes { .. } => {}
     }
@@ -338,7 +355,7 @@ fn every_effect_has_the_class_and_passing_of_adr_0018() {
     use EffectClass::{Bulk, Interactive, Maintenance, Soon};
     // (name, class, passes), as ADR 0018's table; the two variants with a class field once
     // per class.
-    let table: [(&str, EffectClass, bool); 39] = [
+    let table: [(&str, EffectClass, bool); 41] = [
         ("persist_state", Soon, false),
         ("schedule_tick", Maintenance, false),
         ("store_secret", Soon, false),
@@ -376,6 +393,8 @@ fn every_effect_has_the_class_and_passing_of_adr_0018() {
         ("probe_server", Interactive, false),
         ("pair_with_server", Interactive, false),
         ("disconnect_server", Soon, false),
+        ("store_device_credentials", Interactive, false),
+        ("forget_device_credentials", Soon, false),
         ("drop_preloads", Interactive, false),
         ("promote_envelopes", Interactive, false),
     ];
@@ -388,7 +407,7 @@ fn every_effect_has_the_class_and_passing_of_adr_0018() {
         assert_eq!(effect.passes(), passes, "{name} {class:?}");
     }
     let names: BTreeSet<&str> = examples.iter().map(Effect::name).collect();
-    assert_eq!(names.len(), 36, "every variant once");
+    assert_eq!(names.len(), 38, "every variant once");
     // `drop_preloads` and `promote_envelopes` never reach a mail server, and a mirror leaves
     // them to its server.
     for effect in &examples[examples.len() - 2..] {

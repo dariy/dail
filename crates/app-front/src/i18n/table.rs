@@ -8923,4 +8923,85 @@ strings! {
         "Tab campo · Ctrl+S guardar · Esc voltar",
         "Tab campus · Ctrl+S serva · Esc redi",
         "Tab campo · Ctrl+S salva · Esc indietro";
+    RemoveFromDevice:
+        "Remove from this device…",
+        "Retirer de cet appareil…",
+        "Quitar de este dispositivo…",
+        "Eliminați de pe acest dispozitiv…",
+        "Remover deste dispositivo…",
+        "Remover deste dispositivo…",
+        "Ab hoc instrumento remove…",
+        "Rimuovi da questo dispositivo…";
+    RemoveFromDeviceQuestion:
+        "Remove this account's password from this device? The dail server keeps its own.",
+        "Retirer de cet appareil le mot de passe de ce compte ? Le serveur dail garde le sien.",
+        "¿Quitar de este dispositivo la contraseña de esta cuenta? El servidor dail conserva la suya.",
+        "Eliminați de pe acest dispozitiv parola acestui cont? Serverul dail o păstrează pe a sa.",
+        "Remover deste dispositivo a senha desta conta? O servidor dail mantém a dele.",
+        "Remover deste dispositivo a palavra-passe desta conta? O servidor dail mantém a dele.",
+        "Tesseram huius rationis ab hoc instrumento removere? Servitor dail suam servat.",
+        "Rimuovere da questo dispositivo la password di questo account? Il server dail conserva la sua.";
+    RemovePasswordOf:
+        "Remove the password of {email}",
+        "Retirer le mot de passe de {email}",
+        "Quitar la contraseña de {email}",
+        "Eliminați parola pentru {email}",
+        "Remover a senha de {email}",
+        "Remover a palavra-passe de {email}",
+        "Tesseram {email} remove",
+        "Rimuovi la password di {email}";
+    KeepOnDevice:
+        "Keep it on this device too",
+        "Le garder aussi sur cet appareil",
+        "Guardarla también en este dispositivo",
+        "Păstrați-o și pe acest dispozitiv",
+        "Manter também neste dispositivo",
+        "Manter também neste dispositivo",
+        "In hoc quoque instrumento serva",
+        "Conservala anche su questo dispositivo";
+    KeepOnDeviceHint:
+        "This device keeps a password for this account, for when the dail server is away. It is still the old one.",
+        "Cet appareil garde un mot de passe pour ce compte, pour quand le serveur dail est absent. C’est encore l’ancien.",
+        "Este dispositivo guarda una contraseña de esta cuenta para cuando el servidor dail no está disponible. Todavía es la anterior.",
+        "Acest dispozitiv păstrează o parolă pentru acest cont, pentru când serverul dail nu este disponibil. Este încă cea veche.",
+        "Este dispositivo guarda uma senha desta conta para quando o servidor dail não está disponível. Ainda é a antiga.",
+        "Este dispositivo guarda uma palavra-passe desta conta para quando o servidor dail não está disponível. Ainda é a antiga.",
+        "Hoc instrumentum tesseram huius rationis servat, cum servitor dail abest. Adhuc vetus est.",
+        "Questo dispositivo conserva una password di questo account, per quando il server dail non è disponibile. È ancora quella vecchia.";
+    KeptOnDevice:
+        "The new password is kept on this device too.",
+        "Le nouveau mot de passe est aussi gardé sur cet appareil.",
+        "La nueva contraseña también se guarda en este dispositivo.",
+        "Parola nouă este păstrată și pe acest dispozitiv.",
+        "A nova senha também está guardada neste dispositivo.",
+        "A nova palavra-passe também está guardada neste dispositivo.",
+        "Nova tessera in hoc quoque instrumento servatur.",
+        "La nuova password è conservata anche su questo dispositivo.";
+    KeepFooter:
+        "k keep it on this device too · Enter syncs now · Esc closes",
+        "k garder aussi sur cet appareil · Entrée synchronise · Échap ferme",
+        "k guardar también en este dispositivo · Intro sincroniza ahora · Esc cierra",
+        "k păstrați și pe acest dispozitiv · Enter sincronizează acum · Esc închide",
+        "k manter também neste dispositivo · Enter sincroniza agora · Esc fecha",
+        "k manter também neste dispositivo · Enter sincroniza agora · Esc fecha",
+        "k in hoc quoque instrumento serva · Enter nunc synchronizat · Esc claudit",
+        "k conserva anche su questo dispositivo · Invio sincronizza ora · Esc chiude";
+    RevokedBy:
+        "{server} revoked this device",
+        "{server} a révoqué cet appareil",
+        "{server} revocó este dispositivo",
+        "{server} a revocat acest dispozitiv",
+        "{server} revogou este dispositivo",
+        "{server} revogou este dispositivo",
+        "{server} hoc instrumentum revocavit",
+        "{server} ha revocato questo dispositivo";
+    RevokedByHint:
+        "Its mail and the passwords kept on it were deleted. To use the dail server again, pair this device again.",
+        "Son courrier et les mots de passe gardés ici ont été supprimés. Pour réutiliser le serveur dail, associez de nouveau cet appareil.",
+        "Se eliminaron su correo y las contraseñas guardadas aquí. Para volver a usar el servidor dail, vincula de nuevo este dispositivo.",
+        "Corespondența și parolele păstrate pe el au fost șterse. Pentru a folosi din nou serverul dail, asociați din nou acest dispozitiv.",
+        "O correio e as senhas guardadas nele foram excluídos. Para usar o servidor dail de novo, pareie este dispositivo outra vez.",
+        "O correio e as palavras-passe guardadas nele foram eliminados. Para voltar a usar o servidor dail, emparelhe de novo este dispositivo.",
+        "Epistulae eius et tesserae hic servatae deletae sunt. Ut servitore dail iterum utaris, hoc instrumentum denuo copula.",
+        "La posta e le password conservate qui sono state eliminate. Per usare di nuovo il server dail, associa di nuovo questo dispositivo.";
 }

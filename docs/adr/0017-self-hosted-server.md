@@ -413,6 +413,13 @@ message it quotes, and the open thread and the selection use it too. What has no
   `account_login` for a server that knows the field; a device checks that instead of comparing versions, and refuses a
   `login` for an older server (`ERR213`). An empty `login` in `update_account` means the e-mail address again.
 
+- RES-2: the login test and the write to the keyring are one effect (`store_device_credentials`), so nothing is stored
+  before the answer. The account is written into `[[remote.credentials]]` before the effect runs: an entry that dail did
+  not live to confirm can still be deleted. A missing `login` keeps the username the device has, else the e-mail
+  address. The device learns its role from `hello` and keeps it in `[remote]`; before its first connection with this
+  version it refuses credentials. A revoked device also deletes the cached bodies; it becomes a plain profile, and
+  `status.revoked_by` says why until it is linked again or restarted.
+
 ### Answers of the user (2026-12-28)
 The proposal asked five questions. The user accepted the proposed answer to each:
 1. **The grace period** is 60 s **and** two failed dials, counted across restarts of the app. Two failed dials alone

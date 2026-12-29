@@ -120,7 +120,8 @@ impl Store for ProfileStore {
             | PersistDelta::Account(_)
             | PersistDelta::AccountRemoved(_)
             | PersistDelta::View(_)
-            | PersistDelta::Remote(_) => self.config.apply(delta),
+            | PersistDelta::Remote(_)
+            | PersistDelta::LinkDevice(_) => self.config.apply(delta),
         }
     }
 

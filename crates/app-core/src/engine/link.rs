@@ -15,8 +15,8 @@ use crate::event::{Effect, MailDelta, PersistDelta};
 use crate::history::History;
 use crate::ids::{IdGen, RequestId};
 use crate::link::{
-    LinkStatus, OfflinePolicy, OfflineQueue, OfflineRejection, QueuedCommand, ServerEndpoint,
-    is_pairing_code,
+    LinkFailure, LinkState, LinkStatus, OfflinePolicy, OfflineQueue, OfflineRejection,
+    QueuedCommand, ServerEndpoint, is_pairing_code,
 };
 use crate::receipt::{CommandReceipt, EntityRef, Outcome};
 use crate::synced::LocalSettings;
@@ -242,8 +242,27 @@ impl Engine {
     /// `link_failed`: the link goes offline with the error, ending a pairing in progress (the
     /// offer stays, so `trust_server` can be retried). Without a link (after
     /// `disconnect_server`, whose only remaining work is deleting the device token) the error
-    /// is the keyring's.
-    pub(super) fn ingest_link_failed(&mut self, error: String, receipt: CommandReceipt) -> Outcome {
+    /// is the keyring's. A pinned server that does not know the device any more revoked it: the
+    /// device forgets the link, the mirror and every credential it keeps, as
+    /// `disconnect_server` does (ADR 0017, Amendment 3).
+    pub(super) fn ingest_link_failed(
+        &mut self,
+        error: String,
+        reason: LinkFailure,
+        receipt: CommandReceipt,
+    ) -> Outcome {
+        let pinned = |link: &LinkState| {
+            let server = link.server.as_ref().filter(|s| s.is_pinned())?;
+            Some(format!("{}:{}", server.host, server.port))
+        };
+        if reason == LinkFailure::Revoked
+            && let Some(server) = self.state.link.as_ref().and_then(pinned)
+            && let Some(link) = self.state.link.take()
+        {
+            let outcome = self.unlink(&link, receipt.affecting(EntityRef::Status));
+            self.state.status.revoked_by = Some(server);
+            return outcome;
+        }
         match self.state.link.as_mut() {
             Some(link) => {
                 link.status = LinkStatus::Offline;
@@ -320,6 +339,7 @@ impl Engine {
         let link = self.state.link.get_or_insert_with(Default::default);
         link.status = LinkStatus::Connecting;
         link.error = None;
+        self.state.status.revoked_by = None;
         link.server = Some(ServerEndpoint {
             host: host.clone(),
             port,
@@ -419,6 +439,12 @@ impl Engine {
             });
         }
         let link = self.state.link.take().ok_or(CoreError::NotLinked)?;
+        Ok(self.unlink(&link, receipt))
+    }
+
+    /// Forgets everything that came with `link`, which was just taken out of the state: the
+    /// mirror with its cached bodies, the history, the device token and the credentials.
+    fn unlink(&mut self, link: &LinkState, receipt: CommandReceipt) -> Outcome {
         let wipe = self.mirror_wipe();
         let settings_before = self.state.settings.clone();
         let synced_before = self.state.synced.clone();
@@ -452,12 +478,22 @@ impl Engine {
                 delta: PersistDelta::Remote(None),
             });
         }
-        Ok(outcome.with_effect(Effect::DisconnectServer {
+        outcome = outcome.with_effect(Effect::DisconnectServer {
             secret: server.and_then(|s| s.token.clone()),
-        }))
+        });
+        outcome
+            .effects
+            .extend(link.credentials.iter().map(|(account, kept)| {
+                Effect::ForgetDeviceCredentials {
+                    account: *account,
+                    secret: kept.secret.clone(),
+                }
+            }));
+        outcome
     }
 
-    /// The store changes that remove the mirrored mail and accounts (`disconnect_server`).
+    /// The store changes that remove the mirrored mail, its bodies and the accounts
+    /// (`disconnect_server`, a revocation).
     fn mirror_wipe(&self) -> Vec<PersistDelta> {
         let state = &self.state;
         let mut deltas: Vec<PersistDelta> = state
@@ -476,6 +512,17 @@ impl Engine {
         };
         if !mail.is_empty() {
             deltas.push(PersistDelta::Mail(mail));
+        }
+        let bodies: std::collections::BTreeSet<String> = state
+            .messages
+            .values()
+            .filter_map(|message| match &message.body {
+                crate::message::BodyState::Fetched { blob } => Some(blob.clone()),
+                _ => None,
+            })
+            .collect();
+        if !bodies.is_empty() {
+            deltas.push(PersistDelta::BlobsDropped(bodies.into_iter().collect()));
         }
         deltas
     }
@@ -583,6 +630,8 @@ impl Engine {
         if snapshot || diff.touches_messages() {
             self.messages_changed();
         }
+        // An account that left the mirror takes the credentials kept here for it along.
+        let forgotten = self.drop_stale_credentials();
         // The mirrored accounts go to the local store too (not to `config.toml`: a remote
         // profile has no accounts of its own), so the cached mail opens after a restart offline.
         let mut outcome = Outcome::new(receipt.affecting(EntityRef::Link));
@@ -601,6 +650,7 @@ impl Engine {
                 delta: PersistDelta::BlobsDropped(dropped),
             });
         }
+        outcome.effects.extend(forgotten);
         outcome
     }
 }

@@ -364,7 +364,13 @@ async fn connect_rpc(target: &RemoteTarget) -> Result<(RpcClient, Hello), SyncEr
     let answer = tokio::time::timeout(CONNECT_TIMEOUT, rpc.call("hello", params))
         .await
         .map_err(|_| SyncError::Remote("the server did not answer hello".to_owned()))?
-        .map_err(|err| call_error("hello", err))?;
+        .map_err(|err| match err {
+            CallError::Refused {
+                code: crate::serve::NOT_AUTHORIZED,
+                ..
+            } => SyncError::Revoked,
+            err => call_error("hello", err),
+        })?;
     let hello: Hello =
         serde_json::from_value(answer).map_err(|err| remote_error("bad hello answer", err))?;
     if hello.protocol != PROTOCOL {
@@ -374,6 +380,17 @@ async fn connect_rpc(target: &RemoteTarget) -> Result<(RpcClient, Hello), SyncEr
         )));
     }
     Ok((rpc, hello))
+}
+
+/// Refuses a command that runs on this device only: it, and the secrets it may carry, never
+/// reach the link (ADR 0017, Amendment 3).
+fn device_only(cmd: &Command) -> Result<(), SyncError> {
+    if cmd.placement() == app_core::Placement::Client {
+        return Err(SyncError::DeviceOnly {
+            command: cmd.name(),
+        });
+    }
+    Ok(())
 }
 
 impl RemoteClient {
@@ -438,6 +455,7 @@ impl RemoteClient {
         request_id: RequestId,
         seed: u128,
     ) -> Result<SubmitResult, SyncError> {
+        device_only(cmd)?;
         let params = json!({
             "origin": origin,
             "command": wire_command(cmd)?,
@@ -455,6 +473,7 @@ impl RemoteClient {
 
     /// A dry run on the server.
     pub async fn preview(&self, cmd: &Command, origin: Origin) -> Result<PreviewResult, SyncError> {
+        device_only(cmd)?;
         let params = json!({ "origin": origin, "command": wire_command(cmd)? });
         let result = self.call("preview", params).await?;
         match serde_json::from_value(result)

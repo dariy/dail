@@ -63,6 +63,7 @@ fn mirror() -> (AppState, RequestId, app_core::DeviceId) {
         }),
         error: Some("connect failed: connection refused".into()),
         device: None,
+        ..LinkState::default()
     });
     let phone: app_core::DeviceId = ids.next_id();
     state.devices.insert(

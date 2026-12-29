@@ -42,7 +42,8 @@ their passwords and sending addresses (`add_account`, `update_account`, `set_pas
 (`approve_request`, `reject_request`), pairing, revoking and choosing the accounts of devices \
 of a dail server (`start_pairing`, `revoke_device`, `set_device_accounts`; you may \
 `list_devices`) and linking this profile to a dail \
-server (`connect_server`, `trust_server`, `disconnect_server`). Ask the user to do these in \
+server (`connect_server`, `trust_server`, `disconnect_server`), with the passwords this device \
+keeps (`set_device_credentials`, `forget_device_credentials`). Ask the user to do these in \
 the dail GUI or CLI.\n\n\
 Rules: `list_rules`, `save_rule`, `enable_rule`, `delete_rule` and `apply_rules` manage the \
 sorting rules. A rule can only mark read, star, move, archive or add a label (`add_label` is \

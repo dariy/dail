@@ -767,21 +767,13 @@ async fn the_device_token_is_never_in_state_errors_or_debug_output() {
     app_sync::SecretStore::set(secrets.as_ref(), &entry, &Secret::new("wrong-token-value"))
         .unwrap();
     server.restart().await.unwrap();
+    // To the device that is a revocation (RES-2): it forgets the link.
     until(&device, "hello is refused", |state| {
-        state
-            .link
-            .as_ref()
-            .unwrap()
-            .error
-            .as_deref()
-            .is_some_and(|error| error.contains("hello"))
+        state.status.revoked_by.is_some()
     })
     .await;
-    let error = device.state().link.as_ref().unwrap().error.clone().unwrap();
-    assert!(
-        !error.contains(&token) && !error.contains("wrong-token-value"),
-        "{error}"
-    );
+    let state = serde_json::to_string(device.state().as_ref()).unwrap();
+    assert!(!state.contains(&token) && !state.contains("wrong-token-value"));
     assert_ne!(status(&device), Some(LinkStatus::Online));
 }
 

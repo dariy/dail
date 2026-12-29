@@ -94,7 +94,9 @@ fn the_agent_policy_is_pinned() {
             "set_device_accounts",
             "connect_server",
             "trust_server",
-            "disconnect_server"
+            "disconnect_server",
+            "set_device_credentials",
+            "forget_device_credentials"
         ]
     );
     assert_eq!(with(AgentAccess::Approval), ["send_draft"]);

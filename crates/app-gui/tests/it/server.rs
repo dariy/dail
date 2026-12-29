@@ -63,6 +63,7 @@ fn mirror() -> (AppState, RequestId, DeviceId) {
         }),
         error: None,
         device: None,
+        ..LinkState::default()
     });
     let phone: DeviceId = ids.next_id();
     state.devices.insert(

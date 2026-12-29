@@ -4,6 +4,7 @@ mod accounts;
 mod approvals;
 mod backfill;
 mod certificates;
+mod credentials;
 mod devices;
 pub use devices::MAX_DEVICE_NAME_CHARS;
 mod draft_saves;
@@ -520,14 +521,32 @@ impl Engine {
             } => Ok(self.ingest_remote_synced(revision, &diff, snapshot, receipt)),
             Event::DevicePaired { device } => Ok(self.ingest_device_paired(device, receipt)),
             Event::DeviceSeen { id, at_ms } => Ok(self.ingest_device_seen(id, at_ms, receipt)),
-            Event::LinkIdentified { device } => Ok(self.ingest_link_identified(device, receipt)),
+            Event::LinkIdentified { device, role } => {
+                Ok(self.ingest_link_identified(device, role, receipt))
+            }
             Event::ServeFailed { error } => Ok(self.ingest_serve_failed(error, receipt)),
             Event::ServeListening {
                 addresses,
                 advertise,
                 fingerprint,
             } => Ok(self.ingest_serve_listening(addresses, advertise, &fingerprint, receipt)),
-            Event::LinkFailed { error } => Ok(self.ingest_link_failed(error, receipt)),
+            Event::LinkFailed { error, reason } => {
+                Ok(self.ingest_link_failed(error, reason, receipt))
+            }
+            Event::DeviceCredentialsStored {
+                account,
+                attempt,
+                verified,
+                error,
+            } => {
+                let verified_ms = verified.then_some(ctx.now_ms);
+                Ok(self.ingest_credentials_stored(account, attempt, verified_ms, error, receipt))
+            }
+            Event::DeviceCredentialsFailed {
+                account,
+                attempt,
+                error,
+            } => Ok(self.ingest_credentials_failed(account, attempt, error, receipt)),
             Event::ServerPaired { fingerprint } => {
                 Ok(self.ingest_server_paired(&fingerprint, receipt))
             }
@@ -1282,6 +1301,16 @@ impl Engine {
             Command::DisconnectServer { confirm } => {
                 self.disconnect_server(confirm, receipt).map(Applied::plain)
             }
+            Command::SetDeviceCredentials {
+                account,
+                login,
+                password,
+            } => self
+                .set_device_credentials(account, login, password, ctx, receipt)
+                .map(Applied::plain),
+            Command::ForgetDeviceCredentials { account } => self
+                .forget_device_credentials(account, receipt)
+                .map(Applied::plain),
             Command::RetryOffline {} => self.retry_offline(ctx, receipt).map(Applied::plain),
             Command::DismissOfflineRejection { id } => self
                 .dismiss_offline_rejection(id, receipt)

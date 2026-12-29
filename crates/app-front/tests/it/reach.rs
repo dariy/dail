@@ -46,6 +46,7 @@ const FLOW_GUI: &[&str] = &[
     "install_update",
     "revoke_device",
     "disconnect_server",
+    "forget_device_credentials",
 ];
 const FLOW_TUI: &[&str] = &[
     "set_setting",
@@ -58,6 +59,7 @@ const FLOW_TUI: &[&str] = &[
     "set_update_policy",
     "revoke_device",
     "disconnect_server",
+    "forget_device_credentials",
 ];
 const FLOW_TOUCH: &[&str] = &[
     "set_keybinding",
@@ -77,6 +79,7 @@ const FLOW_TOUCH: &[&str] = &[
     "set_search",
     "revoke_device",
     "disconnect_server",
+    "forget_device_credentials",
 ];
 
 fn with(front: FrontEnd, value: Reach) -> Vec<&'static str> {
@@ -281,6 +284,7 @@ fn run_name(run: &Run) -> CommandName {
         Run::SendFrom(_) => CommandName::SetMailboxIdentity,
         Run::Addresses(_) => CommandName::SetIdentity,
         Run::RemoveAccount(_) => CommandName::RemoveAccount,
+        Run::ForgetCredentials(_) => CommandName::ForgetDeviceCredentials,
         Run::TrustCertificate(_) => CommandName::TrustCertificate,
         Run::ForgetCertificate(_) => CommandName::ForgetCertificate,
         Run::Pair => CommandName::StartPairing,

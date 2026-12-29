@@ -40,6 +40,8 @@ fn data_changing_commands_run_on_the_server() {
         CommandName::ConnectServer,
         CommandName::TrustServer,
         CommandName::DisconnectServer,
+        CommandName::SetDeviceCredentials,
+        CommandName::ForgetDeviceCredentials,
         CommandName::RetryOffline,
         CommandName::DismissOfflineRejection,
     ];

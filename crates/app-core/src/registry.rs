@@ -318,6 +318,10 @@ pub enum CommandName {
     TrustServer,
     /// See [`Command::DisconnectServer`].
     DisconnectServer,
+    /// See [`Command::SetDeviceCredentials`].
+    SetDeviceCredentials,
+    /// See [`Command::ForgetDeviceCredentials`].
+    ForgetDeviceCredentials,
     /// See [`Command::RetryOffline`].
     RetryOffline,
     /// See [`Command::DismissOfflineRejection`].
@@ -409,6 +413,24 @@ fn server_offered(state: &AppState) -> bool {
         .as_ref()
         .and_then(|link| link.server.as_ref())
         .is_some_and(|server| server.offered.is_some() && !server.is_pinned())
+}
+
+/// A paired device with accounts of its dail server (`set_device_credentials`).
+fn can_keep_credentials(state: &AppState) -> bool {
+    !state.accounts.is_empty()
+        && state
+            .link
+            .as_ref()
+            .and_then(|link| link.server.as_ref())
+            .is_some_and(crate::link::ServerEndpoint::is_pinned)
+}
+
+/// This device keeps credentials of an account (`forget_device_credentials`).
+fn has_credentials(state: &AppState) -> bool {
+    state
+        .link
+        .as_ref()
+        .is_some_and(|link| link.credentials.values().any(|c| c.kept()))
 }
 
 fn has_offline_rejections(state: &AppState) -> bool {
@@ -616,6 +638,8 @@ impl CommandName {
         Self::ConnectServer,
         Self::TrustServer,
         Self::DisconnectServer,
+        Self::SetDeviceCredentials,
+        Self::ForgetDeviceCredentials,
         Self::RetryOffline,
         Self::DismissOfflineRejection,
     ];
@@ -739,6 +763,8 @@ impl CommandName {
             Self::ConnectServer => "connect_server",
             Self::TrustServer => "trust_server",
             Self::DisconnectServer => "disconnect_server",
+            Self::SetDeviceCredentials => "set_device_credentials",
+            Self::ForgetDeviceCredentials => "forget_device_credentials",
             Self::RetryOffline => "retry_offline",
             Self::DismissOfflineRejection => "dismiss_offline_rejection",
         }
@@ -836,6 +862,8 @@ impl CommandName {
             | Self::SetDeviceAccounts
             | Self::ConnectServer
             | Self::TrustServer
+            | Self::SetDeviceCredentials
+            | Self::ForgetDeviceCredentials
             | Self::RetryOffline
             | Self::DismissOfflineRejection
             | Self::CancelSend => CommandKind::Mutation,
@@ -904,7 +932,9 @@ impl CommandName {
             | Self::SetDeviceAccounts
             | Self::ConnectServer
             | Self::TrustServer
-            | Self::DisconnectServer => AgentAccess::UserOnly,
+            | Self::DisconnectServer
+            | Self::SetDeviceCredentials
+            | Self::ForgetDeviceCredentials => AgentAccess::UserOnly,
             Self::SendDraft => AgentAccess::Approval,
             Self::GetSettings
             | Self::SetSetting
@@ -1059,6 +1089,8 @@ impl CommandName {
             | Self::ConnectServer
             | Self::TrustServer
             | Self::DisconnectServer
+            | Self::SetDeviceCredentials
+            | Self::ForgetDeviceCredentials
             | Self::RetryOffline
             | Self::DismissOfflineRejection => Placement::Client,
             Self::SetSetting
@@ -1268,6 +1300,8 @@ impl CommandName {
             | Self::ConnectServer
             | Self::TrustServer
             | Self::DisconnectServer
+            | Self::SetDeviceCredentials
+            | Self::ForgetDeviceCredentials
             | Self::RetryOffline
             | Self::DismissOfflineRejection => OfflinePolicy::Local,
         }
@@ -1753,6 +1787,14 @@ impl CommandName {
                 available: |state| state.link.is_some(),
                 ..base("Disconnect from the dail server", Category::App, &[])
             },
+            Self::SetDeviceCredentials => CommandSpec {
+                available: can_keep_credentials,
+                ..base("Keep a password on this device", Category::Account, &[])
+            },
+            Self::ForgetDeviceCredentials => CommandSpec {
+                available: has_credentials,
+                ..base("Remove a password from this device", Category::Account, &[])
+            },
             Self::RetryOffline => CommandSpec {
                 available: has_offline_rejections,
                 ..base("Retry refused offline changes", Category::App, &[])
@@ -2126,6 +2168,14 @@ impl CommandName {
                 code: Secret::new(Secret::REDACTED),
             },
             Self::DisconnectServer => Command::DisconnectServer { confirm: true },
+            Self::SetDeviceCredentials => Command::SetDeviceCredentials {
+                account: EXAMPLE_ACCOUNT,
+                login: None,
+                password: Secret::new(Secret::REDACTED),
+            },
+            Self::ForgetDeviceCredentials => Command::ForgetDeviceCredentials {
+                account: EXAMPLE_ACCOUNT,
+            },
             Self::RetryOffline => Command::RetryOffline {},
             Self::DismissOfflineRejection => Command::DismissOfflineRejection {
                 id: EXAMPLE_REQUEST,

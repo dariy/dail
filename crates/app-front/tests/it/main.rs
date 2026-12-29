@@ -8,6 +8,7 @@ mod alerts;
 mod autoread;
 mod body;
 mod connect;
+mod device_login;
 mod i18n_engine;
 mod identities;
 mod keys;

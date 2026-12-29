@@ -524,6 +524,9 @@ pub enum Event {
     LinkIdentified {
         /// This device's ID on the server.
         device: DeviceId,
+        /// What it may do there, recorded in `link.role`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        role: Option<crate::link::DeviceRole>,
     },
     /// A paired device connected to the dail server (ADR 0017). An unknown device is ignored.
     DeviceSeen {
@@ -542,9 +545,43 @@ pub enum Event {
     /// Probing, pairing with or disconnecting from the dail server failed (ADR 0017): the link
     /// goes offline with the error in `link.error`, and a pairing in progress ends (the
     /// fingerprint stays offered, so `trust_server` can be run again). Without a link (after
-    /// `disconnect_server`) it is the keyring's error.
+    /// `disconnect_server`) it is the keyring's error. With the reason `revoked` the device
+    /// deletes the mirror, the offline queue, its token and every credential it keeps
+    /// (`status.revoked_by`).
     LinkFailed {
         /// Diagnostic.
+        error: String,
+        /// Whether the server refused the device itself.
+        #[serde(
+            default,
+            skip_serializing_if = "crate::link::LinkFailure::is_unreachable"
+        )]
+        reason: crate::link::LinkFailure,
+    },
+    /// An [`Effect::StoreDeviceCredentials`] put the credentials into the keyring: the login
+    /// worked (`verified`), or the mail server could not be reached (`error` says why). Ignored
+    /// unless `attempt` is the test that runs.
+    DeviceCredentialsStored {
+        /// The account.
+        account: AccountId,
+        /// The effect's.
+        attempt: crate::ids::RequestId,
+        /// Whether the login test succeeded.
+        verified: bool,
+        /// Why the login could not be tested, without the username.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
+    },
+    /// An [`Effect::StoreDeviceCredentials`] kept nothing: the mail server refused the login, or
+    /// the keyring failed. Without an `attempt`, an [`Effect::ForgetDeviceCredentials`] could not
+    /// delete the entry (`status.keyring_error`).
+    DeviceCredentialsFailed {
+        /// The account.
+        account: AccountId,
+        /// The effect's.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        attempt: Option<crate::ids::RequestId>,
+        /// Diagnostic, without the username.
         error: String,
     },
     /// The dail server could not open a pairing code or revoke a device (ADR 0017), e.g.
@@ -623,6 +660,8 @@ impl Event {
             Self::Requeued { .. } => "requeued",
             Self::ServerPaired { .. } => "server_paired",
             Self::LinkFailed { .. } => "link_failed",
+            Self::DeviceCredentialsStored { .. } => "device_credentials_stored",
+            Self::DeviceCredentialsFailed { .. } => "device_credentials_failed",
             Self::ServeFailed { .. } => "serve_failed",
             Self::ServeListening { .. } => "serve_listening",
             Self::CertificateOffered { .. } => "certificate_offered",
@@ -1112,6 +1151,40 @@ pub enum Effect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         secret: Option<SecretRef>,
     },
+    /// On a device of a dail server (ADR 0017, Amendment 3): log in once to the account's servers
+    /// and, unless the login is refused, keep the username and the password together in the
+    /// keyring entry `secret`; then report `DeviceCredentialsStored` or
+    /// `DeviceCredentialsFailed`. A failure text never holds the username.
+    StoreDeviceCredentials {
+        /// The account.
+        account: AccountId,
+        /// Goes back in the event.
+        attempt: crate::ids::RequestId,
+        /// The account's address: the username if `login` is missing and the entry holds none.
+        email: String,
+        /// The username (redacted in logs).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        login: Option<Secret>,
+        /// The password (redacted in logs).
+        password: Secret,
+        /// IMAP server.
+        imap: Endpoint,
+        /// SMTP server.
+        smtp: Endpoint,
+        /// Certificates trusted for the account besides the usual roots, DER as hex.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        trusted: Vec<String>,
+        /// The device's own keyring entry.
+        secret: SecretRef,
+    },
+    /// On a device of a dail server: delete the keyring entry of an account's credentials.
+    /// Deleting a missing entry succeeds.
+    ForgetDeviceCredentials {
+        /// The account.
+        account: AccountId,
+        /// The device's own keyring entry.
+        secret: SecretRef,
+    },
     /// Forget the pre-loads of `messages` that have not started (ADR 0018): the user moved away
     /// from them. The account's lane removes every queued `FetchBody` of them of class `soon`
     /// or lower when this effect reaches it; it never runs on the server, and a fetch that runs
@@ -1215,6 +1288,8 @@ impl Effect {
             Self::ProbeServer { .. } => "probe_server",
             Self::PairWithServer { .. } => "pair_with_server",
             Self::DisconnectServer { .. } => "disconnect_server",
+            Self::StoreDeviceCredentials { .. } => "store_device_credentials",
+            Self::ForgetDeviceCredentials { .. } => "forget_device_credentials",
             Self::DropPreloads { .. } => "drop_preloads",
             Self::PromoteEnvelopes { .. } => "promote_envelopes",
         }
@@ -1237,6 +1312,7 @@ impl Effect {
             | Self::OpenPairing { .. }
             | Self::ProbeServer { .. }
             | Self::PairWithServer { .. }
+            | Self::StoreDeviceCredentials { .. }
             | Self::DropPreloads { .. }
             | Self::PromoteEnvelopes { .. } => EffectClass::Interactive,
             Self::PersistState { .. }
@@ -1252,6 +1328,7 @@ impl Effect {
             | Self::InstallUpdate { .. }
             | Self::RevokeDevice { .. }
             | Self::SetDeviceAccounts { .. }
+            | Self::ForgetDeviceCredentials { .. }
             | Self::DisconnectServer { .. } => EffectClass::Soon,
             Self::ScheduleTick { .. }
             | Self::ListMailboxes { .. }
@@ -1305,6 +1382,8 @@ impl Effect {
             | Self::ProbeServer { .. }
             | Self::PairWithServer { .. }
             | Self::DisconnectServer { .. }
+            | Self::StoreDeviceCredentials { .. }
+            | Self::ForgetDeviceCredentials { .. }
             | Self::DropPreloads { .. }
             | Self::PromoteEnvelopes { .. } => false,
         }
@@ -1322,7 +1401,8 @@ impl Effect {
     /// (mirror mode, ADR 0017): writing the mirror to the local store, timers, inspecting a
     /// file to upload, writing attachments into a local folder, compacting the local store and
     /// updating the device's own dail, and the device's own link to the dail server (probing,
-    /// pairing with and disconnecting from it: the device's work, not the mail servers').
+    /// pairing with and disconnecting from it: the device's work, not the mail servers') and
+    /// the credentials it keeps itself.
     /// Everything else talks to mail servers, the keyring of account passwords, or works on
     /// mail the server owns (its full-text index, reading a server draft) or its paired devices
     /// (opening a pairing code, revoking a device, storing its account scope), and only the server
@@ -1339,6 +1419,8 @@ impl Effect {
             | Self::InstallUpdate { .. }
             | Self::ProbeServer { .. }
             | Self::PairWithServer { .. }
+            | Self::StoreDeviceCredentials { .. }
+            | Self::ForgetDeviceCredentials { .. }
             | Self::DisconnectServer { .. } => true,
             Self::StoreSecret { .. }
             | Self::DeleteSecret { .. }
@@ -1374,7 +1456,22 @@ impl Effect {
             Self::PersistState { .. } => Event::PersistFailed { error },
             Self::ProbeServer { .. }
             | Self::PairWithServer { .. }
-            | Self::DisconnectServer { .. } => Event::LinkFailed { error },
+            | Self::DisconnectServer { .. } => Event::LinkFailed {
+                error,
+                reason: crate::link::LinkFailure::Unreachable,
+            },
+            Self::StoreDeviceCredentials {
+                account, attempt, ..
+            } => Event::DeviceCredentialsFailed {
+                account: *account,
+                attempt: Some(*attempt),
+                error,
+            },
+            Self::ForgetDeviceCredentials { account, .. } => Event::DeviceCredentialsFailed {
+                account: *account,
+                attempt: None,
+                error,
+            },
             Self::OpenPairing { .. }
             | Self::RevokeDevice { .. }
             | Self::SetDeviceAccounts { .. } => Event::ServeFailed { error },
@@ -1566,6 +1663,10 @@ pub enum PersistDelta {
     /// replay (`link.queued`, `link.rejected`; the `link` table of `state.redb`, SRV-5b),
     /// written whenever either changes.
     OfflineQueue(crate::link::OfflineQueue),
+    /// What the device knows about itself as a device of its dail server: its role and which
+    /// accounts it keeps credentials for, never a username or a password (`[remote]` in
+    /// `config.toml`, ADR 0017 Amendment 3).
+    LinkDevice(crate::link::LinkDevice),
     /// Raw message bodies (blob IDs) a mirror no longer carries: an account left it (its scope
     /// on the dail server changed, or the server removed the account; ADR 0017, Amendment 1).
     /// The store deletes them from its blobs; a snapshot store has nothing to do.
@@ -1690,6 +1791,7 @@ impl PersistDelta {
             }
             Self::Remote(None) => state.link = None,
             Self::OfflineQueue(queue) => queue.apply_to(state),
+            Self::LinkDevice(device) => device.apply_to(state),
             Self::BlobsDropped(_) => {}
         }
     }

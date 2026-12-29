@@ -361,3 +361,74 @@ fn sending_addresses_adds_one_with_a_signature_of_two_lines() {
     h.run();
     assert!(h.query_by_label("Sending addresses").is_none(), "closed");
 }
+
+/// RES-2: once the dail server accepted a new password, a device that keeps the old one offers to
+/// keep the new one too; one that keeps none does not.
+#[test]
+fn a_new_password_can_be_kept_on_this_device_too() {
+    for keeps in [true, false] {
+        let mut state = synced_state();
+        let id = *state.accounts.keys().next().unwrap();
+        state.accounts[&id].status = app_core::AccountStatus::Failed {
+            error: "IMAP LOGIN failed: [AUTHENTICATIONFAILED] Invalid credentials".into(),
+            at_ms: 0,
+        };
+        if keeps {
+            state = crate::support::keeps_credentials(state);
+        }
+        let mut h = gui(state);
+        h.run();
+        apply(
+            &mut h,
+            Command::OpenSettings {
+                section: Some(app_core::SettingsSection::Accounts),
+            },
+        );
+        assert_eq!(
+            h.query_by_label("Remove from this device…").is_some(),
+            keeps
+        );
+        button(&h, "Re-enter password");
+        h.run();
+        h.run();
+        type_into(&mut h, "Password", "new secret");
+        button(&h, "Save and test");
+        h.run();
+        h.state_mut().pump();
+        h.run();
+        assert!(h.query_by_label("Keep it on this device too").is_none());
+        ingest(&mut h, Event::AccountVerified { account: id });
+        h.run();
+        if !keeps {
+            assert!(h.query_by_label("Keep it on this device too").is_none());
+            continue;
+        }
+        button(&h, "Keep it on this device too");
+        h.run();
+        let sent = h.state_mut().pump();
+        assert!(
+            matches!(
+                &sent[..],
+                [Command::SetDeviceCredentials { account, login: None, password }]
+                    if *account == id && password.expose() == "new secret"
+            ),
+            "{sent:?}"
+        );
+        h.run();
+        assert!(h.query_by_label("Keep it on this device too").is_none());
+        let state = h.state().engine.state();
+        let test = &state.link.as_ref().unwrap().credentials[&id].testing;
+        let attempt = test.as_ref().unwrap().attempt;
+        ingest(
+            &mut h,
+            Event::DeviceCredentialsStored {
+                account: id,
+                attempt,
+                verified: true,
+                error: None,
+            },
+        );
+        h.run();
+        h.get_by_label("The new password is kept on this device too.");
+    }
+}

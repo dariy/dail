@@ -319,3 +319,43 @@ fn sending_addresses_are_added_edited_and_removed() {
     t.key(KeyCode::Esc);
     assert!(!t.tui.setup_open());
 }
+
+/// RES-2: after a password change `k` keeps the new one on this device too, if it keeps the old
+/// one; the row under the account removes it.
+#[test]
+fn a_new_password_can_be_kept_on_this_device_too() {
+    let state = crate::support::keeps_credentials(crate::support::synced_state());
+    let id = *state.accounts.keys().next().unwrap();
+    let mut t = Term::new(state, 120, 40);
+    t.chord(KeyModifiers::CONTROL, KeyCode::Char('k'));
+    t.pump();
+    t.typed("change account password");
+    t.key(KeyCode::Enter); // the command
+    t.key(KeyCode::Enter); // the only account
+    t.pump();
+    t.typed("new secret");
+    t.key(KeyCode::Enter);
+    t.pump();
+    t.ingest(Event::AccountVerified { account: id });
+    let screen = t.screen();
+    assert!(screen.contains("k keep it on this device too"), "{screen}");
+    t.key(KeyCode::Char('k'));
+    let sent = t.pump();
+    assert!(
+        matches!(
+            &sent[..],
+            [Command::SetDeviceCredentials { account, login: None, password }]
+                if *account == id && password.expose() == "new secret"
+        ),
+        "{sent:?}"
+    );
+    t.key(KeyCode::Char('k'));
+    assert!(t.pump().is_empty(), "sent once");
+    t.key(KeyCode::Esc);
+    assert!(!t.tui.setup_open());
+    t.apply(Command::OpenSettings {
+        section: Some(app_core::SettingsSection::Accounts),
+    });
+    let screen = t.screen();
+    assert!(screen.contains("  Remove from this device…"), "{screen}");
+}

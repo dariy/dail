@@ -22,7 +22,8 @@
 //!   mailbox, message or draft (`bodies_in_flight`, `drafts_saving`, `backfilling`,
 //!   `fetching`, the hits of `index_searches`, `saves`) keep what the scope holds; the rest is
 //!   server-wide (`keyring_error`, `next_poll_ms`, `discovery`, `serve_error`, `serve`) or
-//!   device-local and never sent (`persist_error`, `compaction`, `quarantined`, `metered`);
+//!   device-local and never sent (`persist_error`, `compaction`, `quarantined`, `metered`,
+//!   `revoked_by`);
 //! - `synced`: the document (theme, shared preferences, rules) is server-wide; the account it
 //!   was read from (`source`, `copy`, `pulling_from`) only shows when it is in the scope;
 //! - `view` starts empty (a device's view is its own); `update`, `link` and `revision` are
@@ -173,6 +174,7 @@ fn scope_status(
         cert_offers,
         serve_error,
         serve,
+        revoked_by,
     } = status;
     StatusState {
         persist_error: persist_error.clone(),
@@ -228,6 +230,7 @@ fn scope_status(
             .collect(),
         serve_error: serve_error.clone(),
         serve: serve.clone(),
+        revoked_by: revoked_by.clone(),
     }
 }
 
@@ -392,6 +395,8 @@ impl Command {
             | Self::SetPassword { id, .. }
             | Self::RemoveAccount { id, .. }
             | Self::SetIdentity { account: id, .. }
+            | Self::SetDeviceCredentials { account: id, .. }
+            | Self::ForgetDeviceCredentials { account: id }
             | Self::RemoveIdentity { account: id, .. }
             | Self::TrustCertificate { account: id, .. }
             | Self::ForgetCertificate { account: id, .. }

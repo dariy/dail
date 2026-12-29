@@ -18,12 +18,13 @@ pub(crate) fn hide_logins(event: &mut Event, state: &AppState) {
         return;
     };
     for login in state.accounts.values().filter_map(|a| a.login.as_deref()) {
-        *text = hide(text, login);
+        *text = hide_login(text, login);
     }
 }
 
-/// `text` without `login` (in any ASCII case) where it stands as a word of its own.
-fn hide(text: &str, login: &str) -> String {
+/// `text` with `login` (in any ASCII case) replaced by `<username>` where it stands as a word of
+/// its own.
+pub fn hide_login(text: &str, login: &str) -> String {
     let (lower, needle) = (text.to_ascii_lowercase(), login.to_ascii_lowercase());
     let mut out = String::with_capacity(text.len());
     let mut from = 0;
@@ -63,7 +64,9 @@ fn failure_text(event: &mut Event) -> Option<&mut String> {
         | Event::BackfillFailed { error, .. }
         | Event::WatchFailed { error, .. }
         | Event::SyncFailed { error, .. }
-        | Event::SearchFailed { error, .. } => Some(error),
+        | Event::SearchFailed { error, .. }
+        | Event::DeviceCredentialsFailed { error, .. } => Some(error),
+        Event::DeviceCredentialsStored { error, .. } => error.as_mut(),
         Event::MessageSent {
             sent_copy_error, ..
         } => sent_copy_error.as_mut(),
@@ -125,7 +128,7 @@ fn failure_text(event: &mut Event) -> Option<&mut String> {
 
 #[cfg(test)]
 mod tests {
-    use super::hide;
+    use super::hide_login;
 
     #[test]
     fn a_username_is_hidden_as_a_word_only() {
@@ -137,8 +140,8 @@ mod tests {
             ("é u1042 é", "é <username> é"),
             ("nothing here", "nothing here"),
         ] {
-            assert_eq!(hide(text, "u1042"), want);
+            assert_eq!(hide_login(text, "u1042"), want);
         }
-        assert_eq!(hide("text", ""), "text");
+        assert_eq!(hide_login("text", ""), "text");
     }
 }

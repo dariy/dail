@@ -157,6 +157,14 @@ pub fn problems(state: &AppState, lang: Lang) -> Vec<Problem> {
             fix: None,
         });
     }
+    if let Some(server) = &state.status.revoked_by {
+        out.push(Problem {
+            text: tr(lang, Key::RevokedBy, &[("server", server)]),
+            detail: String::new(),
+            hint: Some(tr(lang, Key::RevokedByHint, &[])),
+            fix: None,
+        });
+    }
     let quarantined = &state.status.quarantined;
     if !quarantined.is_empty() {
         let count = quarantined.len().to_string();

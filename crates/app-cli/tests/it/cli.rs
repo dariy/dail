@@ -568,3 +568,25 @@ fn tui_needs_a_terminal() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("needs a terminal"), "{stderr}");
 }
+
+/// RES-2: `--this-device` is for a device of a dail server; elsewhere it changes nothing, and it
+/// never echoes the password or the username.
+#[test]
+fn account_password_for_this_device_needs_a_dail_server() {
+    let profile = std::env::temp_dir().join(format!("dail-cli-{}-device", std::process::id()));
+    let _ = std::fs::remove_dir_all(&profile);
+    let profile = profile.to_str().unwrap();
+    let base = ["--profile-dir", profile, "--backend", "memory", "account"];
+    let run = |args: &[&str]| dail(&[&base[..], args].concat(), Some("s3cret-pass\n"));
+    let tail = ["--email", "a@example.org", "--password-stdin"];
+    let output = run(&[&["password"][..], &tail, &["--login", "u1042"]].concat());
+    assert_eq!(
+        output.status.code(),
+        Some(2),
+        "needs --this-device: {output:?}"
+    );
+    let output = run(&[&["password"][..], &tail, &["--this-device"]].concat());
+    assert!(!output.status.success(), "{output:?}");
+    let text = format!("{output:?}");
+    assert!(!text.contains("s3cret-pass"), "{text}");
+}

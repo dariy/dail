@@ -520,3 +520,57 @@ fn a_device_row_without_accounts_carries_every_account() {
     none.serve.devices[0].set_scope(&AccountScope::All);
     assert!(!none.to_toml().unwrap().contains("accounts"));
 }
+
+/// RES-2: `[remote]` keeps this device's role and which accounts it holds credentials for, and
+/// drops them with the link. No username and no password is part of it.
+#[test]
+fn a_remote_profile_remembers_its_credentials_without_their_values() {
+    let path = scratch("remote-credentials").join("config.toml");
+    let store = ConfigStore::open(&path).unwrap();
+    let token = pinned_server().token.unwrap();
+    let mail = account(1, "a@example.org");
+    let row = |account, confirmed| app_core::CredentialRow {
+        account,
+        verified_ms: Some(5),
+        secret: SecretRef::for_device(&token, account),
+        confirmed,
+    };
+    let device = app_core::LinkDevice {
+        role: Some(app_core::DeviceRole::User),
+        credentials: vec![
+            row(mail.id, Some(app_core::ConfirmedServers::of(&mail))),
+            // A first login test ran when dail stopped.
+            row(AccountId::from_uuid(uuid::Uuid::from_u128(2)), None),
+        ],
+    };
+    // Without a link there is nothing to hold them.
+    let delta = PersistDelta::LinkDevice(device.clone());
+    store.apply(&delta).unwrap();
+    assert!(Config::load(&path).unwrap().unwrap().remote.is_none());
+    let pin = PersistDelta::Remote(Some(pinned_server()));
+    store.apply(&pin).unwrap();
+    store.apply(&delta).unwrap();
+    // Written again, the server's row keeps the device's part.
+    store.apply(&pin).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("role = \"user\""), "{text}");
+    assert!(text.contains("[[remote.credentials]]"), "{text}");
+    assert!(
+        !text.contains("login") && !text.contains("password ="),
+        "{text}"
+    );
+    let state = ConfigStore::open(&path)
+        .unwrap()
+        .load_snapshot()
+        .unwrap()
+        .unwrap();
+    let link = state.link.as_ref().unwrap();
+    assert_eq!(link.role, device.role);
+    assert!(link.credentials[&mail.id].kept());
+    assert_eq!(link.credentials.len(), 2);
+    let config = Config::load(&path).unwrap().unwrap();
+    assert_eq!(config.remote.unwrap().device(), device);
+    store.apply(&PersistDelta::Remote(None)).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(!text.contains("remote"), "{text}");
+}

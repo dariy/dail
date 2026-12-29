@@ -23,8 +23,9 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
+use crate::account::{Account, Endpoint, SecretRef};
 use crate::command::Command;
 use crate::ctx::Origin;
 use crate::ids::{AccountId, DeviceId, RequestId};
@@ -155,6 +156,176 @@ pub struct LinkState {
     /// `None` until the first connection of this run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device: Option<DeviceId>,
+    /// What this device may do on the server, from the last answer to `hello`; kept across
+    /// restarts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<DeviceRole>,
+    /// The accounts this device keeps a username and a password for (`set_device_credentials`,
+    /// ADR 0017 Amendment 3), or is testing. Neither is ever in the state: the keyring holds
+    /// them.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub credentials: BTreeMap<AccountId, DeviceCredentials>,
+}
+
+/// What a device remembers in the clear of the credentials it keeps for an account (ADR 0017,
+/// Amendment 3).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct DeviceCredentials {
+    /// The keyring entry ([`SecretRef::for_device`]).
+    pub secret: SecretRef,
+    /// The servers they were typed for: they are used for no others. `None` while nothing is
+    /// kept (the first login test runs, or was refused).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirmed: Option<ConfirmedServers>,
+    /// When the login test succeeded, in Unix milliseconds; `None`: the mail server could not be
+    /// reached then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verified_ms: Option<i64>,
+    /// The login test that runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub testing: Option<CredentialTest>,
+    /// The mail server refused what was typed last (or the keyring failed): it is not kept, and
+    /// what was kept before stays.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub refused: bool,
+    /// Why the last login test failed, without the username.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+impl DeviceCredentials {
+    /// Whether the keyring holds credentials for the account.
+    pub const fn kept(&self) -> bool {
+        self.confirmed.is_some()
+    }
+}
+
+/// A login test of `set_device_credentials`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CredentialTest {
+    /// Tells its answer from one of an earlier test.
+    pub attempt: RequestId,
+    /// The servers it logs in to.
+    pub servers: ConfirmedServers,
+}
+
+/// The servers of an account as they were when the user typed its credentials on a device: a dail
+/// server that later names others does not get the password sent there (ADR 0017, Amendment 3).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ConfirmedServers {
+    /// SHA-256 fingerprints of the certificates trusted besides the usual roots
+    /// ([`Account::trusted_certs`]), sorted.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub certs: Vec<String>,
+    /// The IMAP server.
+    pub imap: Endpoint,
+    /// The SMTP server.
+    pub smtp: Endpoint,
+}
+
+impl ConfirmedServers {
+    /// The servers of `account` now.
+    pub fn of(account: &Account) -> Self {
+        let mut certs: Vec<String> = account
+            .trusted_certs
+            .iter()
+            .map(|cert| cert.sha256.clone())
+            .collect();
+        certs.sort_unstable();
+        Self {
+            certs,
+            imap: account.imap.clone(),
+            smtp: account.smtp.clone(),
+        }
+    }
+}
+
+/// What the device itself knows about its link, in `config.toml` under `[remote]`
+/// (`PersistDelta::LinkDevice`): not in `state.redb`, so that a rebuilt store still knows which
+/// keyring entries to delete.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct LinkDevice {
+    /// [`LinkState::role`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<DeviceRole>,
+    /// The keyring entries that exist, or may once the running test ends.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub credentials: Vec<CredentialRow>,
+}
+
+/// One entry of [`LinkDevice::credentials`] (`[[remote.credentials]]`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CredentialRow {
+    /// The account.
+    pub account: AccountId,
+    /// [`DeviceCredentials::verified_ms`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verified_ms: Option<i64>,
+    /// [`DeviceCredentials::secret`].
+    pub secret: SecretRef,
+    /// [`DeviceCredentials::confirmed`]; missing: a first login test ran when dail stopped.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirmed: Option<ConfirmedServers>,
+}
+
+impl LinkDevice {
+    /// The stored part of `link`.
+    pub fn of(link: &LinkState) -> Self {
+        Self {
+            role: link.role,
+            credentials: link
+                .credentials
+                .iter()
+                .filter(|(_, c)| c.kept() || c.testing.is_some())
+                .map(|(account, c)| CredentialRow {
+                    account: *account,
+                    verified_ms: c.verified_ms,
+                    secret: c.secret.clone(),
+                    confirmed: c.confirmed.clone(),
+                })
+                .collect(),
+        }
+    }
+
+    /// Puts it into `state.link`; without a link there is nothing to restore.
+    pub fn apply_to(&self, state: &mut crate::AppState) {
+        if let Some(link) = state.link.as_mut() {
+            link.role = self.role;
+            link.credentials = self
+                .credentials
+                .iter()
+                .map(|row| {
+                    let kept = DeviceCredentials {
+                        secret: row.secret.clone(),
+                        confirmed: row.confirmed.clone(),
+                        verified_ms: row.verified_ms,
+                        testing: None,
+                        refused: false,
+                        error: None,
+                    };
+                    (row.account, kept)
+                })
+                .collect();
+        }
+    }
+}
+
+/// Why the link to the dail server failed (`Event::LinkFailed`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LinkFailure {
+    /// It could not be reached, or anything else that may pass.
+    #[default]
+    Unreachable,
+    /// It answered that it does not know this device (any more): the device was revoked.
+    Revoked,
+}
+
+impl LinkFailure {
+    /// Whether it is the default (left out when serialized).
+    pub const fn is_unreachable(&self) -> bool {
+        matches!(self, Self::Unreachable)
+    }
 }
 
 impl LinkState {

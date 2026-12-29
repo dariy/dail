@@ -54,6 +54,9 @@ pub enum Run {
     Addresses(AccountId),
     /// Remove this account (confirms).
     RemoveAccount(AccountId),
+    /// *Remove from this device…*: the password this device keeps for this account (confirms,
+    /// RES-2).
+    ForgetCredentials(AccountId),
     /// Trust a certificate one of this account's servers offered: picks it (ADR 0016).
     TrustCertificate(AccountId),
     /// Forget a certificate this account trusts: picks it.
@@ -86,6 +89,7 @@ impl Run {
             Self::SendFrom(id) => palette::mailbox_identity(state, *id),
             Self::Addresses(id) => Flow::Addresses(*id),
             Self::RemoveAccount(id) => palette::remove_account(state, *id),
+            Self::ForgetCredentials(id) => palette::forget_credentials(state, *id),
             Self::TrustCertificate(id) => palette::trust_certificate(state, Some(*id)),
             Self::ForgetCertificate(id) => palette::forget_certificate(state, Some(*id)),
             Self::Pair => palette::start_pairing(),
@@ -373,7 +377,8 @@ pub fn mailbox_actions(state: &AppState, id: MailboxId) -> Vec<Entry> {
 
 /// The actions of account `id`, in display order; none if it is unknown: test, the password
 /// form, *Edit servers…* (PAR-5), *Sending addresses…* (PAR-6), *Trust certificate…* while a server offers
-/// one and *Forget certificate…* while it trusts one (ADR 0016), remove (confirms).
+/// one and *Forget certificate…* while it trusts one (ADR 0016), *Remove from this device…* while
+/// this device keeps a password for it (RES-2), remove (confirms).
 pub fn account_actions(state: &AppState, id: AccountId) -> Vec<Entry> {
     let Some(account) = state.accounts.get(&id) else {
         return Vec::new();
@@ -417,6 +422,14 @@ pub fn account_actions(state: &AppState, id: AccountId) -> Vec<Entry> {
         ),
     ];
     out.extend(certs);
+    if crate::device_login::held(state, id) {
+        out.push(entry(
+            Key::RemoveFromDevice,
+            Icon::Delete,
+            Run::ForgetCredentials(id),
+            false,
+        ));
+    }
     out.push(entry(
         Key::RemoveDots,
         Icon::Delete,

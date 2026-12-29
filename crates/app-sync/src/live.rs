@@ -15,6 +15,7 @@ use parking_lot::Mutex;
 
 use crate::backend::{Backend, BoxFuture};
 use crate::clock::{Clock, SystemClock};
+use crate::device_login::DeviceLogin;
 use crate::error::SyncError;
 use crate::fulltext::IndexQueue;
 use crate::imap::{self, ImapConnector, ImapSession};
@@ -642,11 +643,11 @@ impl LiveBackend {
                 trusted,
             } => {
                 let result = match self.password(secret).await {
-                    Ok(password) => {
-                        self.verifier
-                            .verify(&login, &password, &imap, &smtp, &trusted)
-                            .await
-                    }
+                    Ok(password) => self
+                        .verifier
+                        .verify(&login, &password, &imap, &smtp, &trusted)
+                        .await
+                        .map_err(|err| err.text),
                     Err(err) => Err(err),
                 };
                 Ok(vec![match result {
@@ -1219,6 +1220,46 @@ impl LiveBackend {
                     self.with_secrets(move |store| store.delete(&secret))
                         .await?;
                 }
+                Ok(Vec::new())
+            }
+            Effect::StoreDeviceCredentials {
+                account,
+                attempt,
+                email,
+                login,
+                password,
+                imap,
+                smtp,
+                trusted,
+                secret,
+            } => {
+                let entry = secret.clone();
+                let kept = match login {
+                    Some(_) => None,
+                    None => self.with_secrets(move |store| store.get(&entry)).await?,
+                };
+                let credentials =
+                    DeviceLogin::typed(login.as_ref(), password, kept.as_ref(), &email);
+                let tested = self
+                    .verifier
+                    .verify(
+                        &credentials.login,
+                        &credentials.password,
+                        &imap,
+                        &smtp,
+                        &trusted,
+                    )
+                    .await;
+                if !tested.as_ref().is_err_and(|err| err.refused) {
+                    let value = credentials.to_secret()?;
+                    self.with_secrets(move |store| store.set(&secret, &value))
+                        .await?;
+                }
+                Ok(vec![credentials.event(account, attempt, &email, tested)])
+            }
+            Effect::ForgetDeviceCredentials { secret, .. } => {
+                self.with_secrets(move |store| store.delete(&secret))
+                    .await?;
                 Ok(Vec::new())
             }
             // A lane handles them when queued (ADR 0018, FLOW-18); run without a lane, they have

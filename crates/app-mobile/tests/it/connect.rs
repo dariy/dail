@@ -227,6 +227,7 @@ fn an_unreachable_server_fails_and_can_be_tried_again() {
     phone.tap(button(&address, "Connect"));
     phone.ingest(Event::LinkFailed {
         error: "connection refused".into(),
+        reason: app_core::LinkFailure::Unreachable,
     });
     advance(app_front::connect::GRACE_MS);
     phone.event(UiEvent::Tick);

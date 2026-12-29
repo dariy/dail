@@ -1060,6 +1060,30 @@ pub enum Command {
         #[serde(default)]
         confirm: bool,
     },
+    /// On a device of a dail server (ADR 0017): keep a username and a password for one of its
+    /// accounts on this device, to reach the mail servers from here while the dail server is
+    /// away. The login is tested once from this device: a refused one keeps nothing (what was
+    /// kept before stays); if the mail server can't be reached it is kept untested. The result
+    /// arrives in `link.credentials`. The keyring of this device holds both; they never go to
+    /// the dail server. Only on a device paired as `user`. Not undoable. Only the user can do
+    /// this; agents (MCP) get `error_008_origin_not_allowed`.
+    SetDeviceCredentials {
+        /// The account.
+        account: AccountId,
+        /// The username. Missing: the one this device keeps for the account already, else the
+        /// email address. Write-only: never echoed.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        login: Option<Secret>,
+        /// The password or App Password. Write-only: never echoed.
+        password: Secret,
+    },
+    /// Delete the username and password this device keeps for an account
+    /// (`set_device_credentials`). The dail server's own stay. Not undoable. Only the user can do
+    /// this; agents (MCP) get `error_008_origin_not_allowed`.
+    ForgetDeviceCredentials {
+        /// The account.
+        account: AccountId,
+    },
     /// Queue again the commands the dail server refused when they were replayed after an
     /// offline period (`link.rejected`), at the end of the offline queue, to be sent on the next
     /// connection. Not undoable.
@@ -1496,6 +1520,8 @@ impl Command {
             | Self::ConnectServer { .. }
             | Self::TrustServer { .. }
             | Self::DisconnectServer { .. }
+            | Self::SetDeviceCredentials { .. }
+            | Self::ForgetDeviceCredentials { .. }
             | Self::RetryOffline {}
             | Self::DismissOfflineRejection { .. } => None,
         }
@@ -1620,6 +1646,8 @@ impl Command {
             Self::ConnectServer { .. } => CommandName::ConnectServer,
             Self::TrustServer { .. } => CommandName::TrustServer,
             Self::DisconnectServer { .. } => CommandName::DisconnectServer,
+            Self::SetDeviceCredentials { .. } => CommandName::SetDeviceCredentials,
+            Self::ForgetDeviceCredentials { .. } => CommandName::ForgetDeviceCredentials,
             Self::RetryOffline {} => CommandName::RetryOffline,
             Self::DismissOfflineRejection { .. } => CommandName::DismissOfflineRejection,
         }

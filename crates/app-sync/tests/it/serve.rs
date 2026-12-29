@@ -474,7 +474,7 @@ async fn devices_submit_only_as_their_role_allows() {
     }
     assert_eq!(fx.session.state().settings.poll_secs, 120);
     let receipt = agent
-        .submit(&Command::GetSettings {}, Origin::Mcp, request_id(2), 2)
+        .submit(&Command::ListRules {}, Origin::Mcp, request_id(2), 2)
         .await
         .unwrap();
     assert!(receipt.is_ok(), "{receipt:?}");
@@ -497,7 +497,7 @@ async fn devices_submit_only_as_their_role_allows() {
     let (agent, _) = fx.device(DeviceRole::Agent).await;
     let receipt = agent
         .submit(
-            &Command::GetSettings {},
+            &Command::ListRules {},
             Origin::McpAllowSend,
             request_id(5),
             5,
@@ -868,8 +868,8 @@ impl app_sync::AccountVerifier for NoVerifier {
         _imap: &'a app_core::Endpoint,
         _smtp: &'a app_core::Endpoint,
         _trusted: &'a [String],
-    ) -> BoxFuture<'a, Result<(), String>> {
-        Box::pin(async { Err("not used".to_owned()) })
+    ) -> BoxFuture<'a, Result<(), app_sync::LoginError>> {
+        Box::pin(async { Err("not used".to_owned().into()) })
     }
 }
 

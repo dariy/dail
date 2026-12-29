@@ -24,6 +24,7 @@ use app_core::{
     AccountId, AccountStatus, AppState, Command, CommandName, Endpoint, ProviderPreset, Secret,
 };
 use app_front::connect::{Availability, availability};
+use app_front::device_login::{Keep, View};
 use app_front::i18n::{self, Key};
 use app_front::text::clean;
 
@@ -90,6 +91,8 @@ pub(super) enum SetupAct {
     Sync,
     /// Open Google's App Password page in the browser (STORE-12).
     AppPasswords,
+    /// *Keep it on this device too* after the dail server accepted a new password.
+    Keep,
     /// *Edit again* after a failed test of *Edit servers*.
     EditAgain,
     /// Edit this address of *Sending addresses*.
@@ -126,6 +129,8 @@ pub(super) struct Setup {
     servers: Option<app_front::servers::Form>,
     /// *Sending addresses*: the form.
     addresses: Option<app_front::identities::Form>,
+    /// *Keep it on this device too*, after a password was changed (RES-2).
+    keep: Option<Keep>,
 }
 
 impl std::fmt::Debug for Setup {
@@ -158,6 +163,7 @@ impl Setup {
             lookup_error: None,
             servers: None,
             addresses: None,
+            keep: None,
         }
     }
 
@@ -292,10 +298,9 @@ impl Setup {
     fn submit(&mut self) -> Option<Command> {
         if self.existing {
             let id = self.account?;
-            return Some(Command::SetPassword {
-                id,
-                password: self.take_password(),
-            });
+            let password = self.take_password();
+            self.keep = Some(Keep::new(id, password.clone()));
+            return Some(Command::SetPassword { id, password });
         }
         let custom = self.preset == ProviderPreset::Custom;
         let imap = custom
@@ -465,6 +470,10 @@ impl Setup {
                     self.error = None;
                     self.step = Step::Test;
                 }
+            }
+            SetupAct::Keep => {
+                let cmd = self.keep.as_mut().and_then(Keep::command);
+                out.extend(cmd.map(Request::user));
             }
             SetupAct::Retry => {
                 if !self.existing
@@ -850,6 +859,29 @@ impl Mobile {
             Step::Test => match setup.status(state) {
                 (1, _) => {
                     note = Some(i18n::s(Key::ConnectedLogin).to_owned());
+                    match setup.keep.as_ref().and_then(|keep| keep.view(state)) {
+                        None => {}
+                        Some(View::Offer) => {
+                            note = Some(i18n::s(Key::KeepOnDeviceHint).to_owned());
+                            actions.push(
+                                self.setup_button(i18n::s(Key::KeepOnDevice), SetupAct::Keep),
+                            );
+                        }
+                        Some(View::Testing) => {
+                            busy = true;
+                            note = Some(clean(&i18n::f(
+                                Key::SigningIn,
+                                &[("email", setup.email.trim())],
+                            )));
+                        }
+                        Some(View::Kept) => note = Some(i18n::s(Key::KeptOnDevice).to_owned()),
+                        Some(View::Failed(failure)) => {
+                            error = Some(clean(&i18n::f(
+                                Key::LoginFailedColon,
+                                &[("error", &failure)],
+                            )));
+                        }
+                    }
                     actions.push(self.setup_button(i18n::s(Key::SyncNow), SetupAct::Sync));
                 }
                 (2, failure) => {

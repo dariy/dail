@@ -250,6 +250,7 @@ fn a_wrong_code_fails_and_another_one_can_be_tried() {
     rig.run(&mut flow, cmd);
     rig.ingest(Event::LinkFailed {
         error: "the server refused the pairing code".into(),
+        reason: app_core::LinkFailure::Unreachable,
     });
     flow.sync(rig.state(), NOW);
     let Stage::Failed { error, retry } = flow.stage().clone() else {
@@ -274,6 +275,7 @@ fn a_wrong_code_fails_and_another_one_can_be_tried() {
     let reply = rig.dispatch(cmd);
     rig.ingest(Event::LinkFailed {
         error: "the server refused the pairing code".into(),
+        reason: app_core::LinkFailure::Unreachable,
     });
     flow.accept(reply.as_ref().map_err(Clone::clone), NOW);
     flow.sync(rig.state(), NOW);
@@ -308,6 +310,7 @@ fn an_unreachable_server_can_be_tried_again() {
     rig.run(&mut flow, cmd);
     rig.ingest(Event::LinkFailed {
         error: "connect failed: connection refused".into(),
+        reason: app_core::LinkFailure::Unreachable,
     });
     flow.sync(rig.state(), NOW);
     let Stage::Failed { error, retry } = flow.stage().clone() else {

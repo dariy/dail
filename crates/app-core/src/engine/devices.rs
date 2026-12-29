@@ -184,12 +184,19 @@ impl Engine {
     pub(super) fn ingest_link_identified(
         &mut self,
         device: DeviceId,
+        role: Option<DeviceRole>,
         receipt: CommandReceipt,
     ) -> Outcome {
         match self.state.link.as_mut() {
             Some(link) => {
                 link.device = Some(device);
-                Outcome::new(receipt.affecting(EntityRef::Link))
+                let known = role.is_none() || link.role == role;
+                link.role = role.or(link.role);
+                let mut outcome = Outcome::new(receipt.affecting(EntityRef::Link));
+                if !known {
+                    outcome.effects.extend(self.persist_link_device());
+                }
+                outcome
             }
             None => Outcome::new(receipt.with_data(json!({ "ignored": true }))),
         }

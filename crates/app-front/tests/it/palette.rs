@@ -230,7 +230,13 @@ fn with_server(mut state: AppState) -> AppState {
         accounts: app_core::AccountScope::All,
     };
     state.devices.insert(device.id, device);
+    // This device keeps a password for the first account (RES-2).
+    let credentials = support::keeps_credentials(state.clone())
+        .link
+        .unwrap()
+        .credentials;
     state.link = Some(app_core::LinkState {
+        credentials,
         server: Some(app_core::ServerEndpoint {
             host: "home.example".into(),
             port: 7443,

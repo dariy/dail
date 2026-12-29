@@ -263,6 +263,15 @@ pub struct AccountPasswordArgs {
     /// Read the password from the first line of stdin instead of prompting.
     #[arg(long)]
     pub password_stdin: bool,
+    /// On a device of a dail server: keep the password on this device, to work while the server
+    /// is away (`set_device_credentials`), instead of changing the server's. It never goes to
+    /// the server.
+    #[arg(long)]
+    pub this_device: bool,
+    /// The username to keep with it. Default: the one this device keeps already, else the email
+    /// address.
+    #[arg(long, requires = "this_device")]
+    pub login: Option<String>,
 }
 
 #[derive(Debug, Args)]

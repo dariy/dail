@@ -410,6 +410,7 @@ fn a_linked_device_learns_its_id_from_hello() {
         .ingest(
             Event::LinkIdentified {
                 device: device_id(1),
+                role: None,
             },
             &ctx(1),
         )
@@ -428,6 +429,7 @@ fn a_linked_device_learns_its_id_from_hello() {
         .ingest(
             Event::LinkIdentified {
                 device: device_id(1),
+                role: None,
             },
             &ctx(3),
         )

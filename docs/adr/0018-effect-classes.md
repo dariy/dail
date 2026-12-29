@@ -108,6 +108,8 @@ watches do today.
 | `probe_server` | lookup | interactive | no |
 | `pair_with_server` | lookup | interactive | no |
 | `disconnect_server` | lookup | soon | no |
+| `store_device_credentials` (RES-2) | account | interactive | no: forgetting comes after a test that runs |
+| `forget_device_credentials` (RES-2) | account | soon | no |
 | `drop_preloads` (new) | account | interactive | handled when queued (below) |
 
 Nothing passes on the lookup and update lanes, so their classes only document intent there. They matter on the

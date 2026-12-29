@@ -27,6 +27,7 @@ use app_core::{
     AccountId, AccountStatus, AppState, Command, CommandName, Endpoint, ProviderPreset, Secret,
 };
 use app_front::connect::{Availability, ConnectFlow, Retry, Stage as Connect, availability};
+use app_front::device_login::{Keep, View};
 use app_front::i18n::Key;
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -108,6 +109,8 @@ pub struct Setup {
     addresses: Option<app_front::identities::Form>,
     /// The signature being edited.
     signature: TextArea<'static>,
+    /// *Keep it on this device too*, after a password was changed (RES-2).
+    keep: Option<Keep>,
 }
 
 impl Default for Setup {
@@ -125,6 +128,7 @@ impl Default for Setup {
             servers: None,
             addresses: None,
             signature: TextArea::default(),
+            keep: None,
         }
     }
 }
@@ -572,13 +576,14 @@ impl Setup {
     /// `set_password` for an existing account, else `add_account`.
     fn submit_password(&mut self) -> Request {
         match (self.existing, self.account) {
-            (true, Some(id)) => Request {
-                purpose: Purpose::Setup,
-                cmd: Command::SetPassword {
-                    id,
-                    password: Secret::new(std::mem::take(&mut self.password)),
-                },
-            },
+            (true, Some(id)) => {
+                let password = Secret::new(std::mem::take(&mut self.password));
+                self.keep = Some(Keep::new(id, password.clone()));
+                Request {
+                    purpose: Purpose::Setup,
+                    cmd: Command::SetPassword { id, password },
+                }
+            }
             _ => self.add_account(),
         }
     }
@@ -814,6 +819,11 @@ impl Setup {
                     .and_then(|id| state.accounts.get(&id))
                     .map(|a| &a.status);
                 match (status, key.code, self.account) {
+                    (Some(AccountStatus::Verified { .. }), KeyCode::Char('k'), _) => {
+                        let offered = |keep: &&mut Keep| keep.view(state) == Some(View::Offer);
+                        let cmd = self.keep.as_mut().filter(offered).and_then(Keep::command);
+                        out.requests.extend(cmd.map(Request::user));
+                    }
                     (Some(AccountStatus::Verified { .. }), KeyCode::Enter, Some(id)) => {
                         out.requests
                             .push(Request::user(Command::SyncNow { account: Some(id) }));
@@ -1141,7 +1151,29 @@ impl Setup {
                 match status {
                     Some(AccountStatus::Verified { .. }) => {
                         lines.push((s(Key::ConnectedCap).to_owned(), bold()));
-                        s(Key::SyncCloseFooter)
+                        let keep = self.keep.as_ref().and_then(|keep| keep.view(state));
+                        let footer = if keep == Some(View::Offer) {
+                            s(Key::KeepFooter)
+                        } else {
+                            s(Key::SyncCloseFooter)
+                        };
+                        match keep {
+                            None => {}
+                            Some(View::Offer) => {
+                                lines.push((s(Key::KeepOnDeviceHint).to_owned(), dim()));
+                            }
+                            Some(View::Testing) => {
+                                lines.push((s(Key::TestingLogin).to_owned(), dim()));
+                            }
+                            Some(View::Kept) => {
+                                lines.push((s(Key::KeptOnDevice).to_owned(), bold()));
+                            }
+                            Some(View::Failed(error)) => {
+                                lines.push((s(Key::LoginFailedCap).to_owned(), bold()));
+                                lines.push((clean(&error), Style::default()));
+                            }
+                        }
+                        footer
                     }
                     Some(AccountStatus::Failed { error, .. }) => {
                         lines.push((s(Key::LoginFailedCap).to_owned(), bold()));

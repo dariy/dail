@@ -203,6 +203,8 @@ impl MemoryBackend {
                 | Effect::RevokeDevice { .. }
                 | Effect::SetDeviceAccounts { .. }
                 | Effect::DisconnectServer { .. }
+                | Effect::StoreDeviceCredentials { .. }
+                | Effect::ForgetDeviceCredentials { .. }
         );
         if networked && *self.offline.lock() {
             return Err(SyncError::Effect {
@@ -657,10 +659,12 @@ impl MemoryBackend {
                 vec![Event::LinkFailed {
                     error: "the server's certificate does not match the pinned fingerprint"
                         .to_owned(),
+                    reason: app_core::LinkFailure::Unreachable,
                 }]
             } else if !app_core::link::is_pairing_code(code.expose()) {
                 vec![Event::LinkFailed {
                     error: "the server refused the pairing code".to_owned(),
+                    reason: app_core::LinkFailure::Unreachable,
                 }]
             } else {
                 self.keyring
@@ -677,6 +681,36 @@ impl MemoryBackend {
                 if let Some(secret) = secret {
                     self.keyring.lock().remove(&secret);
                 }
+                Ok(Vec::new())
+            }
+            Effect::StoreDeviceCredentials {
+                account,
+                attempt,
+                email,
+                login,
+                password,
+                secret,
+                ..
+            } => {
+                let kept = self.keyring.lock().get(&secret).cloned();
+                let credentials =
+                    app_sync::DeviceLogin::typed(login.as_ref(), password, kept.as_ref(), &email);
+                let tested = if *self.offline.lock() {
+                    Err("connect failed: network is unreachable".to_owned().into())
+                } else {
+                    self.accepts(&credentials.login, &credentials.password)
+                        .map_err(|text| app_sync::LoginError {
+                            refused: true,
+                            text,
+                        })
+                };
+                if !tested.as_ref().is_err_and(|err| err.refused) {
+                    self.keyring.lock().insert(secret, credentials.to_secret()?);
+                }
+                Ok(vec![credentials.event(account, attempt, &email, tested)])
+            }
+            Effect::ForgetDeviceCredentials { secret, .. } => {
+                self.keyring.lock().remove(&secret);
                 Ok(Vec::new())
             }
             Effect::DropPreloads { .. } | Effect::PromoteEnvelopes { .. } => Ok(Vec::new()),
@@ -1330,6 +1364,11 @@ impl MemoryBackend {
                 secret.service, secret.user
             ));
         };
+        self.accepts(login, &password)
+    }
+
+    /// Whether the fake servers accept `login` with `password`.
+    fn accepts(&self, login: &str, password: &Secret) -> Result<(), String> {
         let server = self.server.lock();
         let account = server
             .account(login)

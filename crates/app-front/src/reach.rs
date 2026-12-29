@@ -217,6 +217,14 @@ const fn row(name: CommandName) -> Row {
         // and the phone's Accounts settings) and *Revoke…* (`actions::device_actions`, the
         // Devices settings) open the palette's confirmation.
         N::DisconnectServer | N::RevokeDevice => Row(F, F, F),
+        // *Keep it on this device too* after *Change the password*, on every front end, for an
+        // account this device keeps a password for already (RES-2). The first one is typed in
+        // RES-5's form; until then only the CLI takes it (`dail account password --this-device`),
+        // and the palette, where no password is typed, does not offer it.
+        N::SetDeviceCredentials => Row(C, C, C),
+        // *Remove from this device…* among the account's actions, a row under it on the TUI, a
+        // link on the phone (RES-2).
+        N::ForgetDeviceCredentials => Row(F, F, F),
         // The Devices settings draw `state.devices` without running the query.
         N::ListDevices => Row(P, P, P),
         // A device's account scope (SRV-17, `scope::device_checklist` and `own_checklist`): a

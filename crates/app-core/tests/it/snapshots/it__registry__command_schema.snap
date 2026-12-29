@@ -4475,6 +4475,72 @@ expression: command_schema()
       "type": "object"
     },
     {
+      "description": "On a device of a dail server (ADR 0017): keep a username and a password for one of its\naccounts on this device, to reach the mail servers from here while the dail server is\naway. The login is tested once from this device: a refused one keeps nothing (what was\nkept before stays); if the mail server can't be reached it is kept untested. The result\narrives in `link.credentials`. The keyring of this device holds both; they never go to\nthe dail server. Only on a device paired as `user`. Not undoable. Only the user can do\nthis; agents (MCP) get `error_008_origin_not_allowed`.",
+      "properties": {
+        "args": {
+          "properties": {
+            "account": {
+              "$ref": "#/$defs/AccountId",
+              "description": "The account."
+            },
+            "login": {
+              "description": "The username. Missing: the one this device keeps for the account already, else the\nemail address. Write-only: never echoed.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "writeOnly": true
+            },
+            "password": {
+              "description": "The password or App Password. Write-only: never echoed.",
+              "type": "string",
+              "writeOnly": true
+            }
+          },
+          "required": [
+            "account",
+            "password"
+          ],
+          "type": "object"
+        },
+        "cmd": {
+          "const": "set_device_credentials",
+          "type": "string"
+        }
+      },
+      "required": [
+        "cmd",
+        "args"
+      ],
+      "type": "object"
+    },
+    {
+      "description": "Delete the username and password this device keeps for an account\n(`set_device_credentials`). The dail server's own stay. Not undoable. Only the user can do\nthis; agents (MCP) get `error_008_origin_not_allowed`.",
+      "properties": {
+        "args": {
+          "properties": {
+            "account": {
+              "$ref": "#/$defs/AccountId",
+              "description": "The account."
+            }
+          },
+          "required": [
+            "account"
+          ],
+          "type": "object"
+        },
+        "cmd": {
+          "const": "forget_device_credentials",
+          "type": "string"
+        }
+      },
+      "required": [
+        "cmd",
+        "args"
+      ],
+      "type": "object"
+    },
+    {
       "description": "Queue again the commands the dail server refused when they were replayed after an\noffline period (`link.rejected`), at the end of the offline queue, to be sent on the next\nconnection. Not undoable.",
       "properties": {
         "args": {

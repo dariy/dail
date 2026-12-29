@@ -666,12 +666,14 @@ impl StatusState {
             cert_offers: _,
             serve_error: _,
             serve: _,
+            revoked_by,
         } = device;
         self.persist_error.clone_from(persist_error);
         self.compaction.clone_from(compaction);
         self.saves.clone_from(saves);
         self.quarantined.clone_from(quarantined);
         self.metered = *metered;
+        self.revoked_by.clone_from(revoked_by);
     }
 }
 
@@ -683,6 +685,11 @@ pub struct StatusState {
     /// The last failure to store or delete a password in the OS keyring, if it has not been
     /// resolved since.
     pub keyring_error: Option<String>,
+    /// The dail server (`host:port`) that revoked this device (ADR 0017): the profile is a plain
+    /// one again, its mirrored mail and the credentials kept here are deleted. Until the profile
+    /// is linked again or gets an account of its own; not stored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revoked_by: Option<String>,
     /// Sync progress and health per account.
     pub sync: IndexMap<AccountId, SyncStatus>,
     /// When the next INBOX poll is due, in Unix milliseconds (`None`: not polling; `sync_now`

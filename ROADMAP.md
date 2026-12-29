@@ -1597,10 +1597,16 @@ is accepted (2026-12-28). All new text ships in the 8 languages.
   (`hello.features`). No migration step: the field is optional, so older profiles open unchanged; golden profile
   `v0.1.17-login`. Tests: `app-core/tests/it/scoped.rs`, `accounts.rs`, `app-testkit/tests/it/remote_accounts.rs`;
   replay `account_login.jsonl`. ARCHITECTURE §4)*
-- [ ] RES-2 (M) [core][sync][front]: `set_device_credentials` and `forget_device_credentials` (`UserOnly`,
+- [x] RES-2 (M) [core][sync][front]: `set_device_credentials` and `forget_device_credentials` (`UserOnly`,
   `Placement::Client`, never on the wire: a test), stored in the device's `SecretStore`, one test login on entry;
   `set_password` from a device offers to keep the new password too; a revoked device or an account leaving its scope
-  deletes them; agent access, reach, actions; a replay fixture
+  deletes them; agent access, reach, actions; a replay fixture *(core `engine/credentials.rs`, keyring entry
+  `device/<link>/<account>` holding both; a refused login keeps nothing, a mail server that is away keeps them untested;
+  `ERR215` keeps device-only commands off the link; a revoked device forgets the whole link (`ERR216`,
+  `status.revoked_by`). Reach: *Remove from this device…* and, after *Change the password*, *Keep it on this device
+  too* on every front end; the first credentials only through `dail account password --this-device` until RES-5's form.
+  Tests: `app-core/tests/it/credentials.rs`, `app-testkit/tests/it/device_credentials.rs`; replay
+  `device_credentials.jsonl`. ARCHITECTURE §4)*
 - [ ] RES-3 (M) [core]: direct mode per account: lifted from mirror mode when the device holds credentials and the link
   has been offline for the grace period; sync from the mirrored cursors; rules on fetch; the offline queue's entries of
   direct accounts run directly and leave it; rule, account and device commands queued or refused as offline; *send

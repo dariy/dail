@@ -241,7 +241,9 @@ impl ImapConnector for FakeImap {
                 Arc::clone(&self.changes),
                 Arc::clone(&self.hold),
             ));
-            greet_and_login(Box::new(client), login, password, "fake").await
+            greet_and_login(Box::new(client), login, password, "fake")
+                .await
+                .map_err(|err| err.text)
         })
     }
 }

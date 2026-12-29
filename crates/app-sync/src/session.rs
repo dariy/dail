@@ -711,7 +711,10 @@ fn lane(effect: &Effect) -> Lane {
         | Effect::WatchMailbox { account, .. }
         // The lane of the fetches they drop or raise (ADR 0018, FLOW-18).
         | Effect::DropPreloads { account, .. }
-        | Effect::PromoteEnvelopes { account, .. } => Lane::Account(*account),
+        | Effect::PromoteEnvelopes { account, .. }
+        // In order, so that forgetting comes after a test that runs (RES-2).
+        | Effect::StoreDeviceCredentials { account, .. }
+        | Effect::ForgetDeviceCredentials { account, .. } => Lane::Account(*account),
         Effect::PersistState { .. }
         | Effect::ScheduleTick { .. }
         | Effect::InspectAttachment { .. }

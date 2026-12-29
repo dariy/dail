@@ -994,3 +994,37 @@ fn sending_addresses_are_listed_edited_and_removed() {
     phone.event(UiEvent::Back);
     assert!(phone.frame().setup.is_none(), "closed");
 }
+
+/// RES-2: once the dail server accepted a new password, a phone that keeps the old one offers to
+/// keep the new one too; *Remove from this device…* is among the account's links.
+#[test]
+fn a_new_password_can_be_kept_on_this_phone_too() {
+    let state = crate::support::keeps_credentials(crate::support::synced_state());
+    let id = *state.accounts.keys().next().unwrap();
+    let mut phone = Phone::new(state, 360, 800);
+    let page = page(&mut phone, SettingsSection::Accounts);
+    button(&page, "Remove from this device…");
+    phone.tap(button(&page, "Password"));
+    phone.event(UiEvent::Text {
+        field: Field::Password,
+        text: "new secret".to_owned(),
+    });
+    let sheet = phone.frame().setup.unwrap();
+    phone.tap(sheet_button(&sheet, "Save and test"));
+    phone.ingest(Event::AccountVerified { account: id });
+    let sheet = phone.frame().setup.unwrap();
+    assert!(!format!("{sheet:?}").contains("new secret"));
+    let sent = phone.tap(sheet_button(&sheet, "Keep it on this device too"));
+    assert!(
+        matches!(
+            &sent[..],
+            [Command::SetDeviceCredentials { account, login: None, password }]
+                if *account == id && password.expose() == "new secret"
+        ),
+        "{sent:?}"
+    );
+    let sheet = phone.frame().setup.unwrap();
+    assert!(sheet.busy, "this phone tests the login");
+    let labels: Vec<&str> = sheet.actions.iter().map(|b| b.label.as_str()).collect();
+    assert_eq!(labels, ["Sync now"]);
+}

@@ -220,3 +220,35 @@ pub fn wait_for_notice(bridge: &Bridge) -> Vec<String> {
         std::thread::sleep(Duration::from_millis(5));
     }
 }
+
+/// `state` as a paired device of a dail server that keeps a password for its first account.
+pub(crate) fn keeps_credentials(mut state: app_core::AppState) -> app_core::AppState {
+    let account = state.accounts.values().next().unwrap();
+    let token = app_core::SecretRef::for_server(
+        app_core::IdGen::new(70)
+            .next_id::<app_core::RequestId>()
+            .as_uuid(),
+    );
+    let kept = app_core::DeviceCredentials {
+        secret: app_core::SecretRef::for_device(&token, account.id),
+        confirmed: Some(app_core::ConfirmedServers::of(account)),
+        verified_ms: Some(1),
+        testing: None,
+        refused: false,
+        error: None,
+    };
+    state.link = Some(app_core::LinkState {
+        status: app_core::LinkStatus::Online,
+        server: Some(app_core::ServerEndpoint {
+            host: "home.example".into(),
+            port: 7443,
+            fingerprint: Some("ab".repeat(32)),
+            token: Some(token),
+            ..app_core::ServerEndpoint::default()
+        }),
+        role: Some(app_core::DeviceRole::User),
+        credentials: [(account.id, kept)].into_iter().collect(),
+        ..app_core::LinkState::default()
+    });
+    state
+}

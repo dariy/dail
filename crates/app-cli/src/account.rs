@@ -66,6 +66,34 @@ pub async fn password(global: &GlobalArgs, args: &AccountPasswordArgs) -> anyhow
         bail!("no account {}", args.email);
     };
     let password = prompt_password(&args.email, args.password_stdin)?;
+    if args.this_device {
+        let cmd = Command::SetDeviceCredentials {
+            account: id,
+            login: args.login.clone().map(Secret::new),
+            password,
+        };
+        let set = session.submit(cmd, Origin::Cli).await?;
+        emit(
+            global.pretty,
+            &result_json(Some("set_device_credentials"), None, &set),
+        )?;
+        if set.is_ok() {
+            session.flush().await?;
+        }
+        let state = session.state().await?;
+        let kept = state.link.as_ref().and_then(|l| l.credentials.get(&id));
+        let ok = set.is_ok() && kept.is_some_and(|c| c.kept() && !c.refused);
+        emit(
+            global.pretty,
+            &json!({ "ok": ok, "name": "device_credentials", "id": id, "credentials": kept }),
+        )?;
+        front.close().await?;
+        return Ok(if ok {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        });
+    }
     let set = session
         .submit(Command::SetPassword { id, password }, Origin::Cli)
         .await?;

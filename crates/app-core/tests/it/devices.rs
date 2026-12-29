@@ -818,6 +818,7 @@ fn trust_server_pins_the_fingerprint_and_pairs() {
         4,
         Event::LinkFailed {
             error: "refused".into(),
+            reason: app_core::LinkFailure::Unreachable,
         },
     );
     let link = engine.state().link.as_ref().unwrap();
@@ -1001,6 +1002,7 @@ fn disconnect_server_forgets_the_link_and_the_mirror() {
         8,
         Event::LinkFailed {
             error: "locked".into(),
+            reason: app_core::LinkFailure::Unreachable,
         },
     );
     assert_eq!(
@@ -1184,6 +1186,7 @@ fn a_failed_pairing_can_be_retried_with_a_new_code() {
         4,
         Event::LinkFailed {
             error: "the server refused the pairing code".into(),
+            reason: app_core::LinkFailure::Unreachable,
         },
     );
     let state = engine.state().clone();

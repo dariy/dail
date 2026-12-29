@@ -464,6 +464,19 @@ impl SecretRef {
             user: format!("server/{link}"),
         }
     }
+
+    /// The keyring entry of the username and password a device keeps for `account` (ADR 0017,
+    /// Amendment 3), under the link of its device `token` ([`SecretRef::for_server`]). Never the
+    /// mirrored [`Account::secret`]: that names the *server's* entry, and a server and a device
+    /// profile on one machine share a keyring. Two device profiles have two links, so they
+    /// never share an entry either.
+    pub fn for_device(token: &Self, account: AccountId) -> Self {
+        let link = token.user.strip_prefix("server/").unwrap_or(&token.user);
+        Self {
+            service: "dail".to_owned(),
+            user: format!("device/{link}/{account}"),
+        }
+    }
 }
 
 /// A password in transit from a front-end to the keyring.

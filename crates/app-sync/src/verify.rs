@@ -18,6 +18,32 @@ use crate::imap::{self, address};
 /// Default limit for one protocol check (connect + TLS + login).
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// Why a login did not work.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoginError {
+    /// The server answered that it does not accept the username and password. `false`: it could
+    /// not be reached, or anything else that may pass.
+    pub refused: bool,
+    /// Diagnostic; never contains the password.
+    pub text: String,
+}
+
+impl fmt::Display for LoginError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.text)
+    }
+}
+
+/// A failure before the login: the server did not judge it.
+impl From<String> for LoginError {
+    fn from(text: String) -> Self {
+        Self {
+            refused: false,
+            text,
+        }
+    }
+}
+
 /// Checks that a login works on an account's servers.
 pub trait AccountVerifier: Send + Sync + 'static {
     /// `Ok(())` if IMAP LOGIN and SMTP AUTH both succeed; otherwise a diagnostic that never
@@ -29,7 +55,7 @@ pub trait AccountVerifier: Send + Sync + 'static {
         imap: &'a Endpoint,
         smtp: &'a Endpoint,
         trusted: &'a [String],
-    ) -> BoxFuture<'a, Result<(), String>>;
+    ) -> BoxFuture<'a, Result<(), LoginError>>;
 }
 
 /// Verifies against the real servers.
@@ -72,12 +98,12 @@ impl NetVerifier {
         login: &str,
         password: &Secret,
         trusted: &[String],
-    ) -> Result<(), String> {
+    ) -> Result<(), LoginError> {
         let tls = imap::config_for(self.tls.as_ref(), endpoint, trusted)?;
         let check = imap_login(&tls, endpoint, login, password);
         match tokio::time::timeout(self.timeout, check).await {
             Ok(result) => result,
-            Err(_) => Err(format!("IMAP {}: timed out", address(endpoint))),
+            Err(_) => Err(format!("IMAP {}: timed out", address(endpoint)).into()),
         }
     }
 
@@ -88,11 +114,11 @@ impl NetVerifier {
         login: &str,
         password: &Secret,
         trusted: &[String],
-    ) -> Result<(), String> {
+    ) -> Result<(), LoginError> {
         let check = smtp_auth(endpoint, login, password, trusted);
         match tokio::time::timeout(self.timeout, check).await {
             Ok(result) => result,
-            Err(_) => Err(format!("SMTP {}: timed out", address(endpoint))),
+            Err(_) => Err(format!("SMTP {}: timed out", address(endpoint)).into()),
         }
     }
 }
@@ -105,7 +131,7 @@ impl AccountVerifier for NetVerifier {
         imap: &'a Endpoint,
         smtp: &'a Endpoint,
         trusted: &'a [String],
-    ) -> BoxFuture<'a, Result<(), String>> {
+    ) -> BoxFuture<'a, Result<(), LoginError>> {
         Box::pin(async move {
             let (imap, smtp) = tokio::join!(
                 self.verify_imap(imap, login, password, trusted),
@@ -114,7 +140,10 @@ impl AccountVerifier for NetVerifier {
             match (imap, smtp) {
                 (Ok(()), Ok(())) => Ok(()),
                 (Err(err), Ok(())) | (Ok(()), Err(err)) => Err(err),
-                (Err(imap), Err(smtp)) => Err(format!("{imap}; {smtp}")),
+                (Err(imap), Err(smtp)) => Err(LoginError {
+                    refused: imap.refused || smtp.refused,
+                    text: format!("{imap}; {smtp}"),
+                }),
             }
         })
     }
@@ -125,7 +154,7 @@ async fn imap_login(
     endpoint: &Endpoint,
     login: &str,
     password: &Secret,
-) -> Result<(), String> {
+) -> Result<(), LoginError> {
     let mut session = imap::connect_login(tls, endpoint, login, password).await?;
     if let Err(err) = session.logout().await {
         tracing::debug!(error = %err, "IMAP LOGOUT failed after a successful login");
@@ -138,7 +167,7 @@ async fn smtp_auth(
     login: &str,
     password: &Secret,
     trusted: &[String],
-) -> Result<(), String> {
+) -> Result<(), LoginError> {
     let mut conn = crate::smtp::connect(endpoint, trusted).await?;
     let credentials = Credentials::new(login.to_owned(), password.expose().to_owned());
     let result = conn
@@ -153,7 +182,11 @@ async fn smtp_auth(
         }
         Err(err) => {
             conn.abort().await;
-            Err(format!("SMTP AUTH failed: {err}"))
+            Err(LoginError {
+                // 535 and the like; a 4xx answer or a lost connection may pass.
+                refused: err.is_permanent(),
+                text: format!("SMTP AUTH failed: {err}"),
+            })
         }
     }
 }

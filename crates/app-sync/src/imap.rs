@@ -23,6 +23,7 @@ use tokio_rustls::TlsConnector;
 use crate::backend::BoxFuture;
 use crate::error::SyncError;
 use crate::tls;
+use crate::verify::LoginError;
 
 /// A byte stream an IMAP session can run over.
 pub trait ImapStream: AsyncRead + AsyncWrite + Unpin + Send + fmt::Debug {}
@@ -114,7 +115,7 @@ impl ImapConnector for NetImap {
             let tls = config_for(self.tls.as_ref(), server, trusted)?;
             let open = connect_login(&tls, server, login, password);
             match tokio::time::timeout(self.timeout, open).await {
-                Ok(result) => result,
+                Ok(result) => result.map_err(|err| err.text),
                 Err(_) => Err(format!("IMAP {}: timed out", address(server))),
             }
         })
@@ -132,7 +133,7 @@ pub async fn connect_login(
     endpoint: &Endpoint,
     login: &str,
     password: &Secret,
-) -> Result<ImapSession, String> {
+) -> Result<ImapSession, LoginError> {
     let at = address(endpoint);
     let server_name = ServerName::try_from(endpoint.host.clone())
         .map_err(|err| format!("IMAP {at}: invalid host name: {err}"))?;
@@ -177,7 +178,7 @@ pub async fn greet_and_login(
     login: &str,
     password: &Secret,
     at: &str,
-) -> Result<ImapSession, String> {
+) -> Result<ImapSession, LoginError> {
     let mut client = async_imap::Client::new(stream);
     greeting(&mut client, at).await?;
     login_with(client, login, password).await
@@ -187,11 +188,25 @@ async fn login_with(
     client: async_imap::Client<Box<dyn ImapStream>>,
     login: &str,
     password: &Secret,
-) -> Result<ImapSession, String> {
+) -> Result<ImapSession, LoginError> {
     client
         .login(login, password.expose())
         .await
-        .map_err(|(err, _client)| format!("IMAP LOGIN failed: {err}"))
+        .map_err(|(err, _client)| LoginError {
+            refused: login_refused(&err),
+            text: format!("IMAP LOGIN failed: {err}"),
+        })
+}
+
+/// Whether the server judged the username and password. A `NO [UNAVAILABLE]` (RFC 5530) did not:
+/// its user database is away.
+fn login_refused(err: &async_imap::error::Error) -> bool {
+    use async_imap::error::Error;
+    match err {
+        Error::No(text) => !text.to_ascii_uppercase().contains("UNAVAILABLE"),
+        Error::Bad(_) | Error::Validate(_) => true,
+        _ => false,
+    }
 }
 
 /// Reads the server greeting; it must be `* OK` (or `* PREAUTH`).
@@ -1204,6 +1219,18 @@ pub async fn delete_draft(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// RES-2: only the server's own judgement of the login is a refusal.
+    #[test]
+    fn a_refused_login_is_told_from_a_server_that_is_away() {
+        use async_imap::error::Error;
+        let no = |text: &str| Error::No(text.to_owned());
+        assert!(login_refused(&no(
+            "code: None, info: [AUTHENTICATIONFAILED] bad"
+        )));
+        assert!(!login_refused(&no("code: None, info: [UNAVAILABLE] later")));
+        assert!(!login_refused(&Error::ConnectionLost));
+    }
 
     #[test]
     fn vanished_sets_are_clipped_to_the_range_and_merged() {

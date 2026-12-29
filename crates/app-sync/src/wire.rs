@@ -33,6 +33,13 @@ pub(crate) fn secrets(cmd: &Command) -> Vec<(&'static str, &Secret)> {
         }
         Command::SetPassword { password, .. } => vec![("password", password)],
         Command::TrustServer { code, .. } => vec![("code", code)],
+        Command::SetDeviceCredentials {
+            login, password, ..
+        } => login
+            .iter()
+            .map(|secret| ("login", secret))
+            .chain([("password", password)])
+            .collect(),
         Command::GetSettings { .. }
         | Command::SetKeybinding { .. }
         | Command::SetKeyPreset { .. }
@@ -145,6 +152,7 @@ pub(crate) fn secrets(cmd: &Command) -> Vec<(&'static str, &Secret)> {
         | Command::SetDeviceAccounts { .. }
         | Command::ConnectServer { .. }
         | Command::DisconnectServer { .. }
+        | Command::ForgetDeviceCredentials { .. }
         | Command::RetryOffline { .. }
         | Command::DismissOfflineRejection { .. } => Vec::new(),
     }
@@ -250,6 +258,7 @@ mod tests {
             holders,
             BTreeSet::from([
                 "add_account",
+                "set_device_credentials",
                 "set_password",
                 "trust_server",
                 "update_account"

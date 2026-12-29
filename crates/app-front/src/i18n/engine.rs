@@ -14,6 +14,42 @@ type Tr = [&'static str; 7];
 /// English reasons of `error_002_invalid_argument` and similar errors, with their translations.
 const REASONS: &[(&str, Tr)] = &[
     (
+        "an agent device keeps no passwords",
+        [
+            "un appareil d’agent ne garde pas de mot de passe",
+            "un dispositivo de agente no guarda contraseñas",
+            "un dispozitiv de agent nu păstrează parole",
+            "um dispositivo de agente não guarda senhas",
+            "um dispositivo de agente não guarda palavras-passe",
+            "instrumentum procuratoris tesseras non servat",
+            "un dispositivo di un agente non conserva password",
+        ],
+    ),
+    (
+        "this device must have reached its dail server once first",
+        [
+            "cet appareil doit d’abord avoir joint une fois son serveur dail",
+            "este dispositivo debe haberse conectado antes una vez a su servidor dail",
+            "acest dispozitiv trebuie să se fi conectat mai întâi o dată la serverul său dail",
+            "este dispositivo precisa antes ter se conectado uma vez ao seu servidor dail",
+            "este dispositivo tem primeiro de se ter ligado uma vez ao seu servidor dail",
+            "hoc instrumentum prius semel servitorem dail suum attigisse debet",
+            "questo dispositivo deve prima aver raggiunto una volta il suo server dail",
+        ],
+    ),
+    (
+        "a login test is running already",
+        [
+            "un test de connexion est déjà en cours",
+            "ya hay una prueba de inicio de sesión en curso",
+            "un test de autentificare este deja în curs",
+            "um teste de login já está em andamento",
+            "já está a decorrer um teste de início de sessão",
+            "probatio aditus iam fit",
+            "una verifica dell’accesso è già in corso",
+        ],
+    ),
+    (
         "there is no folder for the draft's attachments",
         [
             "il n’y a pas de dossier pour les pièces jointes du brouillon",
@@ -833,6 +869,18 @@ const REASONS: &[(&str, Tr)] = &[
 
 /// Reasons with variable parts: each `{}` of the English is a value, kept in order in each translation.
 const PATTERNS: &[(&str, Tr)] = &[
+    (
+        "at most {} bytes, without control characters",
+        [
+            "{} octets au maximum, sans caractères de contrôle",
+            "{} bytes como máximo, sin caracteres de control",
+            "cel mult {} octeți, fără caractere de control",
+            "no máximo {} bytes, sem caracteres de controle",
+            "no máximo {} bytes, sem caracteres de controlo",
+            "summum {} octeti, sine notis moderationis",
+            "al massimo {} byte, senza caratteri di controllo",
+        ],
+    ),
     (
         "{} expects a non-negative integer",
         [

@@ -5,8 +5,9 @@ use std::path::{Path, PathBuf};
 
 use app_core::link::{AccountScope, LinkState, LinkStatus, ServerEndpoint};
 use app_core::{
-    Account, AccountId, AccountStatus, AppState, Device, DeviceId, DeviceRole, Endpoint,
-    PersistDelta, ProviderPreset, SecretRef, SettingKey, Settings, UpdatePolicy, ViewPrefs,
+    Account, AccountId, AccountStatus, AppState, CredentialRow, Device, DeviceId, DeviceRole,
+    Endpoint, LinkDevice, PersistDelta, ProviderPreset, SecretRef, SettingKey, Settings,
+    UpdatePolicy, ViewPrefs,
 };
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
@@ -51,8 +52,17 @@ pub struct RemoteConfig {
     pub port: u16,
     /// The pinned SHA-256 fingerprint of its certificate, 64 lower-case hex digits.
     pub fingerprint: String,
+    /// What this device may do on the server, as its last `hello` said. Absent from older
+    /// profiles until the next connection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<DeviceRole>,
     /// The keyring entry of the device token.
     pub token: SecretRef,
+    /// The accounts this device keeps a username and a password for (`[[remote.credentials]]`,
+    /// ADR 0017 Amendment 3): the keyring entry and the servers they were typed for. Neither the
+    /// username nor the password is here.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub credentials: Vec<CredentialRow>,
 }
 
 impl RemoteConfig {
@@ -62,8 +72,23 @@ impl RemoteConfig {
             host: server.host.clone(),
             port: server.port,
             fingerprint: server.fingerprint.clone()?,
+            role: None,
             token: server.token.clone()?,
+            credentials: Vec::new(),
         })
+    }
+
+    /// This device's own part of the link.
+    pub fn device(&self) -> LinkDevice {
+        LinkDevice {
+            role: self.role,
+            credentials: self.credentials.clone(),
+        }
+    }
+
+    fn set_device(&mut self, device: &LinkDevice) {
+        self.role = device.role;
+        self.credentials.clone_from(&device.credentials);
     }
 
     /// The pinned server as the engine keeps it in `state.link.server`.
@@ -233,11 +258,11 @@ impl Config {
             accounts: state.accounts.values().map(AccountConfig::from).collect(),
             // The token hashes are not in the state; `dail serve` writes `[serve]` itself.
             serve: ServeConfig::default(),
-            remote: state
-                .link
-                .as_ref()
-                .and_then(|link| link.server.as_ref())
-                .and_then(RemoteConfig::from_endpoint),
+            remote: state.link.as_ref().and_then(|link| {
+                let mut remote = RemoteConfig::from_endpoint(link.server.as_ref()?)?;
+                remote.set_device(&LinkDevice::of(link));
+                Some(remote)
+            }),
         }
     }
 
@@ -263,6 +288,9 @@ impl Config {
             server: Some(remote.to_endpoint()),
             ..LinkState::default()
         });
+        if let Some(remote) = &self.remote {
+            remote.device().apply_to(state);
+        }
     }
 
     /// Applies one persisted change.
@@ -282,7 +310,17 @@ impl Config {
             PersistDelta::AccountRemoved(id) => self.accounts.retain(|a| a.id != *id),
             PersistDelta::View(prefs) => self.view = prefs.clone(),
             PersistDelta::Remote(server) => {
+                // The device's own part stays while the profile is linked.
+                let device = self.remote.as_ref().map(RemoteConfig::device);
                 self.remote = server.as_ref().and_then(RemoteConfig::from_endpoint);
+                if let (Some(remote), Some(device)) = (&mut self.remote, device) {
+                    remote.set_device(&device);
+                }
+            }
+            PersistDelta::LinkDevice(device) => {
+                if let Some(remote) = &mut self.remote {
+                    remote.set_device(device);
+                }
             }
             // The mail cache, the synced settings and a mirror's offline queue live in
             // `state.redb`, not in the config file; bodies live in `blobs/`.

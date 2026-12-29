@@ -26,6 +26,7 @@
 
 use app_core::{AccountId, AccountStatus, AppState, Command, Endpoint, ProviderPreset, Secret};
 use app_front::connect::{Availability, ConnectFlow, Retry, Stage, availability};
+use app_front::device_login::{Keep, View};
 use app_front::i18n::Key;
 use egui::{RichText, Ui};
 
@@ -83,6 +84,8 @@ pub struct Wizard {
     servers: Option<app_front::servers::Form>,
     /// *Sending addresses*: the form of the account.
     addresses: Option<app_front::identities::Form>,
+    /// *Keep it on this device too*, after a password was changed (RES-2).
+    keep: Option<Keep>,
 }
 
 impl Default for Wizard {
@@ -107,6 +110,7 @@ impl Default for Wizard {
             now_ms: 0,
             servers: None,
             addresses: None,
+            keep: None,
         }
     }
 }
@@ -286,6 +290,7 @@ impl Wizard {
             self.open();
         }
         if !self.open {
+            self.keep = None;
             return;
         }
         if self.step == Step::Server {
@@ -858,12 +863,11 @@ impl Wizard {
     fn submit_password(&mut self) -> Option<Request> {
         if self.existing {
             let id = self.account?;
+            let password = Secret::new(std::mem::take(&mut self.password));
+            self.keep = Some(Keep::new(id, password.clone()));
             return Some(Request {
                 purpose: Purpose::Background(Background::WizardPassword),
-                cmd: Command::SetPassword {
-                    id,
-                    password: Secret::new(std::mem::take(&mut self.password)),
-                },
+                cmd: Command::SetPassword { id, password },
             });
         }
         self.add_command().map(|cmd| Request {
@@ -914,6 +918,7 @@ impl Wizard {
                     t.text_strong,
                     t.s(Key::ConnectedLogin),
                 );
+                self.keep_step(ui, t, state, queue);
                 ui.add_space(t.m.space.md);
                 ui.horizontal(|ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -959,6 +964,34 @@ impl Wizard {
                     });
                 });
             }
+        }
+    }
+
+    /// *Keep it on this device too* (RES-2): the offer, then what came of it. Nothing if this
+    /// device keeps no password for the account.
+    fn keep_step(&mut self, ui: &mut Ui, t: &Tokens, state: &AppState, queue: &mut Vec<Request>) {
+        let Some(keep) = self.keep.as_mut() else {
+            return;
+        };
+        let Some(view) = keep.view(state) else {
+            return;
+        };
+        ui.add_space(t.m.space.md);
+        let (text, color) = match &view {
+            View::Offer => (t.s(Key::KeepOnDeviceHint).to_owned(), t.text_muted),
+            View::Testing => (
+                t.f(Key::SigningIn, &[("email", self.email.trim())]),
+                t.text_strong,
+            ),
+            View::Kept => (t.s(Key::KeptOnDevice).to_owned(), t.text_strong),
+            View::Failed(error) => (t.f(Key::LoginFailedError, &[("error", error)]), t.danger),
+        };
+        ui.label(ui::text(&t.type_scale.body_sm, text, color));
+        if view == View::Offer
+            && ui::secondary(ui, t, t.s(Key::KeepOnDevice), None, true)
+            && let Some(cmd) = keep.command()
+        {
+            queue.push(Request::user(cmd));
         }
     }
 

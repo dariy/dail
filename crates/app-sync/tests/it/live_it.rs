@@ -59,9 +59,13 @@ async fn verify_preset(preset: ProviderPreset, prefix: &str) {
         .verify(&email, &wrong, &imap, &smtp, &[])
         .await
         .unwrap_err();
-    assert!(err.contains("IMAP LOGIN failed"), "{err}");
-    assert!(err.contains("SMTP AUTH failed"), "{err}");
-    assert!(!err.contains(password.expose()), "error leaks the password");
+    assert!(err.refused, "{err}");
+    assert!(err.text.contains("IMAP LOGIN failed"), "{err}");
+    assert!(err.text.contains("SMTP AUTH failed"), "{err}");
+    assert!(
+        !err.text.contains(password.expose()),
+        "error leaks the password"
+    );
 }
 
 #[tokio::test]
