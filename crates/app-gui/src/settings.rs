@@ -121,7 +121,8 @@ impl SettingsState {
             .id_salt("settings")
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                ui.set_max_width(t.m.frame.text_width_max + t.m.frame.sidebar);
+                let width = t.m.frame.text_width_max + t.m.frame.sidebar;
+                ui.set_max_width(width.min(ui.available_width()));
                 match section {
                     SettingsSection::Appearance => {
                         appearance(ui, t, state, queue);

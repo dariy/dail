@@ -1186,14 +1186,25 @@ impl Wizard {
             ui.label(ui::text(&t.type_scale.body_sm, text, color));
         };
         let mut enter = false;
-        // Certificates and long translations: the buttons stay on screen.
+        // Certificates and long translations: the title and the buttons stay on screen.
+        let around = t.m.space.xl * 9.0;
         egui::ScrollArea::vertical()
-            .max_height(ui.ctx().content_rect().height() * 0.6)
+            .max_height((ui.ctx().content_rect().height() - around).max(around / 2.0))
             .show(ui, |ui| {
                 if let Some(warning) = form.warning() {
                     ui.colored_label(t.danger, warning);
                     ui.add_space(t.m.space.xs);
                 }
+                // First what it is for, also where only the top of the dialog fits.
+                small(ui, t.s(Key::PasswordGoesTo), t.text_secondary);
+                for server in form.servers() {
+                    let text = format!("{}: {}", server.label, server.text);
+                    ui.label(ui::text(&t.type_scale.body_md, text, t.text_strong));
+                    if let Some(changed) = &server.changed {
+                        small(ui, changed, t.danger);
+                    }
+                }
+                ui.add_space(t.m.space.sm);
                 let kept = form.keeps_login(state);
                 let hint = if kept.is_some() { "" } else { &form.email };
                 Self::field(ui, t, t.s(Key::Username), &mut form.login, hint);
@@ -1215,15 +1226,6 @@ impl Wizard {
                     .labelled_by(label.id);
                 enter = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 small(ui, t.s(Key::DeviceLoginHint), t.text_muted);
-                ui.add_space(t.m.space.sm);
-                small(ui, t.s(Key::PasswordGoesTo), t.text_secondary);
-                for server in form.servers() {
-                    let text = format!("{}: {}", server.label, server.text);
-                    ui.label(ui::text(&t.type_scale.body_md, text, t.text_strong));
-                    if let Some(changed) = &server.changed {
-                        small(ui, changed, t.danger);
-                    }
-                }
                 let pins = form.pins();
                 if !pins.is_empty() {
                     ui.add_space(t.m.space.xs);

@@ -9247,4 +9247,13 @@ strings! {
         "Deixe vazio para manter o utilizador guardado neste dispositivo",
         "Vacuum relinque ut nomen usoris in hoc instrumento servatum maneat",
         "Lascia vuoto per mantenere il nome utente salvato su questo dispositivo";
+    ScrollFooter:
+        "PgUp PgDn scroll · {footer}",
+        "PgPréc PgSuiv défiler · {footer}",
+        "RePág AvPág desplazar · {footer}",
+        "PgUp PgDn derulați · {footer}",
+        "PgUp PgDn rolar · {footer}",
+        "PgUp PgDn percorrer · {footer}",
+        "PgUp PgDn volve · {footer}",
+        "PagSu PagGiù scorri · {footer}";
 }

@@ -56,11 +56,21 @@ pub fn show(
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = t.m.space.md;
-            ui.label(ui::text(
-                &t.type_scale.label_sm,
-                t.s(Key::MoveHint),
-                t.text_muted,
-            ));
+            // The hint is the first to go when the texts need the room.
+            let link =
+                app_front::server::summary(state, lang).map_or_else(String::new, |s| s.line());
+            let chip = chip_text(state, lang).map_or_else(String::new, |(text, _)| text);
+            let sync = sync_text(state, now_ms, lang);
+            let hint = t.s(Key::MoveHint);
+            let texts = [hint, &link, &chip, &sync];
+            let needs = texts
+                .iter()
+                .map(|text| text_width(ui, t, text))
+                .sum::<f32>()
+                + t.m.space.xl * 5.0;
+            if needs <= ui.available_width() {
+                ui.label(ui::text(&t.type_scale.label_sm, hint, t.text_muted));
+            }
             let chip = status_chip(ui, t, state, (now_ms, zone), lang, queue);
             let link = link_chip(ui, t, state, lang, queue);
             actions = BarActions {
@@ -92,6 +102,18 @@ fn run_entry(entry: &Entry, state: &AppState, queue: &mut Vec<Request>) -> Optio
     }
 }
 
+/// How wide `text` is in the bar's small type.
+fn text_width(ui: &Ui, t: &Tokens, text: &str) -> f32 {
+    let job = ui::job(&t.type_scale.label_sm, text, t.text);
+    let galley = egui::WidgetText::from(job).into_galley(
+        ui,
+        Some(egui::TextWrapMode::Extend),
+        f32::INFINITY,
+        egui::TextStyle::Body,
+    );
+    galley.size().x
+}
+
 /// The link to the dail server (ADR 0017): its state and the queue, as a chip whose popover
 /// shows the server, the pinned certificate, the revision, the last error and the link's
 /// actions. Nothing when this profile is not linked.
@@ -110,15 +132,25 @@ fn link_chip(
         // The server is away, the mail goes on.
         app_front::server::Tone::Direct => (Icon::CloudOff, t.text_secondary),
     };
-    let text = summary.line();
-    let job = ui::icon_text(icon, &text, ui::font(&t.type_scale.label_sm), color);
+    // In a narrow window the note is in the hover text and at the account.
+    let full = summary.line();
+    let room = ui.available_width() - t.m.space.xl * 2.0;
+    let text = if text_width(ui, t, &full) <= room {
+        &full
+    } else {
+        &summary.text
+    };
+    let job = ui::icon_text(icon, text, ui::font(&t.type_scale.label_sm), color);
     let chip = egui::Button::new(job)
         .fill(t.raised)
         .stroke(egui::Stroke::new(t.m.stroke.hairline, t.border))
         .corner_radius(ui::radius(t.m.radius.sm))
         .min_size(egui::Vec2::new(0.0, t.m.controls.badge + t.m.space.xs));
-    let response = ui.add(chip);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &text));
+    let mut response = ui.add(chip);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &full));
+    if *text != full {
+        response = response.on_hover_text(&full);
+    }
     let id = popover_id().with("link");
     let ctx = ui.ctx().clone();
     let mut open = ctx.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
@@ -179,7 +211,12 @@ pub fn link_fields(ui: &mut Ui, t: &Tokens, state: &AppState, lang: Lang) {
                         } else {
                             ui::text(&t.type_scale.body_md, line.as_str(), t.text)
                         };
-                        ui.add(egui::Label::new(text).selectable(true));
+                        let mut label = egui::Label::new(text).selectable(true);
+                        if mono {
+                            // Its groups are compared in rows.
+                            label = label.extend();
+                        }
+                        ui.add(label);
                     }
                 });
                 ui.end_row();
@@ -224,8 +261,16 @@ fn sync_state(
         .scope(|ui| {
             ui.spacing_mut().item_spacing.x = t.m.space.xs + 2.0;
             let job = ui::job(&t.type_scale.label_sm, &text, t.text_secondary);
+            // Cut rather than drawn over the search pill; the dot keeps its place.
+            let room = (ui.available_width() - t.m.space.lg).max(0.0);
+            let galley = egui::WidgetText::from(job).into_galley(
+                ui,
+                Some(egui::TextWrapMode::Truncate),
+                room,
+                egui::TextStyle::Body,
+            );
             let r = ui.add(
-                egui::Label::new(job)
+                egui::Label::new(galley)
                     .sense(egui::Sense::click())
                     .selectable(false),
             );

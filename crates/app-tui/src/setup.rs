@@ -63,6 +63,9 @@ const PRESETS: &[(ProviderPreset, Key, Key)] = &[
     ),
 ];
 
+/// The lines that `PageUp` and `PageDown` scroll.
+const SCROLL: usize = 5;
+
 /// Where the wizard is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
@@ -118,6 +121,9 @@ pub struct Setup {
     keep: Option<Keep>,
     /// *Also on this device*: the form (its field is `field`, 0 username or 1 password).
     device: Option<device_login::Form>,
+    /// The first line shown, when the lines are more than fit (a long list of certificates). The
+    /// drawing keeps it within them.
+    scroll: std::cell::Cell<usize>,
 }
 
 impl Default for Setup {
@@ -137,6 +143,7 @@ impl Default for Setup {
             signature: TextArea::default(),
             keep: None,
             device: None,
+            scroll: std::cell::Cell::new(0),
         }
     }
 }
@@ -369,8 +376,9 @@ impl Setup {
             }
             None => {}
         }
-        if let Some(warning) = form.warning() {
-            lines.push((warning.to_owned(), bold()));
+        // At the top: a long list of certificates may push the rest off the screen.
+        for text in form.warning().into_iter().chain(form.problem(state)) {
+            lines.push((text.to_owned(), bold()));
         }
         let masked = "•".repeat(form.password.chars().count());
         let fields = [
@@ -403,9 +411,6 @@ impl Setup {
         for pin in pins {
             lines.push((pin.title, Style::default()));
             lines.extend(pin.lines.into_iter().map(|line| (line, dim())));
-        }
-        if let Some(problem) = form.problem(state) {
-            lines.push((problem.to_owned(), bold()));
         }
         lines.push((s(Key::DeviceLoginHint).to_owned(), dim()));
         lines.push((s(Key::DeviceLoginLost).to_owned(), Style::default()));
@@ -879,6 +884,12 @@ impl Setup {
     /// Handles a key while the wizard is open.
     pub fn key(&mut self, key: KeyEvent, state: &AppState) -> Outcome {
         let mut out = Outcome::default();
+        match key.code {
+            KeyCode::PageDown => self.scroll.set(self.scroll.get() + SCROLL),
+            KeyCode::PageUp => self.scroll.set(self.scroll.get().saturating_sub(SCROLL)),
+            // What the key changes is at the top.
+            _ => self.scroll.set(0),
+        }
         let typed = match key.code {
             KeyCode::Char(c)
                 if !key
@@ -1382,9 +1393,17 @@ impl Setup {
                     .map(move |piece| Line::from(Span::styled(piece, style)))
             })
             .collect();
-        while out.len() + 1 < usize::from(inner.height) {
-            out.push(Line::from(""));
+        // The footer is always on the last line; what does not fit above it scrolls.
+        let room = usize::from(inner.height).saturating_sub(1).max(1);
+        let mut footer = footer.to_owned();
+        if out.len() > room {
+            let first = self.scroll.get().min(out.len() - room);
+            self.scroll.set(first);
+            out.drain(..first);
+            out.truncate(room);
+            footer = f(Key::ScrollFooter, &[("footer", &footer)]);
         }
+        out.resize(room, Line::from(""));
         out.push(Line::from(Span::styled(footer, dim())));
         frame.render_widget(Paragraph::new(out), inner);
     }

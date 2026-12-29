@@ -434,3 +434,47 @@ fn a_device_takes_the_first_password_of_an_account() {
         "{screen}"
     );
 }
+
+/// A long list of certificates in a small terminal scrolls; the footer stays on screen.
+#[test]
+fn the_credentials_dialog_scrolls_in_a_small_terminal() {
+    let mut state = crate::support::keeps_credentials(crate::support::synced_state());
+    let id = *state.accounts.keys().next().unwrap();
+    for n in 0..8_u8 {
+        state.accounts[&id]
+            .trusted_certs
+            .push(app_core::TrustedCert {
+                der: "00".into(),
+                sha256: format!("{n:02x}").repeat(32),
+                subject: format!("CN=mail{n}.example.org"),
+                issuer: String::new(),
+                not_before_ms: 0,
+                not_after_ms: 0,
+            });
+    }
+    let mut t = Term::new(state, 80, 24);
+    t.chord(KeyModifiers::CONTROL, KeyCode::Char('k'));
+    t.pump();
+    t.typed("keep a password on this device");
+    t.key(KeyCode::Enter); // the command
+    t.key(KeyCode::Enter); // the only account
+    t.pump();
+    let top = t.screen();
+    assert!(top.contains("Username: "), "{top}");
+    assert!(top.contains("PgUp PgDn scroll · Tab field"), "{top}");
+    assert!(!top.contains("mail7"), "{top}");
+    for _ in 0..20 {
+        t.key(KeyCode::PageDown);
+        t.screen();
+    }
+    let end = t.screen();
+    assert!(end.contains("at your provider."), "the end: {end}");
+    assert!(end.contains("PgUp PgDn scroll · Tab field"), "{end}");
+    t.key(KeyCode::PageUp);
+    assert!(t.screen().contains("mail7"), "one page up from the end");
+    // Typing shows the fields again.
+    t.key(KeyCode::Tab);
+    t.typed("x");
+    let screen = t.screen();
+    assert!(screen.contains("Password: •▏"), "{screen}");
+}

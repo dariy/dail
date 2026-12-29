@@ -570,7 +570,8 @@ A device with a remote profile runs its own engine over a *mirror* of a dail ser
   the direct accounts and the queue; an entry of the queue records its accounts, its folder changes and whether it was
   sent (`QueuedWork`, `Event::QueuedSent`), and `QueuedCommand::created` finds what it made by its seed. A send, a copy
   or a folder that the server may have made stays queued; the rest runs here when the account goes direct. Drafts are
-  saved to the account's Drafts mailbox by the normal path (`app-testkit/tests/it/direct.rs`). `mcp` is refused while
+  saved to the account's Drafts mailbox by the normal path (`app-testkit/tests/it/direct.rs`; the situations of the
+  blackout end to end in `blackout.rs`, listed in ADR 0017). `mcp` is refused while
   an account is direct (`ERR008`). `DeviceLoginRefused`, `forget_device_credentials` and `LinkFailed{refused}` end it
   (`leave_direct`): unfinished commands and draft changes go into the offline queue.
 - **Direct connections** (RES-4; `app-sync/src/live.rs`, tests `app-sync/tests/it/live.rs`). The link task reports
@@ -634,7 +635,8 @@ A device with a remote profile runs its own engine over a *mirror* of a dail ser
   screen, and those confirmed last time, to flag what changed. `Form::submit` gives no command while the account's
   servers are not the ones on screen (`moved`), and it sends those servers for the engine to check again; *Show the new servers* (`review`) shows them and empties the password.
   The password leaves the form with the command; `Form`'s `Debug` has neither text. The GUI's wizard, the TUI's setup
-  and the phone's setup sheet draw it (the phone with the frame types it had: `Field::Email` and `Field::Password`,
+  and the phone's setup sheet draw it (the TUI scrolls what does not fit, with the footer always on screen; the GUI
+  scrolls between the title and the buttons; the phone with the frame types it had: `Field::Email` and `Field::Password`,
   the servers in `note`, the pins in `fingerprints`, a change in `warning`). `server::summary` says *Direct* (*Direct: 1
   of 2* when not all accounts are) whatever the dials do, with ` · returning` once the server answers, and its `note`
   *Password needed on this device* while the server is away; `server::details` names the accounts. The *Revoke…*
@@ -1888,7 +1890,8 @@ and that every `Palette` entry is offered by the palette.
   re-enters a password the same way. The list footer shows the latest undoable action's `undo_label` with *Undo z*
   until an `undo`/`redo` goes through, else the key hints, and the number of conversations on the right.
   On a device of a dail server (ADR 0017, SRV-6) a link chip (`app_front::server::summary`: *Online*, *Connecting…*,
-  *Offline · 3 queued*, *Direct*, with a link, sync or cloud-off icon) sits left of the status chip; its popover shows the
+  *Offline · 3 queued*, *Direct*, with a link, sync or cloud-off icon; in a narrow window its note goes to the hover
+  text, the key hint goes and the sync text is cut) sits left of the status chip; its popover shows the
   details (`server::details`, the fingerprint in monospace) and `actions::link_actions` (*Retry refused changes*,
   *Disconnect…* → the palette's confirmation). A command the server refused after an offline period is a problem in
   the status chip's popover: its title, the error and the time, with *Retry all* and *Dismiss*

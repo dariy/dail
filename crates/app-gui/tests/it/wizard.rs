@@ -506,3 +506,44 @@ fn a_device_takes_the_first_password_of_an_account() {
     h.get_by_label("Also on this device");
     button(&h, "Password on this device…");
 }
+
+/// The credentials dialog keeps its title and its buttons on screen in the smallest window, with
+/// a long list of certificates and in a long language.
+#[test]
+fn the_credentials_dialog_fits_the_smallest_window() {
+    let mut state = crate::support::keeps_credentials(synced_state());
+    let id = *state.accounts.keys().next().unwrap();
+    state.settings.language = 4;
+    for n in 0..8_u8 {
+        state.accounts[&id]
+            .trusted_certs
+            .push(app_core::TrustedCert {
+                der: "00".into(),
+                sha256: format!("{n:02x}").repeat(32),
+                subject: format!("CN=mail{n}.example.org"),
+                issuer: String::new(),
+                not_before_ms: 0,
+                not_after_ms: 0,
+            });
+    }
+    let mut h = gui(state);
+    h.run();
+    apply(
+        &mut h,
+        Command::OpenSettings {
+            section: Some(app_core::SettingsSection::Accounts),
+        },
+    );
+    button(&h, "Parola de pe acest dispozitiv…");
+    h.run();
+    h.set_size(egui::vec2(640.0, 400.0));
+    h.run();
+    h.run();
+    for label in ["Și pe acest dispozitiv", "Salvați și testați"] {
+        let rect = h.get_by_label(label).rect();
+        assert!(
+            rect.top() >= 0.0 && rect.bottom() <= 400.0,
+            "{label}: {rect:?}"
+        );
+    }
+}
