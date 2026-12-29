@@ -1,18 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- STORE-17: dail's envelope (packaging/linux/dail.svg) inside the adaptive icon's 66 dp safe zone; also the
-     monochrome layer of themed icons. -->
+<!-- STORE-17: dail's mark, the envelope that is a d (packaging/store/icon.svg): 42 dp inside the adaptive icon's 66 dp
+     safe zone, a little above and left of the middle because its weight is below and right. Also the monochrome layer of
+     themed icons. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="4.4"
-        android:pathData="M32.75,37.1h42.5a3.75,3.75 0,0 1,3.75 3.75v26.25a3.75,3.75 0,0 1,-3.75 3.75h-42.5a3.75,3.75 0,0 1,-3.75 -3.75v-26.25a3.75,3.75 0,0 1,3.75 -3.75z" />
-    <path
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="4.4"
-        android:strokeLineJoin="round"
-        android:pathData="M30.9,39.6L54,57.1L77.1,39.6" />
+    <group
+        android:translateX="32.25"
+        android:translateY="31.5"
+        android:scaleX="2.625"
+        android:scaleY="2.625">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M12,0H16V16H0V6L6,12L12,6ZM1,5H11L6,10Z" />
+    </group>
 </vector>
