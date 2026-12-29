@@ -447,6 +447,13 @@ message it quotes, and the open thread and the selection use it too. What has no
   server is back by then. It then returns by itself: one sync at the mail servers and one return, and what waited in the
   offline queue runs directly instead of on the server. The rule was left as it is.
 
+- RES-5: *Password needed on this device* is for an account the user chose to keep here: its login was refused, nothing
+  is kept, or the dail server names other servers or certificates than the confirmed ones (answer 2). An account without
+  an entry is *On the server only* and asks for nothing (S3). The dialog always sends the username on screen, which
+  starts as the e-mail address: the device cannot show the one in its keyring. The confirmation of the servers is the
+  front end's: the dialog sends nothing while the mirror's servers are not the ones on screen. The command names no
+  servers, so a change that the device takes in between the button and the command is not caught.
+
 ### Answers of the user (2026-12-28)
 The proposal asked five questions. The user accepted the proposed answer to each:
 1. **The grace period** is 60 s **and** two failed dials, counted across restarts of the app. Two failed dials alone

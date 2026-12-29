@@ -293,7 +293,7 @@ the top level (servers such as Dovecot put every folder below `INBOX.`); the oth
 `unread_below` sums the folders below. `app_front::mailbox::visible_rows` drops what `view.collapsed` hides (UX-3):
 each account caption shows its sync state (`app_front::status::account_state`, UX-9: a busy dot while it syncs, a
 failed dot with the cleaned error on hover, `offline` while changes wait after failed attempts; the TUI writes `⟳`, `⚠`,
-`offline`); a folder row's context menu offers `app_front::actions::mailbox_actions` (PAR-1): *New subfolder…*, *Rename…*, *Pin to Favourites*/*Unpin*, *Hide folder*/*Show
+`offline`; on a device of a dail server also *Direct* and a needed password, RES-5: §4); a folder row's context menu offers `app_front::actions::mailbox_actions` (PAR-1): *New subfolder…*, *Rename…*, *Pin to Favourites*/*Unpin*, *Hide folder*/*Show
 folder*, *Focus this mailbox*, *Mark all as read*, *Empty Trash*/*Empty Junk*, *Apply rules*, *Offline window…*, *Send from…* and *Delete…* (the steps that ask go through the palette:
 `palette::new_subfolder`, `rename_folder`, `delete_folder`, `mark_mailbox_read`, `empty_folder`, `sync_window`, `mailbox_identity`; UX-14, PAR-6); the GUI draws a chevron on parents and account captions (click: fold; a click on a parent that can't be opened folds
 it too), a collapsed row shows `unread_below` faintly, and a collapsed account still shows the open mailbox. `Mailbox::parent_path()` / `depth()` give agents the same hierarchy in
@@ -616,8 +616,26 @@ A device with a remote profile runs its own engine over a *mirror* of a dail ser
   link, the mirror, its bodies, the queue and the token as `disconnect_server` does, and sets `status.revoked_by`.
   `app_front::device_login`: after *Change the password* a device that keeps the old one offers *Keep it on this
   device too* (`Keep`, drawn by the GUI's wizard, the TUI's setup and the phone's setup sheet); *Remove from this
-  device…* is among the account's actions. The form for the first credentials is RES-5; until then `dail account
-  password --this-device [--login <username>]` takes them, and the palette does not offer the command.
+  device…* is among the account's actions; `dail account password --this-device [--login <username>]` does the same
+  from the CLI.
+- **The credentials dialog and what the front ends say** (RES-5; `app_front::device_login`, tests
+  `app-front/tests/it/device_login.rs`, `status.rs`). `place(state, account)` is `ServerOnly`, `Testing`, `Device
+  {tested}` or `Needed(Missing | Refused | Changed)`, and `None` where nothing can be kept (not linked, an agent device,
+  a role not known yet); `line` puts it in words for the account's row: *On the server only*, *Also on this device*,
+  *Password needed on this device* with the reason, *Direct*, *Direct · returning*. An account without an entry is *On
+  the server only*, never a missing password; newly typed ones that were refused leave the ones kept before in place, so
+  they need none either. `actions::device_password_actions` lists *Also on this device…* (*Password on this device…*
+  once something was typed) and *Remove from this device…*; `set_device_credentials` in the palette leads to the same
+  dialog (`Flow::DeviceLogin`). `Form` holds the typed username (it starts as the e-mail address, because the device
+  never learns another one, and what is on screen is what is sent) and password, the servers and certificate pins on
+  screen, and those confirmed last time, to flag what changed. `Form::submit` gives no command while the account's
+  servers are not the ones on screen (`moved`); *Show the new servers* (`review`) shows them and empties the password.
+  The password leaves the form with the command; `Form`'s `Debug` has neither text. The GUI's wizard, the TUI's setup
+  and the phone's setup sheet draw it (the phone with the frame types it had: `Field::Email` and `Field::Password`,
+  the servers in `note`, the pins in `fingerprints`, a change in `warning`). `server::summary` says *Direct* (*Direct: 1
+  of 2* when not all accounts are) whatever the dials do, with ` · returning` once the server answers, and its `note`
+  *Password needed on this device* while the server is away; `server::details` names the accounts. The *Revoke…*
+  confirmation of a user's device warns that a lost one keeps the passwords typed on it.
 - **No username on a device** (ADR 0017 Amendment 3, RES-1; `login.rs`). `Account.login` is the username when it is not
   the email address (`Account::username()` gives what logs in; `config.toml`'s `[[account]] login`, absent in older
   profiles). `scope_state` leaves it out for every scope, `all` included; so do the receipts and dry runs of a command
@@ -1491,7 +1509,7 @@ fingerprint is shown in groups of four, eight a line (as *Pair a device…*); `t
 `Secret` (the field is emptied). A failure counts only after the command's reply and either the attempt seen in
 progress, a new error, or `connect::GRACE_MS` (1.5 s), since a retry can fail with the same text and a front end can
 see a state older than the reply. Given up before pairing, the flow removes its unpinned link (`disconnect_server`).
-The link's status (`server::summary`: *Online*, *Connecting…*, *Offline · 3 queued*) is in the GUI's top bar and the
+The link's status (`server::summary`: *Online*, *Connecting…*, *Offline · 3 queued*, *Direct*) is in the GUI's top bar and the
 TUI's status line, with its details (`server::details`: server, connection, pinned certificate, revision, queued, last
 error) and `actions::link_actions` (*Retry refused changes*, *Disconnect…*, which confirms in the palette). Each
 `link.rejected` entry is a problem (`status::problems`, `Fix::Refused`: the command's title, the translated error)
@@ -1867,7 +1885,7 @@ and that every `Palette` entry is offered by the palette.
   re-enters a password the same way. The list footer shows the latest undoable action's `undo_label` with *Undo z*
   until an `undo`/`redo` goes through, else the key hints, and the number of conversations on the right.
   On a device of a dail server (ADR 0017, SRV-6) a link chip (`app_front::server::summary`: *Online*, *Connecting…*,
-  *Offline · 3 queued*, with a link, sync or cloud-off icon) sits left of the status chip; its popover shows the
+  *Offline · 3 queued*, *Direct*, with a link, sync or cloud-off icon) sits left of the status chip; its popover shows the
   details (`server::details`, the fingerprint in monospace) and `actions::link_actions` (*Retry refused changes*,
   *Disconnect…* → the palette's confirmation). A command the server refused after an offline period is a problem in
   the status chip's popover: its title, the error and the time, with *Retry all* and *Dismiss*
@@ -2214,7 +2232,7 @@ registry, keymap and palette flows as the GUI (`app-front`, ADR 0004); it never 
   and error, or a runtime failure, for 6 s — the GUI's toasts), the first problem (store, keyring, login, sync;
   `app_front::status::problems`, `+N more`), `N pending · M failed (retry: palette)`, the latest undoable action
   (`app_front::notice::LastAction`) with `z undo`, the link to a dail server (`app_front::server::summary`, bold
-  while offline: *Offline · 3 queued*; SRV-6) and the sync state; `? help` on the right when there is room. A
+  while offline: *Offline · 3 queued*; SRV-6; *Direct*, and *Password needed on this device* next to it, RES-5) and the sync state; `? help` on the right when there is room. A
   command the server refused offline is a problem (*Refused by the server: Archive (settings › Accounts)*); a tap on
   the line of a device opens the Accounts settings, where the link's details and actions are.
   `?` opens a read-only view with the full text of the current problems, every registry key a plain terminal
@@ -2466,7 +2484,7 @@ with `Origin::Gui` and hands its frames to Compose as JSON.
   `SetupSheet.fingerprints`; `UiEvent::PairLink` opens it from outside the app (§5.6 *On phones*) at the server
   stage, which with the Compare stage carries `SetupSheet.warning` (drawn bold in the error colour above the fields).
   *Sending addresses* (PAR-6) uses the sheet too: `presets` lists the addresses, then `Field::{Email, Name, Signature}`,
-  the signature with `InputKind::Multiline`.
+  the signature with `InputKind::Multiline`. *Also on this device* (RES-5) does too (§4).
   The server stage's *Scan QR code* asks the host for its scanner (`External::ScanQr`; answers `scanned`,
   `scan_cancelled`, `scan_failed`, §5.6 *On phones*); the scanner's own texts (title, hint, *Cancel*) come in
   `Frame.labels`. A linked phone's
