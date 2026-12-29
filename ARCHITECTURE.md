@@ -3171,6 +3171,7 @@ window, `dail.exe` resource, MSI, iOS `AppIcon`) are committed renderings of `li
 re-rendered by `icons.yml` only when the SVG changes (MISC-39). `release.yml` runs on
 `vX.Y.Z` tags behind a guard job (`cargo xtask release check-tag`; the version sites are `SITES` in
 `xtask/src/release.rs`, which `cargo xtask release bump <x.y.z>` rewrites); by hand it is a dry run (ADR 0011).
+A release goes out without the IPAs if only the `ios` job did not succeed.
 The store listings live in `fastlane/metadata/android/<language>` (title, short and full description, images) for
 `en-US`, `es-ES`, `fr-FR`, `it-IT`, `pt-BR`, `pt-PT` and `ro`, the single source for Google Play and F-Droid (STORE-18).
 `cargo xtask store` (`xtask/src/store.rs`: resvg, app-theme's Geist) draws their images from `packaging/store/`: an SVG
