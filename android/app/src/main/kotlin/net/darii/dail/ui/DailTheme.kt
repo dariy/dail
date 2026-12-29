@@ -88,6 +88,8 @@ private fun scheme(theme: FrameTheme): ColorScheme {
         surfaceContainerHighest = r("raised"),
         inverseSurface = r("inverse_bg"),
         inverseOnSurface = r("inverse_text"),
+        // The snackbar's Undo.
+        inversePrimary = r("inverse_text"),
         outline = r("border_strong"),
         outlineVariant = r("border_subtle"),
         error = r("danger"),

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -372,6 +373,7 @@ private fun Toolbar(
 /** The least height of a body not drawn yet (FLOW-16): the card keeps its place while it loads. */
 private val BODY_PLACEHOLDER_HEIGHT = 120.dp
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MessageHead(
     message: ReaderMessage,
@@ -433,9 +435,17 @@ private fun MessageHead(
             message.status?.let { Text(it, Modifier.padding(vertical = 8.dp)) }
         }
         message.images?.let { images ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(images.text, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = { send(UiEvent.Tap(images.toggle.action)) }) { Text(images.toggle.label) }
+            // The button names the sender's address: beside the note where both fit, else under it.
+            FlowRow {
+                Text(
+                    images.text,
+                    Modifier.padding(end = 12.dp).align(Alignment.CenterVertically),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                TextButton(
+                    onClick = { send(UiEvent.Tap(images.toggle.action)) },
+                    contentPadding = PaddingValues(vertical = 8.dp),
+                ) { Text(images.toggle.label) }
             }
         }
     }
