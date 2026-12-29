@@ -1611,7 +1611,7 @@ is accepted (2026-12-28). All new text ships in the 8 languages.
   too* on every front end; the first credentials only through `dail account password --this-device` until RES-5's form.
   Tests: `app-core/tests/it/credentials.rs`, `app-testkit/tests/it/device_credentials.rs`; replay
   `device_credentials.jsonl`. ARCHITECTURE §4)*
-- [ ] RES-3 (M) [core]: direct mode per account: lifted from mirror mode when the device holds credentials and the link
+- [x] RES-3 (M) [core]: direct mode per account: lifted from mirror mode when the device holds credentials and the link
   has been offline for the grace period; sync from the mirrored cursors; rules on fetch; the offline queue's entries of
   direct accounts run directly and leave it; rule, account and device commands queued or refused as offline; *send
   later* refused with a reason; the server's scheduled sends never sent; replay fixtures

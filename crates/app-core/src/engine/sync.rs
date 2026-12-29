@@ -386,6 +386,7 @@ impl Engine {
     /// A timer fired: start pending ops whose next attempt is due, and poll.
     pub(super) fn ingest_tick(&mut self, now_ms: i64, receipt: CommandReceipt) -> Outcome {
         let mut changes = CacheChanges::default();
+        let direct = self.go_direct(now_ms, &mut changes);
         let op_effects = self.pump_all_ops(now_ms, &mut changes);
         let delta = self.delta(changes);
         let mut outcome = self.poll(now_ms, receipt);
@@ -397,6 +398,7 @@ impl Engine {
                 delta: PersistDelta::Mail(delta),
             });
         }
+        outcome.effects.extend(direct);
         outcome.effects.extend(op_effects);
         outcome.effects.extend(self.pump_sends(now_ms));
         outcome.effects.extend(self.pump_draft_saves(now_ms, false));
@@ -420,7 +422,13 @@ impl Engine {
             return Outcome::new(receipt);
         }
         let mut effects = Vec::new();
-        let accounts: Vec<AccountId> = self.state.accounts.keys().copied().collect();
+        let accounts: Vec<AccountId> = self
+            .state
+            .accounts
+            .keys()
+            .copied()
+            .filter(|id| self.runs_mail(*id))
+            .collect();
         let poll_ms = i64::try_from(self.state.settings.poll_secs)
             .unwrap_or(i64::MAX)
             .saturating_mul(1000);
@@ -496,7 +504,7 @@ impl Engine {
     }
 
     /// Schedules the next poll unless one is scheduled already (or there are no accounts).
-    fn start_polling(&mut self, now_ms: i64) -> Option<Effect> {
+    pub(super) fn start_polling(&mut self, now_ms: i64) -> Option<Effect> {
         if self.state.status.next_poll_ms.is_some() || self.state.accounts.is_empty() {
             return None;
         }

@@ -555,6 +555,22 @@ A device with a remote profile runs its own engine over a *mirror* of a dail ser
   only, never device-local; a failure is `ServeFailed`). On a device, `Event::LinkIdentified{device}` (the `hello`
   answer's device ID, ingested by the link task before it replays its queue) sets `link.device`; ignored without a
   link.
+- **Direct mode** (ADR 0017 Amendment 3, RES-3; `engine/direct.rs`, tests `tests/it/direct.rs`, fixture
+  `direct.jsonl`). `link.down_since_ms` and `failed_dials` count from the first `LinkFailed{unreachable}` to the next
+  `hello` (`LinkIdentified`), across `connecting` and restarts; `refused` (another protocol version, `ERR217`) is not
+  away. On a `Tick` after `DIRECT_GRACE_MS` (60 s) and `DIRECT_FAILED_DIALS` (2) every account whose credentials are
+  `usable` (typed for the servers and certificates the mirror names, not `stale`) enters `link.direct`, if the runtime
+  reported `DirectAvailable` and the device's role is `user`. `Engine::mirror` then lets through the effects that
+  `Effect::runs_direct`, with the device's keyring entry in the login (`log_in_with`). `DirectAccount` says what stays
+  the dail server's (`server_ops`, `server_sends`), which drafts it knows, and which commands still run here.
+  `CommandName::changes_mail` (exhaustive) says what may run without the server. `Engine::plan` splits a command between
+  the direct accounts and the queue; an entry of the queue records its accounts, its folder changes and whether it was
+  sent (`QueuedWork`, `Event::QueuedSent`), and `QueuedCommand::created` finds what it made by its seed. A send, a copy
+  or a folder that the server may have made stays queued; the rest runs here when the account goes direct. Drafts are
+  saved to the account's Drafts mailbox by the normal path (`app-testkit/tests/it/direct.rs`). `mcp` is refused while
+  an account is direct (`ERR008`). `DeviceLoginRefused`, `forget_device_credentials` and `LinkFailed{refused}` end it
+  (`leave_direct`): unfinished commands and draft changes go into the offline queue. A snapshot of the server ends it
+  too, until RES-4 adds the return; until then no runtime reports `DirectAvailable`, so no account goes direct.
 - **Credentials a device keeps** (ADR 0017 Amendment 3, RES-2; `engine/credentials.rs`, tests `tests/it/credentials.rs`,
   fixture `device_credentials.jsonl`). `link.credentials: BTreeMap<AccountId, DeviceCredentials{secret, confirmed?:
   ConfirmedServers{certs, imap, smtp}, verified_ms?, testing?, refused, error?}>` says which accounts have an entry and for

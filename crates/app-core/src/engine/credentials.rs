@@ -87,6 +87,7 @@ impl Engine {
                 verified_ms: None,
                 testing: None,
                 refused: false,
+                stale: false,
                 error: None,
             });
         if entry.testing.is_some() {
@@ -109,8 +110,10 @@ impl Engine {
     pub(super) fn forget_device_credentials(
         &mut self,
         account: AccountId,
+        ctx: &Ctx,
         receipt: CommandReceipt,
     ) -> Result<Outcome, CoreError> {
+        self.leave_direct(Some(account), ctx);
         let link = self.state.link.as_mut().ok_or(CoreError::NotLinked)?;
         let kept = link
             .credentials
@@ -135,6 +138,7 @@ impl Engine {
         attempt: RequestId,
         verified_ms: Option<i64>,
         error: Option<String>,
+        ctx: &Ctx,
         receipt: CommandReceipt,
     ) -> Outcome {
         let Some((entry, test)) = self.answered(account, attempt) else {
@@ -142,10 +146,12 @@ impl Engine {
         };
         entry.confirmed = Some(test.servers);
         entry.verified_ms = verified_ms;
+        entry.stale = false;
         entry.error = error;
         self.state.status.keyring_error = None;
         let mut outcome = Outcome::new(receipt.affecting(EntityRef::Link));
         outcome.effects.extend(self.persist_link_device());
+        outcome.effects.extend(self.direct_tick(ctx.now_ms));
         outcome
     }
 
@@ -190,6 +196,8 @@ impl Engine {
         let Some(link) = self.state.link.as_mut() else {
             return Vec::new();
         };
+        link.direct
+            .retain(|account, _| accounts.contains_key(account));
         let mut effects: Vec<Effect> = Vec::new();
         link.credentials.retain(|account, kept| {
             let stays = accounts.contains_key(account);

@@ -43,6 +43,7 @@ pub(crate) fn keeps_credentials(mut state: app_core::AppState) -> app_core::AppS
         verified_ms: Some(1),
         testing: None,
         refused: false,
+        stale: false,
         error: None,
     };
     state.link = Some(app_core::LinkState {

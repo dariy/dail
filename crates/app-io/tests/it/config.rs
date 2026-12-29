@@ -532,6 +532,7 @@ fn a_remote_profile_remembers_its_credentials_without_their_values() {
     let row = |account, confirmed| app_core::CredentialRow {
         account,
         verified_ms: Some(5),
+        stale: false,
         secret: SecretRef::for_device(&token, account),
         confirmed,
     };

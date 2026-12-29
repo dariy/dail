@@ -558,6 +558,27 @@ pub enum Event {
         )]
         reason: crate::link::LinkFailure,
     },
+    /// The runtime can reach mail servers with the credentials this device keeps
+    /// (`link.direct_ready`, ADR 0017 Amendment 3): reported once per run. Accounts that were
+    /// direct when dail stopped go on. Ignored without a link.
+    DirectAvailable {},
+    /// A mail server refused the credentials this device keeps while the account was direct: it
+    /// is offline again, and stays so until other credentials are typed (`stale`).
+    DeviceLoginRefused {
+        /// The account.
+        account: AccountId,
+        /// Diagnostic, without the username.
+        error: String,
+    },
+    /// The body of a message that the mirror calls `fetched` is not in this device's store: of a
+    /// direct account it is downloaded from the mail server. Ignored otherwise, and if the
+    /// message has another body by now.
+    BodyMissing {
+        /// The message.
+        message: MessageId,
+        /// The body that is missing.
+        blob: String,
+    },
     /// An [`Effect::StoreDeviceCredentials`] put the credentials into the keyring: the login
     /// worked (`verified`), or the mail server could not be reached (`error` says why). Ignored
     /// unless `attempt` is the test that runs.
@@ -668,6 +689,9 @@ impl Event {
             Self::Requeued { .. } => "requeued",
             Self::ServerPaired { .. } => "server_paired",
             Self::LinkFailed { .. } => "link_failed",
+            Self::DirectAvailable {} => "direct_available",
+            Self::DeviceLoginRefused { .. } => "device_login_refused",
+            Self::BodyMissing { .. } => "body_missing",
             Self::DeviceCredentialsStored { .. } => "device_credentials_stored",
             Self::DeviceCredentialsFailed { .. } => "device_credentials_failed",
             Self::ServeFailed { .. } => "serve_failed",
@@ -1455,6 +1479,103 @@ impl Effect {
             | Self::SetDeviceAccounts { .. }
             | Self::DropPreloads { .. }
             | Self::PromoteEnvelopes { .. } => false,
+        }
+    }
+
+    /// Whether a device runs the effect itself for an account in direct mode (ADR 0017, Amendment
+    /// 3), besides those that are always its own ([`Effect::is_device_local`]): the work on mail
+    /// at the mail servers. Not the server's password entries, its settings blob, its index, its
+    /// devices or a lookup of other servers.
+    pub const fn runs_direct(&self) -> bool {
+        match self {
+            Self::ListMailboxes { .. }
+            | Self::FetchEnvelopes { .. }
+            | Self::ResyncFlags { .. }
+            | Self::FetchBody { .. }
+            | Self::SmtpSend { .. }
+            | Self::SaveDraft { .. }
+            | Self::DeleteDraft { .. }
+            | Self::ManageFolder { .. }
+            | Self::ReadDraft { .. }
+            | Self::FetchOlder { .. }
+            | Self::WatchMailbox { .. }
+            | Self::RunRemoteOp { .. }
+            | Self::SearchMailbox { .. }
+            | Self::DropPreloads { .. }
+            | Self::PromoteEnvelopes { .. } => true,
+            Self::PersistState { .. }
+            | Self::ScheduleTick { .. }
+            | Self::InspectAttachment { .. }
+            | Self::SaveAttachments { .. }
+            | Self::CompactStore { .. }
+            | Self::CheckForUpdates { .. }
+            | Self::DownloadUpdate { .. }
+            | Self::InstallUpdate { .. }
+            | Self::ProbeServer { .. }
+            | Self::PairWithServer { .. }
+            | Self::StoreDeviceCredentials { .. }
+            | Self::ForgetDeviceCredentials { .. }
+            | Self::DisconnectServer { .. }
+            | Self::StoreSecret { .. }
+            | Self::DeleteSecret { .. }
+            | Self::VerifyAccount { .. }
+            | Self::ReadSettingsBlob { .. }
+            | Self::WriteSettingsBlob { .. }
+            | Self::DiscoverServers { .. }
+            | Self::SearchIndex { .. }
+            | Self::OpenPairing { .. }
+            | Self::RevokeDevice { .. }
+            | Self::SetDeviceAccounts { .. } => false,
+        }
+    }
+
+    /// The account of an effect that [`Effect::runs_direct`], but of `ReadDraft`, which names only
+    /// its draft; `None` for every other.
+    pub const fn direct_account(&self) -> Option<AccountId> {
+        match self {
+            Self::ListMailboxes { account, .. }
+            | Self::FetchEnvelopes { account, .. }
+            | Self::ResyncFlags { account, .. }
+            | Self::FetchBody { account, .. }
+            | Self::SmtpSend { account, .. }
+            | Self::SaveDraft { account, .. }
+            | Self::DeleteDraft { account, .. }
+            | Self::ManageFolder { account, .. }
+            | Self::FetchOlder { account, .. }
+            | Self::WatchMailbox { account, .. }
+            | Self::RunRemoteOp { account, .. }
+            | Self::SearchMailbox { account, .. }
+            | Self::DropPreloads { account, .. }
+            | Self::PromoteEnvelopes { account, .. } => Some(*account),
+            _ => None,
+        }
+    }
+
+    /// Makes the effect log in with the device's own keyring entry instead of the dail server's,
+    /// which the mirrored account names. The entry holds the username too; the `login` here is
+    /// the email address and is not used then ([`SecretRef::is_device`]).
+    pub fn log_in_with(&mut self, entry: &SecretRef) {
+        match self {
+            Self::ListMailboxes { imap, .. }
+            | Self::FetchEnvelopes { imap, .. }
+            | Self::ResyncFlags { imap, .. }
+            | Self::FetchBody { imap, .. }
+            | Self::SaveDraft { imap, .. }
+            | Self::DeleteDraft { imap, .. }
+            | Self::ManageFolder { imap, .. }
+            | Self::FetchOlder { imap, .. }
+            | Self::WatchMailbox { imap, .. }
+            | Self::RunRemoteOp { imap, .. }
+            | Self::SearchMailbox { imap, .. } => imap.secret = entry.clone(),
+            Self::SmtpSend {
+                smtp, sent_copy, ..
+            } => {
+                smtp.secret = entry.clone();
+                if let Some(copy) = sent_copy {
+                    copy.imap.secret = entry.clone();
+                }
+            }
+            _ => {}
         }
     }
 

@@ -400,6 +400,9 @@ impl Engine {
             | Event::DeviceSeen { .. }
             | Event::LinkIdentified { .. }
             | Event::LinkFailed { .. }
+            | Event::DirectAvailable {}
+            | Event::DeviceLoginRefused { .. }
+            | Event::BodyMissing { .. }
             | Event::DeviceCredentialsStored { .. }
             | Event::DeviceCredentialsFailed { .. }
             | Event::ServerPaired { .. }

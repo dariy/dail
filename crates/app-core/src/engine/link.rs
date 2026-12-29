@@ -2,6 +2,8 @@
 //! link commands (`connect_server`, `trust_server`, `disconnect_server`, `retry_offline`,
 //! `dismiss_offline_rejection`) with the runtime's `server_offered` and `link_failed`.
 
+use std::collections::BTreeMap;
+
 use serde_json::json;
 
 use super::certificates::sha256_hex;
@@ -15,22 +17,32 @@ use crate::event::{Effect, MailDelta, PersistDelta};
 use crate::history::History;
 use crate::ids::{AccountId, IdGen, RequestId};
 use crate::link::{
-    DIRECT_FAILED_DIALS, LinkFailure, LinkState, LinkStatus, OfflinePolicy, OfflineQueue,
-    OfflineRejection, QueuedCommand, QueuedWork, ServerEndpoint, is_pairing_code,
+    DIRECT_FAILED_DIALS, DirectAccount, LinkFailure, LinkState, LinkStatus, OfflinePolicy,
+    OfflineQueue, OfflineRejection, QueuedCommand, QueuedWork, ServerEndpoint, is_pairing_code,
 };
 use crate::receipt::{CommandReceipt, EntityRef, Outcome};
 use crate::synced::LocalSettings;
 
 /// The size and ends of the queue and the rejections, and since when the server is away, before
 /// an input (`Engine::queue_mark`).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct QueueMark {
+    direct: BTreeMap<AccountId, DirectAccount>,
     down: (Option<i64>, u32),
     queued: usize,
     sent: usize,
     rejected: usize,
     first: Option<RequestId>,
     last: Option<RequestId>,
+}
+
+/// What becomes of a command while the dail server is away.
+#[derive(Debug, Default)]
+pub(super) struct Plan {
+    /// For the server: the command, or what it asks of accounts that are not direct.
+    queue: Option<QueuedCommand>,
+    /// What it does to each account in direct mode.
+    direct: Vec<(AccountId, QueuedCommand)>,
 }
 
 /// The trimmed host of `connect_server`, or `error_002_invalid_argument`.
@@ -51,13 +63,16 @@ fn server_host(host: &str) -> Result<String, CoreError> {
 impl Engine {
     /// Refuses a command that is not queued while the link is down
     /// ([`OfflinePolicy::Refuse`]), in mirror mode while the link is not online.
-    pub(super) fn refuse_offline(&self, cmd: &Command) -> Result<(), CoreError> {
+    /// Work on the mail of an account in direct mode runs.
+    pub(super) fn refuse_offline(&self, cmd: &Command, plan: &Plan) -> Result<(), CoreError> {
         let offline = self
             .state
             .link
             .as_ref()
             .is_some_and(|link| !link.is_online());
-        if offline && cmd.offline_policy() == OfflinePolicy::Refuse {
+        let direct = !plan.direct.is_empty()
+            || (matches!(cmd, Command::SyncNow { account: None }) && self.direct_scope().is_some());
+        if offline && !direct && cmd.offline_policy() == OfflinePolicy::Refuse {
             return Err(CoreError::RefusedOffline {
                 command: cmd.name().to_owned(),
             });
@@ -65,23 +80,62 @@ impl Engine {
         Ok(())
     }
 
-    /// The copy of `cmd` to queue for the server if it succeeds: in mirror mode, while the link
-    /// is not online, for a command whose offline policy is [`OfflinePolicy::Queue`]. While
-    /// online nothing is queued here: the runtime forwards the command.
-    pub(super) fn to_queue(&self, cmd: &Command, ctx: &Ctx) -> Option<QueuedCommand> {
-        let link = self.state.link.as_ref()?;
-        let queue = !link.is_online() && cmd.offline_policy() == OfflinePolicy::Queue;
-        queue.then(|| QueuedCommand {
+    /// What becomes of `cmd` if it succeeds: in mirror mode, while the link is not online, a
+    /// command whose offline policy is [`OfflinePolicy::Queue`] waits for the server, but for its
+    /// work on accounts in direct mode, which this device does. While online nothing is queued
+    /// here: the runtime forwards the command.
+    pub(super) fn plan(&self, cmd: &Command, ctx: &Ctx) -> Plan {
+        let policy = cmd.offline_policy();
+        let Some(link) = self
+            .state
+            .link
+            .as_ref()
+            .filter(|link| !link.is_online() && policy != OfflinePolicy::Local)
+        else {
+            return Plan::default();
+        };
+        let accounts = self.mail_accounts(cmd);
+        // An op of the server's is retried or given up there.
+        let servers = match cmd {
+            Command::DiscardPendingOp { id } | Command::RetryPendingOps { id: Some(id) } => {
+                link.direct.values().any(|d| d.server_ops.contains(id))
+            }
+            _ => false,
+        };
+        let is_direct = |id: &AccountId| !servers && link.direct.contains_key(id);
+        let redone = match cmd {
+            Command::Redo {} => self
+                .history
+                .peek_redo()
+                .map(|entry| RequestId::from_uuid(uuid::Uuid::from_u128(entry.id_seed))),
+            _ => None,
+        };
+        let entry = |accounts: Vec<AccountId>| QueuedCommand {
             request_id: RequestId::from_uuid(uuid::Uuid::from_u128(ctx.id_seed)),
             seed: ctx.id_seed,
             origin: ctx.origin,
-            command: cmd.clone(),
+            command: cmd.for_accounts(&self.state, &|id| accounts.contains(&id)),
             queued_at_ms: ctx.now_ms,
             work: QueuedWork {
-                accounts: self.mail_accounts(cmd),
+                accounts,
+                redone,
                 ..QueuedWork::default()
             },
-        })
+        };
+        let (direct, rest): (Vec<AccountId>, Vec<AccountId>) =
+            accounts.into_iter().partition(is_direct);
+        let queue = (policy == OfflinePolicy::Queue && (direct.is_empty() || !rest.is_empty()))
+            .then(|| {
+                let mut queued = entry(rest);
+                if direct.is_empty() {
+                    queued.command = cmd.clone();
+                }
+                queued
+            });
+        Plan {
+            queue,
+            direct: direct.into_iter().map(|id| (id, entry(vec![id]))).collect(),
+        }
     }
 
     /// The accounts whose mail `cmd` changes ([`crate::CommandName::changes_mail`]), `undo` and
@@ -123,6 +177,7 @@ impl Engine {
             .link
             .as_ref()
             .map_or_else(QueueMark::default, |link| QueueMark {
+                direct: link.direct.clone(),
                 down: (link.down_since_ms, link.failed_dials),
                 queued: link.queued.len(),
                 sent: link.queued.iter().filter(|q| q.work.sent).count(),
@@ -241,24 +296,56 @@ impl Engine {
         }
     }
 
-    /// Mirror mode's last step of every input: drops the effects that only the server runs and
-    /// queues `queued`, the command just applied, for the server.
-    pub(super) fn mirror(&mut self, outcome: &mut Outcome, queued: Option<QueuedCommand>) {
+    /// Mirror mode's last step of every input: drops the effects that only the server runs,
+    /// but for the work on accounts in direct mode, which logs in with this device's
+    /// credentials, and puts the command just applied where `plan` says.
+    pub(super) fn mirror(&mut self, outcome: &mut Outcome, plan: Plan) {
         let Some(link) = self.state.link.as_mut() else {
             return;
         };
-        let folders = outcome.effects.iter().filter_map(|effect| match effect {
-            Effect::ManageFolder { action, .. } if queued.is_some() => Some(action.clone()),
-            _ => None,
+        let (drafts, outbox) = (&self.state.drafts, &self.state.outbox);
+        let entry = |link: &LinkState, effect: &Effect| {
+            let account = match effect {
+                Effect::ReadDraft { draft, .. } => drafts.get(draft).map(|d| d.account),
+                effect => effect.direct_account(),
+            }?;
+            let direct = link.direct_ready && link.direct.contains_key(&account);
+            let kept = link.credentials.get(&account).filter(|_| direct)?;
+            Some(kept.secret.clone())
+        };
+        let mut folders = Vec::new();
+        outcome.effects.retain_mut(|effect| {
+            if effect.is_device_local() {
+                return true;
+            }
+            if effect.runs_direct()
+                && let Some(entry) = entry(link, effect)
+            {
+                effect.log_in_with(&entry);
+                return true;
+            }
+            if let Effect::ManageFolder { action, .. } = effect {
+                folders.push(action.clone());
+            }
+            false
         });
-        let folders = folders.collect();
-        outcome
-            .effects
-            .retain(crate::event::Effect::is_device_local);
-        if let Some(mut entry) = queued {
-            entry.work.folders = folders;
-            link.queued.push(entry);
+        if let Some(mut queued) = plan.queue {
+            queued.work.folders = folders;
+            link.queued.push(queued);
             outcome.receipt.affected.push(EntityRef::Link);
+        }
+        for (account, entry) in plan.direct {
+            if let Some(direct) = link.direct.get_mut(&account) {
+                direct.running.push(entry);
+            }
+        }
+        // Only while an op of theirs is still to be done.
+        for (account, direct) in &mut link.direct {
+            direct.running.retain(|entry| {
+                outbox
+                    .values()
+                    .any(|op| op.account == *account && entry.created(op.id.as_uuid()))
+            });
         }
     }
 
@@ -319,7 +406,7 @@ impl Engine {
         &mut self,
         error: String,
         reason: LinkFailure,
-        now_ms: i64,
+        ctx: &Ctx,
         receipt: CommandReceipt,
     ) -> Outcome {
         let pinned = |link: &LinkState| {
@@ -337,7 +424,7 @@ impl Engine {
         match self.state.link.as_mut() {
             Some(link) => {
                 if reason == LinkFailure::Unreachable && pinned(link).is_some() {
-                    link.down_since_ms.get_or_insert(now_ms);
+                    link.down_since_ms.get_or_insert(ctx.now_ms);
                     // A connection that was up and broke is not a failed dial.
                     if !link.is_online() {
                         link.failed_dials = (link.failed_dials + 1).min(DIRECT_FAILED_DIALS);
@@ -351,7 +438,13 @@ impl Engine {
                 if let Some(server) = link.server.as_mut() {
                     server.pairing = None;
                 }
-                Outcome::new(receipt.affecting(EntityRef::Link))
+                // A server that answers ends direct mode, whatever it answers.
+                if reason == LinkFailure::Refused {
+                    self.leave_direct(None, ctx);
+                }
+                let mut outcome = Outcome::new(receipt.affecting(EntityRef::Link));
+                outcome.effects.extend(self.direct_tick(ctx.now_ms));
+                outcome
             }
             None => {
                 self.state.status.keyring_error = Some(error);
@@ -683,6 +776,11 @@ impl Engine {
             return Outcome::new(receipt.with_data(serde_json::json!({ "stale": true })));
         }
         link.revision = revision;
+        // The server's state holds every account again: direct mode is over (RES-4 lets a direct
+        // account finish its work first).
+        if snapshot {
+            link.direct.clear();
+        }
         let (mail, accounts, dropped) = if snapshot {
             let old = MirroredMail::take(&mut self.state);
             let old_accounts = self.state.accounts.clone();

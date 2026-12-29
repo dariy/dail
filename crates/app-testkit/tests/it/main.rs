@@ -3,6 +3,7 @@
 
 mod compose;
 mod device_credentials;
+mod direct;
 mod edit_draft;
 mod error_codes;
 mod folders;

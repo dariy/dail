@@ -14,6 +14,30 @@ type Tr = [&'static str; 7];
 /// English reasons of `error_002_invalid_argument` and similar errors, with their translations.
 const REASONS: &[(&str, Tr)] = &[
     (
+        "the dail server sends it, and it is away; wait until it is back",
+        [
+            "c’est le serveur dail qui l’envoie, et il est absent ; attendez son retour",
+            "lo envía el servidor dail, que no está disponible; espera a que vuelva",
+            "îl trimite serverul dail, care nu este disponibil; așteptați să revină",
+            "quem envia é o servidor dail, que não está disponível; espere que ele volte",
+            "quem a envia é o servidor dail, que não está disponível; espere que ele volte",
+            "servitor dail eam mittit, qui abest; exspecta dum redeat",
+            "lo invia il server dail, che non è disponibile; aspetta che torni",
+        ],
+    ),
+    (
+        "the draft can't change to that account while the dail server is away",
+        [
+            "le brouillon ne peut pas passer à ce compte pendant l’absence du serveur dail",
+            "el borrador no puede pasar a esa cuenta mientras el servidor dail no está disponible",
+            "ciorna nu poate trece la acel cont cât timp serverul dail nu este disponibil",
+            "o rascunho não pode passar para essa conta enquanto o servidor dail não está disponível",
+            "o rascunho não pode passar para essa conta enquanto o servidor dail não está disponível",
+            "adumbratio ad eam rationem transire non potest dum servitor dail abest",
+            "la bozza non può passare a quell’account mentre il server dail non è disponibile",
+        ],
+    ),
+    (
         "an agent device keeps no passwords",
         [
             "un appareil d’agent ne garde pas de mot de passe",

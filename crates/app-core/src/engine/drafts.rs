@@ -501,7 +501,7 @@ impl Engine {
     /// its body is cached, else its interactive download (`None` if it can't be downloaded).
     /// The download is emitted even while the body is in flight: a pre-load of it may wait in
     /// its lane, which raises it in place (ADR 0018), and no navigation drops it any more.
-    fn draft_load_effect(&mut self, id: DraftId, message: MessageId) -> Option<Effect> {
+    pub(super) fn draft_load_effect(&mut self, id: DraftId, message: MessageId) -> Option<Effect> {
         match &self.state.messages.get(&message)?.body {
             BodyState::Fetched { blob } => Some(Effect::ReadDraft {
                 draft: id,

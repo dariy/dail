@@ -30,7 +30,7 @@ impl Engine {
             .state
             .drafts
             .values()
-            .filter(|d| d.needs_save() && !d.is_outgoing())
+            .filter(|d| d.needs_save() && !d.is_outgoing() && self.runs_mail(d.account))
             .filter(|d| !self.state.status.drafts_saving.contains(&d.id))
             .filter(|d| closing || d.updated_ms.saturating_add(DRAFT_SAVE_IDLE_MS) <= now_ms)
             .filter(|d| {

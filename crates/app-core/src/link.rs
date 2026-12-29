@@ -29,7 +29,7 @@ use crate::account::{Account, Endpoint, SecretRef};
 use crate::command::Command;
 use crate::ctx::Origin;
 use crate::event::FolderAction;
-use crate::ids::{AccountId, DeviceId, RequestId};
+use crate::ids::{AccountId, DeviceId, DraftId, OpId, RequestId};
 
 /// Where a command runs when the profile is linked to a dail server (ADR 0017). Without a link
 /// every command runs here.
@@ -96,6 +96,9 @@ pub struct OfflineQueue {
     /// `LinkState::failed_dials`.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub failed_dials: u32,
+    /// `LinkState::direct`: a restart does not end it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub direct: BTreeMap<AccountId, DirectAccount>,
 }
 
 const fn is_zero(n: &u32) -> bool {
@@ -110,6 +113,7 @@ impl OfflineQueue {
             rejected: link.rejected.clone(),
             down_since_ms: link.down_since_ms,
             failed_dials: link.failed_dials,
+            direct: link.direct.clone(),
         }
     }
 
@@ -127,6 +131,7 @@ impl OfflineQueue {
             link.rejected.clone_from(&self.rejected);
             link.down_since_ms = self.down_since_ms;
             link.failed_dials = self.failed_dials;
+            link.direct.clone_from(&self.direct);
         }
     }
 }
@@ -167,6 +172,14 @@ pub struct LinkState {
     /// How many dials failed since then, counted up to [`DIRECT_FAILED_DIALS`].
     #[serde(default, skip_serializing_if = "is_zero")]
     pub failed_dials: u32,
+    /// The accounts in direct mode (ADR 0017, Amendment 3): this device works on their mail at
+    /// the mail servers itself, with the credentials it keeps, while the dail server is away.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub direct: BTreeMap<AccountId, DirectAccount>,
+    /// Whether the runtime can reach mail servers with this device's credentials
+    /// (`Event::DirectAvailable`). Without it no account goes direct. Not stored.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub direct_ready: bool,
     /// The server this device connects to (`connect_server`), with the certificate fingerprint
     /// it offered and the one the user trusted (`trust_server`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -212,7 +225,11 @@ pub struct DeviceCredentials {
     /// what was kept before stays.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub refused: bool,
-    /// Why the last login test failed, without the username.
+    /// The mail server refused what is kept while the account was direct: the account does not
+    /// go direct again until other credentials are typed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stale: bool,
+    /// Why the last login failed, without the username.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
 }
@@ -222,6 +239,33 @@ impl DeviceCredentials {
     pub const fn kept(&self) -> bool {
         self.confirmed.is_some()
     }
+
+    /// Whether the device may log in to `account`'s servers with them: they were typed for these
+    /// servers and certificates, and the mail server did not refuse them since.
+    pub fn usable(&self, account: &Account) -> bool {
+        !self.stale && self.confirmed.as_ref() == Some(&ConfirmedServers::of(account))
+    }
+}
+
+/// An account in direct mode (ADR 0017, Amendment 3): what is the dail server's in the mirror the
+/// device started from, so that neither does the other's work.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct DirectAccount {
+    /// Since when, in Unix milliseconds.
+    pub since_ms: i64,
+    /// Pending ops that only the dail server runs. Every other op of the account is the device's.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub server_ops: BTreeSet<OpId>,
+    /// Drafts whose send is the dail server's: they stay as they are.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub server_sends: BTreeSet<DraftId>,
+    /// The drafts the dail server knows, with the `updated_ms` it knows, or `null` if they were
+    /// changed (or discarded) here since. A draft that is not listed was made here.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub drafts: BTreeMap<DraftId, Option<i64>>,
+    /// The commands whose ops still run, for the offline queue should direct mode end before.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub running: Vec<QueuedCommand>,
 }
 
 /// A login test of `set_device_credentials`.
@@ -285,6 +329,9 @@ pub struct CredentialRow {
     /// [`DeviceCredentials::verified_ms`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub verified_ms: Option<i64>,
+    /// [`DeviceCredentials::stale`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stale: bool,
     /// [`DeviceCredentials::secret`].
     pub secret: SecretRef,
     /// [`DeviceCredentials::confirmed`]; missing: a first login test ran when dail stopped.
@@ -304,6 +351,7 @@ impl LinkDevice {
                 .map(|(account, c)| CredentialRow {
                     account: *account,
                     verified_ms: c.verified_ms,
+                    stale: c.stale,
                     secret: c.secret.clone(),
                     confirmed: c.confirmed.clone(),
                 })
@@ -325,6 +373,7 @@ impl LinkDevice {
                         verified_ms: row.verified_ms,
                         testing: None,
                         refused: false,
+                        stale: row.stale,
                         error: None,
                     };
                     (row.account, kept)
@@ -333,6 +382,10 @@ impl LinkDevice {
         }
     }
 }
+
+/// How long the dail server must be away before an account goes direct, in milliseconds (ADR
+/// 0017, Amendment 3).
+pub const DIRECT_GRACE_MS: i64 = 60_000;
 
 /// How many dials must fail before an account goes direct (ADR 0017, Amendment 3).
 pub const DIRECT_FAILED_DIALS: u32 = 2;
@@ -567,6 +620,9 @@ pub struct QueuedWork {
     /// The folder changes it wants on the mail server.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub folders: Vec<FolderAction>,
+    /// For a `redo`: the submission it did again, whose IDs it used.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub redone: Option<RequestId>,
     /// The dail server may have run it: it was sent, and no answer came.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub sent: bool,
@@ -581,9 +637,13 @@ impl QueuedWork {
 
 impl QueuedCommand {
     /// Whether the command created the entity with `id` (an op, a draft): its IDs count up from
-    /// its seed.
+    /// its seed (a `redo`'s from that of the command it did again).
     pub fn created(&self, id: uuid::Uuid) -> bool {
-        id.as_u128().wrapping_sub(self.seed) < 1 << 32
+        let seed = self
+            .work
+            .redone
+            .map_or(self.seed, |redone| redone.as_uuid().as_u128());
+        id.as_u128().wrapping_sub(seed) < 1 << 32
     }
 }
 

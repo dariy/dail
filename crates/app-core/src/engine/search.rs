@@ -378,7 +378,8 @@ impl Engine {
     /// else the `all` mailbox if there is one (Gmail: All Mail), or else every mailbox except
     /// Trash and Junk. Only synced mailboxes are searched. Nothing if only `in:` terms remain.
     fn server_search_effects(&self, query: &Query, account: AccountId, now_ms: i64) -> Vec<Effect> {
-        let Some(owner) = self.state.accounts.get(&account) else {
+        let owner = self.state.accounts.get(&account);
+        let Some(owner) = owner.filter(|_| self.runs_mail(account)) else {
             return Vec::new();
         };
         let remote = query.without_mailboxes();

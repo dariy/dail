@@ -1,0 +1,34 @@
+# RES-3: a paired user device with credentials for an account of its dail server goes direct and back. Lines 5-10 link
+# it and mirror the account (id ..00aa), its folders (..000a-..) and one message; 11-12 keep credentials. Then the server
+# is away: work offline (a star, a setting, a draft), the switch on the tick a minute later, a draft saved to Drafts,
+# a send, an agent refused, and the server that answers but refuses this version: what is left waits for it.
+{"t": 1700000001000, "origin": "gui", "input": {"command": {"cmd": "connect_server", "args": {"host": "home.example", "port": 7443}}}}
+{"t": 1700000002000, "origin": "runtime", "input": {"event": {"event": "server_offered", "args": {"host": "home.example", "port": 7443, "fingerprint": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"}}}}
+{"t": 1700000003000, "origin": "gui", "input": {"command": {"cmd": "trust_server", "args": {"fingerprint": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e", "code": "ABCD2345"}}}}
+{"t": 1700000004000, "origin": "runtime", "input": {"event": {"event": "server_paired", "args": {"fingerprint": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"}}}}
+{"t": 1700000005000, "origin": "runtime", "input": {"event": {"event": "link_identified", "args": {"device": "00000000-0000-0000-0000-0000000000dd", "role": "user"}}}}
+{"t": 1700000006000, "origin": "runtime", "input": {"event": {"event": "remote_synced", "args": {"revision": 1, "snapshot": true, "diff": {"accounts": {"upsert": {"00000000-0000-0000-0000-0000000000aa": {"id": "00000000-0000-0000-0000-0000000000aa", "display_name": "Me", "email": "me@example.org", "preset": "custom", "imap": {"host": "mail.example.org", "port": 993, "security": "tls"}, "smtp": {"host": "mail.example.org", "port": 465, "security": "tls"}, "secret": {"service": "dail", "user": "account/00000000-0000-0000-0000-0000000000aa"}, "status": {"state": "unverified"}}}}}}}}}
+{"t": 1700000007000, "origin": "runtime", "input": {"event": {"event": "mailboxes_listed", "args": {"account": "00000000-0000-0000-0000-0000000000aa", "mailboxes": [{"path": "INBOX", "delimiter": "/", "selectable": true}, {"path": "Drafts", "delimiter": "/", "special_use": "drafts", "selectable": true}, {"path": "Sent", "delimiter": "/", "special_use": "sent", "selectable": true}]}}}}
+{"t": 1700000008000, "origin": "runtime", "input": {"event": {"event": "envelopes_fetched", "args": {"account": "00000000-0000-0000-0000-0000000000aa", "mailbox": "00000000-0000-000b-0000-000000000000", "uid_validity": 3, "uid_next": 2, "total": 1, "unread": 0, "envelopes": [{"uid": 1, "message_id_hdr": "one@x", "subject": "Plans", "date_ms": 1699000000000, "size": 120, "flags": {"seen": true}}]}}}}
+{"t": 1700000009000, "origin": "gui", "input": {"command": {"cmd": "set_device_credentials", "args": {"account": "00000000-0000-0000-0000-0000000000aa", "password": "not-a-real-password"}}}}
+{"t": 1700000010000, "origin": "runtime", "input": {"event": {"event": "device_credentials_stored", "args": {"account": "00000000-0000-0000-0000-0000000000aa", "attempt": "00000000-0000-000d-0000-000000000000", "verified": true}}}}
+{"t": 1700000011000, "origin": "runtime", "input": {"event": {"event": "direct_available", "args": {}}}}
+{"t": 1700000012000, "origin": "runtime", "input": {"event": {"event": "link_changed", "args": {"status": "online"}}}}
+{"t": 1700000020000, "origin": "runtime", "input": {"event": {"event": "link_failed", "args": {"error": "ERR211: dail server link: gone"}}}}
+{"t": 1700000021000, "origin": "gui", "input": {"command": {"cmd": "star", "args": {"ids": ["00000000-0000-000c-0000-000000000000"]}}}}
+{"t": 1700000022000, "origin": "gui", "input": {"command": {"cmd": "set_setting", "args": {"key": "poll_secs", "value": 300}}}}
+{"t": 1700000023000, "origin": "gui", "input": {"command": {"cmd": "create_draft", "args": {"account": "00000000-0000-0000-0000-0000000000aa", "to": [{"email": "bob@example.org"}], "subject": "Lunch", "body": "Noon?"}}}}
+{"t": 1700000024000, "origin": "runtime", "input": {"event": {"event": "link_changed", "args": {"status": "connecting"}}}}
+{"t": 1700000025000, "origin": "runtime", "input": {"event": {"event": "link_failed", "args": {"error": "ERR211: dail server link: gone"}}}}
+{"t": 1700000029000, "origin": "runtime", "input": {"event": {"event": "link_failed", "args": {"error": "ERR211: dail server link: gone"}}}}
+{"t": 1700000079000, "origin": "runtime", "input": {"event": {"event": "tick", "args": {"now_ms": 1700000079000}}}}
+{"t": 1700000080000, "origin": "runtime", "input": {"event": {"event": "tick", "args": {"now_ms": 1700000080000}}}}
+{"t": 1700000081000, "origin": "runtime", "input": {"event": {"event": "draft_saved", "args": {"draft": "00000000-0000-0014-0000-000000000000", "revision": 1700000023000}}}}
+{"t": 1700000082000, "origin": "runtime", "input": {"event": {"event": "remote_op_succeeded", "args": {"op": "00000000-0000-0012-0000-000000000000"}}}}
+{"t": 1700000083000, "origin": "gui", "input": {"command": {"cmd": "update_draft", "args": {"id": "00000000-0000-0014-0000-000000000000", "body": "One?"}}}}
+{"t": 1700000084000, "origin": "gui", "input": {"command": {"cmd": "send_draft", "args": {"id": "00000000-0000-0014-0000-000000000000"}}}}
+{"t": 1700000085000, "origin": "gui", "input": {"command": {"cmd": "unstar", "args": {"ids": ["00000000-0000-000c-0000-000000000000"]}}}}
+{"t": 1700000086000, "origin": "mcp", "input": {"command": {"cmd": "list_rules", "args": {}}}}
+{"t": 1700000095000, "origin": "runtime", "input": {"event": {"event": "tick", "args": {"now_ms": 1700000095000}}}}
+{"t": 1700000096000, "origin": "runtime", "input": {"event": {"event": "message_sent", "args": {"draft": "00000000-0000-0014-0000-000000000000"}}}}
+{"t": 1700000097000, "origin": "runtime", "input": {"event": {"event": "link_failed", "args": {"error": "ERR217: the dail server refused this version of dail", "reason": "refused"}}}}

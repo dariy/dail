@@ -180,7 +180,8 @@ impl Engine {
 
     /// The `ReadSettingsBlob` effect for `account`, unless a pull is in flight.
     pub(super) fn start_settings_pull(&mut self, account: AccountId) -> Option<Effect> {
-        if self.state.synced.pulling {
+        // On a device of a dail server the settings are the server's, in direct mode too.
+        if self.state.synced.pulling || self.state.link.is_some() {
             return None;
         }
         let imap = self.state.accounts.get(&account)?.imap_login();

@@ -65,6 +65,7 @@ fn failure_text(event: &mut Event) -> Option<&mut String> {
         | Event::WatchFailed { error, .. }
         | Event::SyncFailed { error, .. }
         | Event::SearchFailed { error, .. }
+        | Event::DeviceLoginRefused { error, .. }
         | Event::DeviceCredentialsFailed { error, .. } => Some(error),
         Event::DeviceCredentialsStored { error, .. } => error.as_mut(),
         Event::MessageSent {
@@ -116,6 +117,8 @@ fn failure_text(event: &mut Event) -> Option<&mut String> {
         | Event::DeviceSeen { .. }
         | Event::LinkIdentified { .. }
         | Event::LinkFailed { .. }
+        | Event::DirectAvailable {}
+        | Event::BodyMissing { .. }
         | Event::ServerPaired { .. }
         | Event::ServeFailed { .. }
         | Event::ServeListening { .. }

@@ -85,6 +85,12 @@ impl Engine {
         if draft.send_at.is_none() {
             return Err(not_sendable(id, "no send is scheduled"));
         }
+        if self.is_servers_send(draft) {
+            return Err(not_sendable(
+                id,
+                "the dail server sends it, and it is away; wait until it is back",
+            ));
+        }
         if let Some(draft) = self.state.drafts.get_mut(&id) {
             draft.send_at = None;
             draft.updated_ms = ctx.now_ms;
@@ -106,6 +112,7 @@ impl Engine {
             .drafts
             .values()
             .filter(|d| !d.sending && d.send_at.is_some_and(|at| at <= now_ms))
+            .filter(|d| self.runs_mail(d.account) && !self.is_servers_send(d))
             .map(|d| d.id)
             .collect();
         let mut effects = Vec::new();

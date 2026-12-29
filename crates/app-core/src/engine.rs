@@ -6,6 +6,7 @@ mod backfill;
 mod certificates;
 mod credentials;
 mod devices;
+mod direct;
 pub use devices::MAX_DEVICE_NAME_CHARS;
 mod draft_saves;
 mod drafts;
@@ -129,8 +130,14 @@ impl Engine {
         // A send is never made behind the user's back after a restart: scheduled sends lost
         // their undo window, and an interrupted one may or may not have left.
         // Not on a device of a dail server: the server sends, and knows better.
-        let mirrored = state.link.is_some();
-        for draft in state.drafts.values_mut().filter(|_| !mirrored) {
+        // The sends of an account in direct mode are this device's, but for the server's own.
+        let own = |draft: &crate::draft::Draft| {
+            state.link.as_ref().is_none_or(|link| {
+                let direct = link.direct.get(&draft.account);
+                direct.is_some_and(|d| !d.server_sends.contains(&draft.id))
+            })
+        };
+        for draft in state.drafts.values_mut().filter(|draft| own(draft)) {
             if draft.sending {
                 draft.send_error =
                     Some("sending was interrupted; check Sent before sending it again".to_owned());
@@ -231,14 +238,15 @@ impl Engine {
                 return self.dispatch_projected(cmd, ctx, &scope);
             }
         }
-        self.refuse_offline(&cmd)?;
+        self.refuse_agent_direct(&cmd, ctx)?;
+        let plan = self.plan(&cmd, ctx);
+        self.refuse_offline(&cmd, &plan)?;
         let prefs = self.state.view.prefs();
         let queue = self.queue_mark();
-        let queued = self.to_queue(&cmd, ctx);
         let mut outcome = self.dispatch_unsettled(cmd, ctx)?;
         self.settle_view();
         self.persist_view_prefs(&prefs, &mut outcome);
-        self.mirror(&mut outcome, queued);
+        self.mirror(&mut outcome, plan);
         self.persist_queue(queue, &mut outcome);
         Ok(outcome)
     }
@@ -396,7 +404,7 @@ impl Engine {
         let mut outcome = self.ingest_unsettled(event, ctx)?;
         self.settle_view();
         self.persist_view_prefs(&prefs, &mut outcome);
-        self.mirror(&mut outcome, None);
+        self.mirror(&mut outcome, link::Plan::default());
         self.persist_queue(queue, &mut outcome);
         Ok(outcome)
     }
@@ -533,7 +541,14 @@ impl Engine {
                 fingerprint,
             } => Ok(self.ingest_serve_listening(addresses, advertise, &fingerprint, receipt)),
             Event::LinkFailed { error, reason } => {
-                Ok(self.ingest_link_failed(error, reason, ctx.now_ms, receipt))
+                Ok(self.ingest_link_failed(error, reason, ctx, receipt))
+            }
+            Event::DirectAvailable {} => Ok(self.ingest_direct_available(ctx, receipt)),
+            Event::DeviceLoginRefused { account, error } => {
+                Ok(self.ingest_device_login_refused(account, error, ctx, receipt))
+            }
+            Event::BodyMissing { message, blob } => {
+                Ok(self.ingest_body_missing(message, &blob, receipt))
             }
             Event::DeviceCredentialsStored {
                 account,
@@ -542,7 +557,14 @@ impl Engine {
                 error,
             } => {
                 let verified_ms = verified.then_some(ctx.now_ms);
-                Ok(self.ingest_credentials_stored(account, attempt, verified_ms, error, receipt))
+                Ok(self.ingest_credentials_stored(
+                    account,
+                    attempt,
+                    verified_ms,
+                    error,
+                    ctx,
+                    receipt,
+                ))
             }
             Event::DeviceCredentialsFailed {
                 account,
@@ -957,7 +979,7 @@ impl Engine {
                 interval_hours,
             } => self.set_update_policy(checks, interval_hours, ctx.now_ms, receipt),
             Command::SyncNow { account } => {
-                let carried = self.carried(ctx);
+                let carried = self.direct_scope().unwrap_or_else(|| self.carried(ctx));
                 self.sync_now(account, &carried, ctx, receipt)
                     .map(Applied::plain)
             }
@@ -1312,7 +1334,7 @@ impl Engine {
                 .set_device_credentials(account, login, password, ctx, receipt)
                 .map(Applied::plain),
             Command::ForgetDeviceCredentials { account } => self
-                .forget_device_credentials(account, receipt)
+                .forget_device_credentials(account, ctx, receipt)
                 .map(Applied::plain),
             Command::RetryOffline {} => self.retry_offline(ctx, receipt).map(Applied::plain),
             Command::DismissOfflineRejection { id } => self

@@ -16,6 +16,7 @@ mod contacts;
 mod credentials;
 mod device_scope;
 mod devices;
+mod direct;
 mod discovery;
 mod draft_saves;
 mod drafts;

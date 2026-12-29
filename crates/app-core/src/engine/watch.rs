@@ -69,6 +69,7 @@ impl Engine {
                 |(_, s)| matches!(s.watch, WatchState::Retrying { at_ms, .. } if at_ms <= now_ms),
             )
             .map(|(id, _)| *id)
+            .filter(|id| self.runs_mail(*id))
             .collect();
         due.into_iter()
             .filter_map(|account| self.start_watch(account, now_ms))

@@ -477,6 +477,12 @@ impl SecretRef {
             user: format!("device/{link}/{account}"),
         }
     }
+
+    /// Whether it is an entry of [`SecretRef::for_device`], which holds a username and a
+    /// password together.
+    pub fn is_device(&self) -> bool {
+        self.user.starts_with("device/")
+    }
 }
 
 /// A password in transit from a front-end to the keyring.

@@ -247,6 +247,14 @@ impl Engine {
                     )
                 })?
         };
+        // In direct mode one account is this device's to save drafts for, the other the server's.
+        let direct = |id| self.direct_account(id).is_some();
+        if direct(target) != direct(draft.account) {
+            return Err(invalid(
+                "email",
+                "the draft can't change to that account while the dail server is away",
+            ));
+        }
         let identity = self.identity_of(target, email)?;
         let account = self
             .state

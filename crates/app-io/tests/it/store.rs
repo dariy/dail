@@ -710,6 +710,15 @@ fn offline_queue() -> app_core::OfflineQueue {
     app_core::OfflineQueue {
         down_since_ms: Some(5),
         failed_dials: 1,
+        direct: [(
+            app_core::AccountId::from_uuid(uuid::Uuid::from_u128(11 << 64)),
+            app_core::DirectAccount {
+                since_ms: 6,
+                running: vec![command.clone()],
+                ..app_core::DirectAccount::default()
+            },
+        )]
+        .into(),
         queued: vec![command.clone()],
         rejected: vec![app_core::OfflineRejection {
             request_id: app_core::RequestId::from_uuid(uuid::Uuid::from_u128(10 << 64)),

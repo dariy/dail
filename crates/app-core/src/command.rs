@@ -1401,6 +1401,32 @@ impl Command {
         })
     }
 
+    /// The command narrowed to the accounts `keep` picks, by their threads and messages: what is
+    /// left for the dail server, or for one account, of a triage command that names mail of
+    /// several (ADR 0017, Amendment 3). Any other command names one account and stays whole.
+    pub fn for_accounts(
+        &self,
+        state: &crate::state::AppState,
+        keep: &dyn Fn(AccountId) -> bool,
+    ) -> Self {
+        let mut cmd = self.clone();
+        if let Self::MarkRead { ids, messages }
+        | Self::MarkUnread { ids, messages }
+        | Self::Star { ids, messages }
+        | Self::Unstar { ids, messages }
+        | Self::PinThreads { ids, messages }
+        | Self::UnpinThreads { ids, messages }
+        | Self::ArchiveThreads { ids, messages }
+        | Self::TrashThreads { ids, messages }
+        | Self::MarkJunk { ids, messages }
+        | Self::MarkNotJunk { ids, messages } = &mut cmd
+        {
+            ids.retain(|id| state.threads.get(id).is_some_and(|t| keep(t.account)));
+            messages.retain(|id| state.messages.get(id).is_some_and(|m| keep(m.account)));
+        }
+        cmd
+    }
+
     /// The draft a draft command acts on (`None` for every other command, and for commands that
     /// create a draft: their ID is not known before they run).
     pub fn draft_id(&self) -> Option<DraftId> {

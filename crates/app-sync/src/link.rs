@@ -1122,6 +1122,11 @@ impl RemoteSession {
             // Queued by the engine, to be replayed in order; or refused while offline.
             return Ok(optimistic);
         }
+        // Not queued although the link is down: work on accounts in direct mode, which this
+        // device does itself (RES-3).
+        if optimistic.is_ok() && link.is_some_and(|l| !l.is_online() && !l.direct.is_empty()) {
+            return Ok(optimistic);
+        }
         let queueable = optimistic.is_ok() && cmd.offline_policy() == OfflinePolicy::Queue;
         let waiting = link.is_some_and(|link| !link.queued.is_empty());
         let client = match client {

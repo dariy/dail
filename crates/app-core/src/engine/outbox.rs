@@ -74,15 +74,23 @@ impl Engine {
         now_ms: i64,
         changes: &mut CacheChanges,
     ) -> Vec<Effect> {
+        if !self.runs_mail(account) {
+            return Vec::new();
+        }
         let Some(imap) = self.state.accounts.get(&account).map(|a| a.imap_login()) else {
             return Vec::new();
         };
+        // An account in direct mode: the ops of the dail server are not this device's.
+        let servers = self
+            .direct_account(account)
+            .map(|direct| direct.server_ops.clone())
+            .unwrap_or_default();
         loop {
             let mut ops = self
                 .state
                 .outbox
                 .values()
-                .filter(|op| op.account == account);
+                .filter(|op| op.account == account && !servers.contains(&op.id));
             if ops.clone().any(|op| op.state == OpState::Running) {
                 return Vec::new();
             }
@@ -522,12 +530,17 @@ impl Engine {
     }
 
     /// Whether op `id` was never sent to the server, so it can still be changed or dropped. On a
-    /// device of a dail server an op whose command that server may have run is not.
+    /// device of a dail server an op that server runs, or whose command
+    /// it may have run, is not.
     fn unsent(&self, id: OpId) -> bool {
         let maybe_run = self.state.link.as_ref().is_some_and(|link| {
             link.queued
                 .iter()
                 .any(|entry| entry.work.sent && entry.created(id.as_uuid()))
+                || link
+                    .direct
+                    .values()
+                    .any(|direct| direct.server_ops.contains(&id))
         });
         !maybe_run
             && self

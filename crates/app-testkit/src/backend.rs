@@ -1364,7 +1364,11 @@ impl MemoryBackend {
                 secret.service, secret.user
             ));
         };
-        self.accepts(login, &password)
+        // An entry of a device of a dail server holds its own username (ADR 0017).
+        match app_sync::DeviceLogin::from_secret(&password).filter(|_| secret.is_device()) {
+            Some(own) => self.accepts(&own.login, &own.password),
+            None => self.accepts(login, &password),
+        }
     }
 
     /// Whether the fake servers accept `login` with `password`.

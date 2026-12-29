@@ -427,6 +427,13 @@ message it quotes, and the open thread and the selection use it too. What has no
   version it refuses credentials. A revoked device also deletes the cached bodies; it becomes a plain profile, and
   `status.revoked_by` says why until it is linked again or restarted.
 
+- RES-3: the runtime says that it can connect directly (`direct_available`); without that no account goes direct, so the
+  core is ready before RES-4 makes the connections and the return. What a queued command made is found by its seed,
+  because IDs count up from it. Entries queued by an older version name no accounts and stay with the server. Every
+  `mcp` command is refused while an account is direct, queries too. A draft cannot change between a direct account and
+  one that is not. A server draft with attachments has its files on the server: the device cannot save or send it with
+  them, and says so on the draft.
+
 ### Answers of the user (2026-12-28)
 The proposal asked five questions. The user accepted the proposed answer to each:
 1. **The grace period** is 60 s **and** two failed dials, counted across restarts of the app. Two failed dials alone
