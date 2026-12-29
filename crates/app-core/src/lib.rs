@@ -58,10 +58,10 @@ pub use link::{
     AccountScope, ConfirmedServers, CredentialRow, CredentialTest, Device, DeviceCredentials,
     DeviceRole, DirectAccount, LinkDevice, LinkFailure, LinkState, LinkStatus, OfflinePolicy,
     OfflineQueue, OfflineRejection, PAIRING_CODE_LEN, PAIRING_TTL_MS, Placement, QueuedCommand,
-    QueuedWork, ServeInfo, ServerEndpoint,
+    QueuedWork, RETURN_STEP_MS, ReturnStep, Returning, ServeInfo, ServerEndpoint,
 };
 pub use listing::ThreadSummary;
-pub use login::hide_login;
+pub use login::{failure_text, hide_login};
 pub use mailbox::{FolderKey, Mailbox, MailboxRole, RemoteMailbox};
 pub use message::{
     Addr, BodyState, Envelope, Flags, RemoteEnvelope, SNIPPET_CHARS, Thread, UidFlags, UidRange,

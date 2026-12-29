@@ -24,7 +24,7 @@ use crate::secrets::SecretStore;
 use crate::settings;
 use crate::smtp::{self, NetSmtp, SmtpSender, Submission};
 use crate::tls;
-use crate::verify::AccountVerifier;
+use crate::verify::{AccountVerifier, LoginError};
 
 /// Limit for one IMAP operation on an open session.
 const OP_TIMEOUT: Duration = Duration::from_secs(120);
@@ -49,6 +49,8 @@ enum Conn {
     Shared,
     /// The one for the user (FLOW-18): interactive effects that pass, beside the shared one.
     User,
+    /// The one that waits for changes of the INBOX.
+    Watch,
 }
 
 /// The accounts' connections for the user (FLOW-18).
@@ -74,6 +76,14 @@ struct CachedSession {
     examined: Option<imap::Examined>,
 }
 
+/// A login from this device's own keyring entry ([`SecretRef::is_device`]).
+struct UsedLogin {
+    login: DeviceLogin,
+    /// The mail server refused it, with what it said: it is not tried again, or the server might
+    /// lock the account.
+    refused: Option<String>,
+}
+
 /// Production backend: local store, OS keyring and IMAP/SMTP servers. Keeps one IMAP session
 /// per account open between effects.
 pub struct LiveBackend {
@@ -92,6 +102,10 @@ pub struct LiveBackend {
     /// watches.
     watchers: Mutex<HashMap<AccountId, CachedSession>>,
     idle_timeout: Duration,
+    /// The logins this device of a dail server used in direct mode (ADR 0017, Amendment 3).
+    logins: Mutex<HashMap<AccountId, UsedLogin>>,
+    /// Ends the watches of an account whose direct mode ended.
+    stops: Mutex<HashMap<AccountId, Arc<tokio::sync::Notify>>>,
     /// The full-text index of downloaded bodies (ADR 0005) and its thread, if the profile has
     /// one.
     fulltext: Option<Arc<IndexQueue>>,
@@ -130,6 +144,8 @@ impl LiveBackend {
             connection_limit: None,
             watchers: Mutex::new(HashMap::new()),
             idle_timeout: imap::IDLE_TIMEOUT,
+            logins: Mutex::new(HashMap::new()),
+            stops: Mutex::new(HashMap::new()),
             fulltext: None,
             breaker: None,
             updates_dir: None,
@@ -221,6 +237,11 @@ impl LiveBackend {
             error,
             unsupported,
         };
+        let stop = self.stop_signal(account);
+        let stopped = stop.notified();
+        tokio::pin!(stopped);
+        // Listening from here on, not only once it is polled.
+        stopped.as_mut().enable();
         let cached = self
             .watchers
             .lock()
@@ -229,13 +250,19 @@ impl LiveBackend {
         let mut reused = cached.is_some();
         let mut session = match cached {
             Some(cached) => cached.session,
-            None => match self.open_imap(login).await {
+            None => match self.open_imap(Conn::Watch, account, login).await {
                 Ok(session) => session,
                 Err(error) => return failed(error, false),
             },
         };
         loop {
-            match imap::idle_once(session, path, self.idle_timeout).await {
+            let idle = tokio::select! {
+                idle = imap::idle_once(session, path, self.idle_timeout) => idle,
+                () = &mut stopped => {
+                    return failed("closed".to_owned(), false);
+                }
+            };
+            match idle {
                 Ok((session, changed)) => {
                     self.watchers.lock().insert(
                         account,
@@ -260,7 +287,7 @@ impl LiveBackend {
                 Err(imap::IdleError::Failed(error)) => {
                     tracing::debug!(%error, "IDLE failed on a reused connection; reconnecting");
                     reused = false;
-                    session = match self.open_imap(login).await {
+                    session = match self.open_imap(Conn::Watch, account, login).await {
                         Ok(session) => session,
                         Err(error) => return failed(error, false),
                     };
@@ -285,12 +312,26 @@ impl LiveBackend {
         message: &OutgoingMessage,
         sent_copy: Option<SentCopy>,
     ) -> Result<Option<String>, String> {
+        // A dail server has the bodies its state names; a device in direct mode may not, and must
+        // not send a forward without what it forwards.
+        if smtp.secret.is_device()
+            && let Some(blob) = message.quote.as_ref().and_then(|q| q.blob.clone())
+            && !matches!(self.get_blob(&blob).await, Ok(Some(_)))
+        {
+            return Err(
+                "the quoted message is not on this device yet; open it, then send again".to_owned(),
+            );
+        }
         let raw = self.render(message, Bcc::Hide).await?;
-        let password = self.password(smtp.secret.clone()).await?;
+        let (user, password) = self.credentials(account, &smtp.login, &smtp.secret).await?;
+        let login = SmtpLogin {
+            login: user,
+            ..smtp.clone()
+        };
         let recipients = smtp::recipients(message);
         self.smtp
             .send(
-                smtp,
+                &login,
                 &password,
                 Submission {
                     from: &message.from.email,
@@ -298,7 +339,8 @@ impl LiveBackend {
                     raw: &raw,
                 },
             )
-            .await?;
+            .await
+            .map_err(|err| self.login_failed(account, &smtp.secret, err, true))?;
         let Some(copy) = sent_copy else {
             return Ok(None);
         };
@@ -381,17 +423,128 @@ impl LiveBackend {
     }
 
     /// Opens a new authenticated session for `login`.
-    async fn open_imap(&self, login: &ImapLogin) -> Result<ImapSession, String> {
-        let password = self.password(login.secret.clone()).await?;
-        self.imap
-            .connect(&login.server, &login.login, &password, &login.trusted)
-            .await
+    async fn open_imap(
+        &self,
+        conn: Conn,
+        account: AccountId,
+        login: &ImapLogin,
+    ) -> Result<ImapSession, String> {
+        let (user, password) = self
+            .credentials(account, &login.login, &login.secret)
+            .await?;
+        let opened = self
+            .imap
+            .connect(&login.server, &user, &password, &login.trusted)
+            .await;
+        // A server that refuses only one more connection gets the effect on the shared one,
+        // which then tells.
+        let judged = conn != Conn::User;
+        opened.map_err(|err| self.login_failed(account, &login.secret, err, judged))
+    }
+
+    /// The username and the password for a login of `account`: `login` with the account's
+    /// password, or on a device of a dail server both from its own keyring entry (ADR 0017,
+    /// Amendment 3). A login that the mail server refused fails here.
+    async fn credentials(
+        &self,
+        account: AccountId,
+        login: &str,
+        secret: &SecretRef,
+    ) -> Result<(String, Secret), String> {
+        let value = self.password(secret.clone()).await?;
+        if !secret.is_device() {
+            return Ok((login.to_owned(), value));
+        }
+        let own = DeviceLogin::from_secret(&value)
+            .ok_or_else(|| format!("no password stored in the keyring for {}", secret.user))?;
+        let mut logins = self.logins.lock();
+        if let Some(used) = logins.get(&account)
+            && used.login == own
+        {
+            if let Some(refused) = &used.refused {
+                return Err(refused.clone());
+            }
+        } else {
+            let login = own.clone();
+            let refused = None;
+            logins.insert(account, UsedLogin { login, refused });
+        }
+        Ok((own.login, own.password))
+    }
+
+    /// The text of `err`; remembers a refusal of this device's own login if it is `judged`.
+    fn login_failed(
+        &self,
+        account: AccountId,
+        secret: &SecretRef,
+        err: LoginError,
+        judged: bool,
+    ) -> String {
+        if err.refused
+            && judged
+            && secret.is_device()
+            && let Some(used) = self.logins.lock().get_mut(&account)
+        {
+            used.refused = Some(err.text.clone());
+        }
+        err.text
+    }
+
+    /// The events of an effect that logged in with this device's own entry: without the username
+    /// and the password in failure texts, and with the refusal of the login, if it was refused.
+    fn device_events(
+        &self,
+        (account, email): (AccountId, &str),
+        mut events: Vec<Event>,
+    ) -> Vec<Event> {
+        let logins = self.logins.lock();
+        let Some(used) = logins.get(&account) else {
+            return events;
+        };
+        for text in events.iter_mut().filter_map(app_core::failure_text) {
+            *text = used.login.clean(text, email);
+        }
+        if let Some(refused) = &used.refused {
+            events.push(Event::DeviceLoginRefused {
+                account,
+                error: used.login.clean(refused, email),
+            });
+        }
+        events
+    }
+
+    /// What tells the watches of `account` to end.
+    fn stop_signal(&self, account: AccountId) -> Arc<tokio::sync::Notify> {
+        Arc::clone(self.stops.lock().entry(account).or_default())
+    }
+
+    /// Logs out every connection of `account` (`CloseConnections`).
+    fn close_connections(&self, account: AccountId) {
+        self.stop_signal(account).notify_waiters();
+        self.logins.lock().remove(&account);
+        let user = self.user.lock().sessions.remove(&account);
+        let shared = self.sessions.lock().remove(&account);
+        let watcher = self.watchers.lock().remove(&account);
+        for mut cached in [user, shared, watcher].into_iter().flatten() {
+            // Beside the lane: a server that does not answer holds nothing up.
+            tokio::spawn(async move {
+                let logout = cached.session.logout();
+                if !matches!(tokio::time::timeout(OP_TIMEOUT, logout).await, Ok(Ok(()))) {
+                    tracing::debug!("LOGOUT failed");
+                }
+            });
+        }
     }
 
     /// Opens a new session for effects: [`LiveBackend::open_imap`], then QRESYNC if the server
     /// has it (only possible before the first `SELECT`). Returns whether QRESYNC is on.
-    async fn open_shared(&self, login: &ImapLogin) -> Result<(ImapSession, bool), String> {
-        let mut session = self.open_imap(login).await?;
+    async fn open_shared(
+        &self,
+        conn: Conn,
+        account: AccountId,
+        login: &ImapLogin,
+    ) -> Result<(ImapSession, bool), String> {
+        let mut session = self.open_imap(conn, account, login).await?;
         match tokio::time::timeout(OP_TIMEOUT, imap::enable_qresync(&mut session)).await {
             Ok(qresync) => Ok((session, qresync?)),
             Err(_) => Err(format!("IMAP {}: timed out", imap::address(&login.server))),
@@ -542,7 +695,7 @@ impl LiveBackend {
         account: AccountId,
         login: &ImapLogin,
     ) -> Result<(ImapSession, bool), String> {
-        let opened = self.open_shared(login).await;
+        let opened = self.open_shared(conn, account, login).await;
         if let (Conn::User, Err(error)) = (conn, &opened) {
             tracing::info!(%error, "the connection for the user was refused; using the shared one");
             self.user
@@ -557,6 +710,7 @@ impl LiveBackend {
     fn take_session(&self, conn: Conn, account: AccountId) -> Option<CachedSession> {
         match conn {
             Conn::Shared => self.sessions.lock().remove(&account),
+            Conn::Watch => self.watchers.lock().remove(&account),
             Conn::User => self.user.lock().sessions.remove(&account),
         }
     }
@@ -567,6 +721,9 @@ impl LiveBackend {
         match conn {
             Conn::Shared => {
                 self.sessions.lock().insert(account, cached);
+            }
+            Conn::Watch => {
+                self.watchers.lock().insert(account, cached);
             }
             Conn::User => {
                 let mut user = self.user.lock();
@@ -1222,6 +1379,10 @@ impl LiveBackend {
                 }
                 Ok(Vec::new())
             }
+            Effect::CloseConnections { account } => {
+                self.close_connections(account);
+                Ok(Vec::new())
+            }
             Effect::StoreDeviceCredentials {
                 account,
                 attempt,
@@ -1254,6 +1415,8 @@ impl LiveBackend {
                     let value = credentials.to_secret()?;
                     self.with_secrets(move |store| store.set(&secret, &value))
                         .await?;
+                    // Typed again: it may be tried again.
+                    self.logins.lock().remove(&account);
                 }
                 Ok(vec![credentials.event(account, attempt, &email, tested)])
             }
@@ -1304,6 +1467,19 @@ fn imap_of(effect: &Effect) -> Option<(AccountId, &ImapLogin)> {
         | Effect::WatchMailbox { account, imap, .. } => Some((*account, imap)),
         _ => None,
     }
+}
+
+/// The account and the email address of an effect that logs in with this device's own keyring
+/// entry (direct mode, ADR 0017, Amendment 3).
+fn device_login_of(effect: &Effect) -> Option<(AccountId, String)> {
+    let (account, login, secret) = match effect {
+        Effect::SmtpSend { account, smtp, .. } => (*account, &smtp.login, &smtp.secret),
+        effect => {
+            let (account, imap) = imap_of(effect)?;
+            (account, &imap.login, &imap.secret)
+        }
+    };
+    secret.is_device().then(|| (account, login.clone()))
 }
 
 /// [`INTERACTIVE_IDLE`] in [`Clock`] ms.
@@ -1381,7 +1557,16 @@ impl Backend for LiveBackend {
     }
 
     fn execute(&self, effect: Effect) -> BoxFuture<'_, Result<Vec<Event>, SyncError>> {
-        Box::pin(async move { with_offers(self.run(effect, Conn::Shared).await) })
+        Box::pin(async move {
+            let device = device_login_of(&effect);
+            let result = self.run(effect, Conn::Shared).await;
+            with_offers(match &device {
+                Some((account, email)) => {
+                    result.map(|events| self.device_events((*account, email), events))
+                }
+                None => result,
+            })
+        })
     }
 
     /// An account's connection for the user (FLOW-18): unless its server allows fewer than
@@ -1420,7 +1605,12 @@ impl Backend for LiveBackend {
                 // The server's offers, if any, stay for the shared connection's run.
                 return Err(Box::new(effect));
             }
-            Ok(with_offers(result))
+            Ok(with_offers(match device_login_of(&effect) {
+                Some((account, email)) => {
+                    result.map(|events| self.device_events((account, &email), events))
+                }
+                None => result,
+            }))
         })
     }
 

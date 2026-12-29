@@ -135,6 +135,17 @@ pub enum CoreError {
         /// Name of the command.
         command: String,
     },
+    /// What a command did in direct mode (ADR 0017, Amendment 3) had not reached the mail server
+    /// two minutes after the dail server came back. It waits in `link.rejected`, where it can be
+    /// tried again (`retry_offline`) or dismissed.
+    #[error(
+        "ERR016: {command} did not reach the mail server before the dail server was back; run it again"
+    )]
+    #[serde(rename = "error_016_unfinished_direct")]
+    UnfinishedDirect {
+        /// Name of the command.
+        command: String,
+    },
 }
 
 impl CoreError {
@@ -156,6 +167,7 @@ impl CoreError {
             Self::ProfileHasAccounts { .. } => "ERR013",
             Self::RefusedOffline { .. } => "ERR014",
             Self::OutsideDeviceScope { .. } => "ERR015",
+            Self::UnfinishedDirect { .. } => "ERR016",
         }
     }
 }

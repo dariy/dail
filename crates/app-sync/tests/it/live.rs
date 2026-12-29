@@ -1519,10 +1519,10 @@ impl app_sync::SmtpSender for TestSmtp {
         login: &'a app_core::SmtpLogin,
         password: &'a Secret,
         message: app_sync::Submission<'a>,
-    ) -> BoxFuture<'a, Result<(), String>> {
+    ) -> BoxFuture<'a, Result<(), app_sync::LoginError>> {
         Box::pin(async move {
             if let Some(reason) = &self.refuse {
-                return Err(reason.clone());
+                return Err(reason.clone().into());
             }
             self.sent.lock().unwrap().push((
                 format!("{}:{}", login.login, password.expose()),
@@ -1672,7 +1672,7 @@ async fn net_smtp_reports_an_unreachable_server_without_the_password() {
             },
         )
         .await;
-    let error = result.unwrap_err();
+    let error = result.unwrap_err().text;
     assert!(
         error.starts_with(&format!("SMTP 127.0.0.1:{port}:")),
         "{error}"
@@ -1732,6 +1732,150 @@ async fn watch_mailbox_idles_until_new_mail_and_reuses_its_connection() {
     let connects = imap.connects();
     quiet.execute(watch).await.unwrap();
     assert_eq!(imap.connects(), connects, "the watch connection is reused");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// The effect as a device of a dail server gets it for an account in direct mode, with the entry
+/// of `account` (ADR 0017, Amendment 3).
+fn from_device(mut effect: Effect, account: AccountId) -> (Effect, SecretRef) {
+    let token = SecretRef::for_server(uuid::Uuid::from_u128(9));
+    let entry = SecretRef::for_device(&token, account);
+    effect.log_in_with(&entry);
+    (effect, entry)
+}
+
+fn device_login(login: &str, password: &str) -> Secret {
+    let login = Secret::new(login);
+    app_sync::DeviceLogin::typed(Some(&login), Secret::new(password), None, "me@gmail.com")
+        .to_secret()
+        .unwrap()
+}
+
+/// A backend whose keyring holds `login` in the device's own entry of account 1.
+fn device_backend(
+    dir: &std::path::Path,
+    login: &Secret,
+    imap: &FakeImap,
+) -> (LiveBackend, Arc<TestSecrets>, Effect, SecretRef) {
+    let (_, list) = mail_backend(dir, "unused", imap);
+    let (list, entry) = from_device(list, AccountId::from_uuid(uuid::Uuid::from_u128(1)));
+    let secrets = Arc::new(TestSecrets::default());
+    secrets.set(&entry, login).unwrap();
+    let backend = LiveBackend::new(
+        Arc::new(ConfigStore::open(dir.join("config.toml")).unwrap()),
+        Arc::clone(&secrets) as Arc<dyn SecretStore>,
+        verifier(),
+        Arc::new(imap.clone()),
+    );
+    (backend, secrets, list, entry)
+}
+
+/// RES-4: both the username and the password come from the device's entry, for IMAP and SMTP.
+#[tokio::test]
+async fn a_direct_account_logs_in_with_the_devices_own_entry() {
+    let dir = scratch("device-login");
+    let imap = FakeImap::new("pw", gmail_folders());
+    let (backend, _, list, _) = device_backend(&dir, &device_login("u1042", "pw"), &imap);
+    let smtp = Arc::new(TestSmtp::default());
+    let backend = backend.with_smtp(Arc::clone(&smtp) as Arc<dyn SmtpSender>);
+    let events = backend.execute(list.clone()).await.unwrap();
+    assert!(matches!(&events[..], [Event::MailboxesListed { .. }]));
+    let Effect::ListMailboxes {
+        account,
+        imap: login,
+    } = &list
+    else {
+        unreachable!()
+    };
+    let (send, _) = from_device(smtp_send(login, *account, None), *account);
+    let events = backend.execute(send.clone()).await.unwrap();
+    assert!(matches!(&events[..], [Event::MessageSent { .. }]));
+    assert_eq!(smtp.sent.lock().unwrap()[0].0, "u1042:pw");
+    // It never leaves without what it quotes.
+    let mut quoting = send;
+    if let Effect::SmtpSend { message, .. } = &mut quoting {
+        message.quote = Some(app_core::draft::QuoteSource {
+            style: app_core::draft::QuoteStyle::Forward,
+            header: "Forwarded".into(),
+            blob: Some("ab".repeat(32)),
+        });
+    }
+    let events = backend.execute(quoting).await.unwrap();
+    assert!(matches!(&events[..], [Event::SendFailed { .. }]));
+    assert_eq!(smtp.sent.lock().unwrap().len(), 1);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// RES-4: a refused login is told apart from a failure, tried once, and quotes nobody.
+#[tokio::test]
+async fn a_refused_device_login_is_reported_and_not_tried_again() {
+    let dir = scratch("device-refused");
+    let imap = FakeImap::new("pw", gmail_folders());
+    let (backend, secrets, list, entry) =
+        device_backend(&dir, &device_login("u1042", "old"), &imap);
+    for _ in 0..3 {
+        let events = backend.execute(list.clone()).await.unwrap();
+        let [
+            Event::SyncFailed { error, .. },
+            Event::DeviceLoginRefused { error: refused, .. },
+        ] = &events[..]
+        else {
+            panic!("unexpected events {events:?}");
+        };
+        for text in [error, refused] {
+            assert!(text.contains("IMAP LOGIN failed"), "{text}");
+            assert!(!text.contains("u1042") && !text.contains("old"), "{text}");
+        }
+    }
+    assert_eq!(imap.connects(), 1, "the server might lock the account");
+    // Another entry is tried.
+    secrets.set(&entry, &device_login("u1042", "pw")).unwrap();
+    let events = backend.execute(list.clone()).await.unwrap();
+    assert!(matches!(&events[..], [Event::MailboxesListed { .. }]));
+    // An entry that is gone, and one connection too many, say nothing about the login.
+    backend
+        .execute(Effect::CloseConnections {
+            account: AccountId::from_uuid(uuid::Uuid::from_u128(1)),
+        })
+        .await
+        .unwrap();
+    imap.server.lock().unwrap().max_open = Some(0);
+    let events = backend.execute(list.clone()).await.unwrap();
+    assert!(
+        matches!(&events[..], [Event::SyncFailed { .. }]),
+        "{events:?}"
+    );
+    secrets.delete(&entry).unwrap();
+    let events = backend.execute(list).await.unwrap();
+    assert!(
+        matches!(&events[..], [Event::SyncFailed { .. }]),
+        "{events:?}"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// RES-4: once the dail server has the account again, the device waits at no mail server.
+#[tokio::test]
+async fn close_connections_ends_the_watch() {
+    let dir = scratch("device-close");
+    let imap = FakeImap::new("pw", gmail_folders());
+    let (backend, _, list, _) = device_backend(&dir, &device_login("u1042", "pw"), &imap);
+    let backend = Arc::new(backend);
+    let waiting = tokio::spawn({
+        let (backend, watch) = (Arc::clone(&backend), watch_of(&list));
+        async move { backend.execute(watch).await.unwrap() }
+    });
+    while !imap.log().iter().any(|line| line == "IDLE") {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let account = AccountId::from_uuid(uuid::Uuid::from_u128(1));
+    let close = Effect::CloseConnections { account };
+    assert!(backend.execute(close).await.unwrap().is_empty());
+    let events = tokio::time::timeout(Duration::from_secs(5), waiting)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(matches!(&events[..], [Event::WatchFailed { .. }]));
     std::fs::remove_dir_all(dir).unwrap();
 }
 

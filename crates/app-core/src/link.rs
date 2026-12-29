@@ -266,7 +266,43 @@ pub struct DirectAccount {
     /// The commands whose ops still run, for the offline queue should direct mode end before.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub running: Vec<QueuedCommand>,
+    /// The way back to the dail server, which answers again (RES-4); the account stays direct
+    /// until the last step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub returning: Option<Returning>,
 }
+
+/// Where the return of an account in direct mode is (ADR 0017, Amendment 3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Returning {
+    /// What it waits for.
+    pub step: ReturnStep,
+    /// When the step began, in Unix milliseconds.
+    pub since_ms: i64,
+    /// Counts the steps, so that an answer to an earlier one is told apart.
+    pub round: u32,
+    /// The step took longer than [`RETURN_STEP_MS`]: it is not waited for any more.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub overdue: bool,
+    /// What the step waited for is done: the next snapshot ends it (`Event::ReturnReady`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ready: bool,
+}
+
+/// The steps of a return, in order. The fourth, the switch, is the snapshot that ends `drafts`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ReturnStep {
+    /// This device finishes its ops and sends at the mail servers.
+    Finish,
+    /// The dail server syncs the account (`sync_now`).
+    Server,
+    /// The dail server gets the drafts (they are in the offline queue).
+    Drafts,
+}
+
+/// How long a step of a return is waited for (2 minutes).
+pub const RETURN_STEP_MS: i64 = 120_000;
 
 /// A login test of `set_device_credentials`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

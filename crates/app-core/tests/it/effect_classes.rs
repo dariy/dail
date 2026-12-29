@@ -295,6 +295,7 @@ fn examples() -> Vec<Effect> {
             account: account(),
             secret: SecretRef::for_device(&SecretRef::for_server(id(7)), account()),
         },
+        Effect::CloseConnections { account: account() },
         Effect::DropPreloads {
             account: account(),
             messages: vec![msg],
@@ -345,6 +346,7 @@ const fn covered(effect: &Effect) {
         | Effect::DisconnectServer { .. }
         | Effect::StoreDeviceCredentials { .. }
         | Effect::ForgetDeviceCredentials { .. }
+        | Effect::CloseConnections { .. }
         | Effect::DropPreloads { .. }
         | Effect::PromoteEnvelopes { .. } => {}
     }
@@ -355,7 +357,7 @@ fn every_effect_has_the_class_and_passing_of_adr_0018() {
     use EffectClass::{Bulk, Interactive, Maintenance, Soon};
     // (name, class, passes), as ADR 0018's table; the two variants with a class field once
     // per class.
-    let table: [(&str, EffectClass, bool); 41] = [
+    let table: [(&str, EffectClass, bool); 42] = [
         ("persist_state", Soon, false),
         ("schedule_tick", Maintenance, false),
         ("store_secret", Soon, false),
@@ -395,6 +397,7 @@ fn every_effect_has_the_class_and_passing_of_adr_0018() {
         ("disconnect_server", Soon, false),
         ("store_device_credentials", Interactive, false),
         ("forget_device_credentials", Soon, false),
+        ("close_connections", Soon, false),
         ("drop_preloads", Interactive, false),
         ("promote_envelopes", Interactive, false),
     ];
@@ -407,7 +410,7 @@ fn every_effect_has_the_class_and_passing_of_adr_0018() {
         assert_eq!(effect.passes(), passes, "{name} {class:?}");
     }
     let names: BTreeSet<&str> = examples.iter().map(Effect::name).collect();
-    assert_eq!(names.len(), 38, "every variant once");
+    assert_eq!(names.len(), 39, "every variant once");
     // `drop_preloads` and `promote_envelopes` never reach a mail server, and a mirror leaves
     // them to its server.
     for effect in &examples[examples.len() - 2..] {

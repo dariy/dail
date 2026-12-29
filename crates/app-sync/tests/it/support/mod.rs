@@ -230,7 +230,7 @@ impl ImapConnector for FakeImap {
         login: &'a str,
         password: &'a Secret,
         _trusted: &'a [String],
-    ) -> BoxFuture<'a, Result<ImapSession, String>> {
+    ) -> BoxFuture<'a, Result<ImapSession, app_sync::LoginError>> {
         Box::pin(async move {
             self.connects.fetch_add(1, Ordering::SeqCst);
             let (client, server) = tokio::io::duplex(1 << 16);
@@ -241,9 +241,7 @@ impl ImapConnector for FakeImap {
                 Arc::clone(&self.changes),
                 Arc::clone(&self.hold),
             ));
-            greet_and_login(Box::new(client), login, password, "fake")
-                .await
-                .map_err(|err| err.text)
+            greet_and_login(Box::new(client), login, password, "fake").await
         })
     }
 }

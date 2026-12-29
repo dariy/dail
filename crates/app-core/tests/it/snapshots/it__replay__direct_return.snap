@@ -1,0 +1,2508 @@
+---
+source: crates/app-core/tests/it/replay.rs
+expression: first
+---
+{
+  "final_state": {
+    "accounts": {
+      "00000000-0000-0000-0000-0000000000aa": {
+        "display_name": "Me",
+        "email": "me@example.org",
+        "id": "00000000-0000-0000-0000-0000000000aa",
+        "imap": {
+          "host": "mail.example.org",
+          "port": 993,
+          "security": "tls"
+        },
+        "preset": "custom",
+        "secret": {
+          "service": "dail",
+          "user": "account/00000000-0000-0000-0000-0000000000aa"
+        },
+        "smtp": {
+          "host": "mail.example.org",
+          "port": 465,
+          "security": "tls"
+        },
+        "status": {
+          "state": "unverified"
+        }
+      }
+    },
+    "approvals": {},
+    "drafts": {
+      "00000000-0000-0014-0000-000000000000": {
+        "account": "00000000-0000-0000-0000-0000000000aa",
+        "bcc": [],
+        "body_text": "Noon?",
+        "cc": [],
+        "created_ms": 1700000023000,
+        "id": "00000000-0000-0014-0000-000000000000",
+        "message_id_hdr": "x@example.org",
+        "subject": "Lunch",
+        "to": [
+          {
+            "email": "bob@example.org"
+          }
+        ],
+        "updated_ms": 1700000094000
+      }
+    },
+    "link": {
+      "credentials": {
+        "00000000-0000-0000-0000-0000000000aa": {
+          "confirmed": {
+            "imap": {
+              "host": "mail.example.org",
+              "port": 993,
+              "security": "tls"
+            },
+            "smtp": {
+              "host": "mail.example.org",
+              "port": 465,
+              "security": "tls"
+            }
+          },
+          "secret": {
+            "service": "dail",
+            "user": "device/00000000-0000-0007-0000-000000000000/00000000-0000-0000-0000-0000000000aa"
+          },
+          "verified_ms": 1700000010000
+        }
+      },
+      "device": "00000000-0000-0000-0000-0000000000dd",
+      "direct_ready": true,
+      "queued": [
+        {
+          "command": {
+            "args": {
+              "key": "poll_secs",
+              "value": 300
+            },
+            "cmd": "set_setting"
+          },
+          "origin": "gui",
+          "queued_at_ms": 1700000022000,
+          "request_id": "00000000-0000-0013-0000-000000000000",
+          "seed": "350488137400481480704"
+        }
+      ],
+      "revision": 14,
+      "role": "user",
+      "server": {
+        "fingerprint": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+        "host": "home.example",
+        "offered": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+        "port": 7443,
+        "token": {
+          "service": "dail",
+          "user": "server/00000000-0000-0007-0000-000000000000"
+        }
+      },
+      "status": "online"
+    },
+    "mailboxes": {
+      "00000000-0000-000b-0000-000000000000": {
+        "account": "00000000-0000-0000-0000-0000000000aa",
+        "delimiter": "/",
+        "id": "00000000-0000-000b-0000-000000000000",
+        "path": "INBOX",
+        "role": "inbox",
+        "total": 1,
+        "uid_next": 2,
+        "uid_validity": 3,
+        "unread": 0
+      },
+      "00000000-0000-000b-0000-000000000001": {
+        "account": "00000000-0000-0000-0000-0000000000aa",
+        "delimiter": "/",
+        "id": "00000000-0000-000b-0000-000000000001",
+        "path": "Drafts",
+        "role": "drafts",
+        "total": 0,
+        "uid_next": null,
+        "uid_validity": null,
+        "unread": 0
+      },
+      "00000000-0000-000b-0000-000000000002": {
+        "account": "00000000-0000-0000-0000-0000000000aa",
+        "delimiter": "/",
+        "id": "00000000-0000-000b-0000-000000000002",
+        "path": "Sent",
+        "role": "sent",
+        "total": 0,
+        "uid_next": null,
+        "uid_validity": null,
+        "unread": 0
+      }
+    },
+    "messages": {
+      "00000000-0000-000c-0000-000000000001": {
+        "account": "00000000-0000-0000-0000-0000000000aa",
+        "body": {
+          "state": "not_fetched"
+        },
+        "cc": [],
+        "date_ms": 1699000000000,
+        "flags": {
+          "answered": false,
+          "draft": false,
+          "flagged": true,
+          "seen": true
+        },
+        "from": [],
+        "has_attachments": false,
+        "id": "00000000-0000-000c-0000-000000000001",
+        "in_reply_to": null,
+        "mailbox": "00000000-0000-000b-0000-000000000000",
+        "message_id_hdr": "one@x",
+        "references": [],
+        "size": 120,
+        "subject": "Plans",
+        "thread": "00000000-0000-000c-0000-000000000000",
+        "to": [],
+        "uid": 1
+      },
+      "00000000-0000-00f1-0000-000000000001": {
+        "account": "00000000-0000-0000-0000-0000000000aa",
+        "body": {
+          "state": "not_fetched"
+        },
+        "cc": [],
+        "date_ms": 1699000000000,
+        "flags": {
+          "answered": false,
+          "draft": false,
+          "flagged": false,
+          "seen": true
+        },
+        "from": [],
+        "has_attachments": false,
+        "id": "00000000-0000-00f1-0000-000000000001",
+        "in_reply_to": null,
+        "mailbox": "00000000-0000-000b-0000-000000000000",
+        "message_id_hdr": "two@x",
+        "references": [],
+        "size": 120,
+        "subject": "News",
+        "thread": "00000000-0000-00f1-0000-000000000000",
+        "to": [],
+        "uid": 2
+      }
+    },
+    "outbox": {},
+    "settings": {
+      "after_triage": 0,
+      "background_interval_mins": 30,
+      "background_sync": 1,
+      "full_sync_secs": 900,
+      "history_cap": 200,
+      "initial_window": 500,
+      "language": 0,
+      "list_density": 0,
+      "mark_read_after_ms": 2000,
+      "notifications": 1,
+      "poll_secs": 120,
+      "stale_secs": 60,
+      "text_scale": 100,
+      "theme": 0,
+      "theme_dark": "dail-dark",
+      "theme_light": "dail-light",
+      "tui_colors": 0,
+      "undo_send_ms": 10000,
+      "updates": {
+        "checks": "unset",
+        "interval_hours": 24
+      }
+    },
+    "status": {
+      "bodies_in_flight": [],
+      "keyring_error": null,
+      "next_poll_ms": null,
+      "persist_error": null,
+      "sync": {}
+    },
+    "threads": {
+      "00000000-0000-000c-0000-000000000000": {
+        "account": "00000000-0000-0000-0000-0000000000aa",
+        "id": "00000000-0000-000c-0000-000000000000",
+        "last_date_ms": 1699000000000,
+        "messages": [
+          "00000000-0000-000c-0000-000000000001"
+        ],
+        "subject": "Plans"
+      },
+      "00000000-0000-00f1-0000-000000000000": {
+        "account": "00000000-0000-0000-0000-0000000000aa",
+        "id": "00000000-0000-00f1-0000-000000000000",
+        "last_date_ms": 1699000000000,
+        "messages": [
+          "00000000-0000-00f1-0000-000000000001"
+        ],
+        "subject": "News"
+      }
+    },
+    "update": {
+      "status": {
+        "state": "idle"
+      }
+    },
+    "view": {
+      "composer": null,
+      "focus": "list",
+      "mailbox": null,
+      "palette_open": false,
+      "selected": [
+        "00000000-0000-00f1-0000-000000000000"
+      ],
+      "sidebar_collapsed": false,
+      "thread": "00000000-0000-00f1-0000-000000000000"
+    }
+  },
+  "steps": [
+    {
+      "line": 5,
+      "result": {
+        "ok": {
+          "effects": [
+            {
+              "args": {
+                "host": "home.example",
+                "port": 7443
+              },
+              "effect": "probe_server"
+            }
+          ],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "link"
+              }
+            ],
+            "data": {
+              "host": "home.example",
+              "port": 7443,
+              "undoable": false
+            },
+            "kind": "mutation",
+            "name": "connect_server",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    },
+    {
+      "line": 6,
+      "result": {
+        "ok": {
+          "effects": [],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "link"
+              }
+            ],
+            "data": null,
+            "kind": null,
+            "name": "server_offered",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    },
+    {
+      "line": 7,
+      "result": {
+        "ok": {
+          "effects": [
+            {
+              "args": {
+                "code": "<redacted>",
+                "fingerprint": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+                "host": "home.example",
+                "port": 7443,
+                "secret": {
+                  "service": "dail",
+                  "user": "server/00000000-0000-0007-0000-000000000000"
+                }
+              },
+              "effect": "pair_with_server"
+            }
+          ],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "link"
+              }
+            ],
+            "data": {
+              "fingerprint": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+              "host": "home.example",
+              "port": 7443,
+              "undoable": false
+            },
+            "kind": "mutation",
+            "name": "trust_server",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    },
+    {
+      "line": 8,
+      "result": {
+        "ok": {
+          "effects": [
+            {
+              "args": {
+                "delta": {
+                  "table": "remote",
+                  "value": {
+                    "fingerprint": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+                    "host": "home.example",
+                    "port": 7443,
+                    "token": {
+                      "service": "dail",
+                      "user": "server/00000000-0000-0007-0000-000000000000"
+                    }
+                  }
+                }
+              },
+              "effect": "persist_state"
+            }
+          ],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "link"
+              }
+            ],
+            "data": null,
+            "kind": null,
+            "name": "server_paired",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    },
+    {
+      "line": 9,
+      "result": {
+        "ok": {
+          "effects": [
+            {
+              "args": {
+                "delta": {
+                  "table": "link_device",
+                  "value": {
+                    "role": "user"
+                  }
+                }
+              },
+              "effect": "persist_state"
+            }
+          ],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "link"
+              }
+            ],
+            "data": null,
+            "kind": null,
+            "name": "link_identified",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    },
+    {
+      "line": 10,
+      "result": {
+        "ok": {
+          "effects": [
+            {
+              "args": {
+                "delta": {
+                  "table": "account",
+                  "value": {
+                    "display_name": "Me",
+                    "email": "me@example.org",
+                    "id": "00000000-0000-0000-0000-0000000000aa",
+                    "imap": {
+                      "host": "mail.example.org",
+                      "port": 993,
+                      "security": "tls"
+                    },
+                    "preset": "custom",
+                    "secret": {
+                      "service": "dail",
+                      "user": "account/00000000-0000-0000-0000-0000000000aa"
+                    },
+                    "smtp": {
+                      "host": "mail.example.org",
+                      "port": 465,
+                      "security": "tls"
+                    },
+                    "status": {
+                      "state": "unverified"
+                    }
+                  }
+                }
+              },
+              "effect": "persist_state"
+            }
+          ],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "link"
+              }
+            ],
+            "data": null,
+            "kind": null,
+            "name": "remote_synced",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    },
+    {
+      "line": 11,
+      "result": {
+        "ok": {
+          "effects": [
+            {
+              "args": {
+                "delta": {
+                  "table": "mail",
+                  "value": {
+                    "mailboxes": [
+                      {
+                        "account": "00000000-0000-0000-0000-0000000000aa",
+                        "delimiter": "/",
+                        "id": "00000000-0000-000b-0000-000000000000",
+                        "path": "INBOX",
+                        "role": "inbox",
+                        "total": 1,
+                        "uid_next": 2,
+                        "uid_validity": 3,
+                        "unread": 0
+                      },
+                      {
+                        "account": "00000000-0000-0000-0000-0000000000aa",
+                        "delimiter": "/",
+                        "id": "00000000-0000-000b-0000-000000000001",
+                        "path": "Drafts",
+                        "role": "drafts",
+                        "total": 0,
+                        "uid_next": null,
+                        "uid_validity": null,
+                        "unread": 0
+                      },
+                      {
+                        "account": "00000000-0000-0000-0000-0000000000aa",
+                        "delimiter": "/",
+                        "id": "00000000-0000-000b-0000-000000000002",
+                        "path": "Sent",
+                        "role": "sent",
+                        "total": 0,
+                        "uid_next": null,
+                        "uid_validity": null,
+                        "unread": 0
+                      }
+                    ]
+                  }
+                }
+              },
+              "effect": "persist_state"
+            }
+          ],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "link"
+              }
+            ],
+            "data": null,
+            "kind": null,
+            "name": "remote_synced",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    },
+    {
+      "line": 12,
+      "result": {
+        "ok": {
+          "effects": [
+            {
+              "args": {
+                "delta": {
+                  "table": "mail",
+                  "value": {
+                    "messages": [
+                      {
+                        "account": "00000000-0000-0000-0000-0000000000aa",
+                        "body": {
+                          "state": "not_fetched"
+                        },
+                        "cc": [],
+                        "date_ms": 1699000000000,
+                        "flags": {
+                          "answered": false,
+                          "draft": false,
+                          "flagged": false,
+                          "seen": true
+                        },
+                        "from": [],
+                        "has_attachments": false,
+                        "id": "00000000-0000-000c-0000-000000000001",
+                        "in_reply_to": null,
+                        "mailbox": "00000000-0000-000b-0000-000000000000",
+                        "message_id_hdr": "one@x",
+                        "references": [],
+                        "size": 120,
+                        "subject": "Plans",
+                        "thread": "00000000-0000-000c-0000-000000000000",
+                        "to": [],
+                        "uid": 1
+                      }
+                    ],
+                    "threads": [
+                      {
+                        "account": "00000000-0000-0000-0000-0000000000aa",
+                        "id": "00000000-0000-000c-0000-000000000000",
+                        "last_date_ms": 1699000000000,
+                        "messages": [
+                          "00000000-0000-000c-0000-000000000001"
+                        ],
+                        "subject": "Plans"
+                      }
+                    ]
+                  }
+                }
+              },
+              "effect": "persist_state"
+            }
+          ],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "link"
+              }
+            ],
+            "data": null,
+            "kind": null,
+            "name": "remote_synced",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    },
+    {
+      "line": 13,
+      "result": {
+        "ok": {
+          "effects": [
+            {
+              "args": {
+                "delta": {
+                  "table": "link_device",
+                  "value": {
+                    "credentials": [
+                      {
+                        "account": "00000000-0000-0000-0000-0000000000aa",
+                        "secret": {
+                          "service": "dail",
+                          "user": "device/00000000-0000-0007-0000-000000000000/00000000-0000-0000-0000-0000000000aa"
+                        }
+                      }
+                    ],
+                    "role": "user"
+                  }
+                }
+              },
+              "effect": "persist_state"
+            },
+            {
+              "args": {
+                "account": "00000000-0000-0000-0000-0000000000aa",
+                "attempt": "00000000-0000-000d-0000-000000000000",
+                "email": "me@example.org",
+                "imap": {
+                  "host": "mail.example.org",
+                  "port": 993,
+                  "security": "tls"
+                },
+                "password": "<redacted>",
+                "secret": {
+                  "service": "dail",
+                  "user": "device/00000000-0000-0007-0000-000000000000/00000000-0000-0000-0000-0000000000aa"
+                },
+                "smtp": {
+                  "host": "mail.example.org",
+                  "port": 465,
+                  "security": "tls"
+                }
+              },
+              "effect": "store_device_credentials"
+            }
+          ],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "link"
+              }
+            ],
+            "data": {
+              "account": "00000000-0000-0000-0000-0000000000aa",
+              "undoable": false,
+              "verification": "started"
+            },
+            "kind": "mutation",
+            "name": "set_device_credentials",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    },
+    {
+      "line": 14,
+      "result": {
+        "ok": {
+          "effects": [
+            {
+              "args": {
+                "delta": {
+                  "table": "link_device",
+                  "value": {
+                    "credentials": [
+                      {
+                        "account": "00000000-0000-0000-0000-0000000000aa",
+                        "confirmed": {
+                          "imap": {
+                            "host": "mail.example.org",
+                            "port": 993,
+                            "security": "tls"
+                          },
+                          "smtp": {
+                            "host": "mail.example.org",
+                            "port": 465,
+                            "security": "tls"
+                          }
+                        },
+                        "secret": {
+                          "service": "dail",
+                          "user": "device/00000000-0000-0007-0000-000000000000/00000000-0000-0000-0000-0000000000aa"
+                        },
+                        "verified_ms": 1700000010000
+                      }
+                    ],
+                    "role": "user"
+                  }
+                }
+              },
+              "effect": "persist_state"
+            }
+          ],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "link"
+              }
+            ],
+            "data": null,
+            "kind": null,
+            "name": "device_credentials_stored",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    },
+    {
+      "line": 15,
+      "result": {
+        "ok": {
+          "effects": [],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "link"
+              }
+            ],
+            "data": null,
+            "kind": null,
+            "name": "direct_available",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    },
+    {
+      "line": 16,
+      "result": {
+        "ok": {
+          "effects": [],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "link"
+              }
+            ],
+            "data": null,
+            "kind": null,
+            "name": "link_changed",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    },
+    {
+      "line": 17,
+      "result": {
+        "ok": {
+          "effects": [
+            {
+              "args": {
+                "delta": {
+                  "table": "offline_queue",
+                  "value": {
+                    "down_since_ms": 1700000020000
+                  }
+                }
+              },
+              "effect": "persist_state"
+            }
+          ],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "link"
+              }
+            ],
+            "data": null,
+            "kind": null,
+            "name": "link_failed",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    },
+    {
+      "line": 18,
+      "result": {
+        "ok": {
+          "effects": [
+            {
+              "args": {
+                "delta": {
+                  "table": "mail",
+                  "value": {
+                    "messages": [
+                      {
+                        "account": "00000000-0000-0000-0000-0000000000aa",
+                        "body": {
+                          "state": "not_fetched"
+                        },
+                        "cc": [],
+                        "date_ms": 1699000000000,
+                        "flags": {
+                          "answered": false,
+                          "draft": false,
+                          "flagged": true,
+                          "seen": true
+                        },
+                        "from": [],
+                        "has_attachments": false,
+                        "id": "00000000-0000-000c-0000-000000000001",
+                        "in_reply_to": null,
+                        "mailbox": "00000000-0000-000b-0000-000000000000",
+                        "message_id_hdr": "one@x",
+                        "references": [],
+                        "size": 120,
+                        "subject": "Plans",
+                        "thread": "00000000-0000-000c-0000-000000000000",
+                        "to": [],
+                        "uid": 1
+                      }
+                    ],
+                    "ops": [
+                      {
+                        "account": "00000000-0000-0000-0000-0000000000aa",
+                        "attempts": 0,
+                        "created_ms": 1700000021000,
+                        "id": "00000000-0000-0012-0000-000000000000",
+                        "op": {
+                          "flag": "flagged",
+                          "messages": [
+                            "00000000-0000-000c-0000-000000000001"
+                          ],
+                          "op": "set_flag",
+                          "value": true
+                        },
+                        "state": "running"
+                      }
+                    ]
+                  }
+                }
+              },
+              "effect": "persist_state"
+            },
+            {
+              "args": {
+                "delta": {
+                  "table": "offline_queue",
+                  "value": {
+                    "down_since_ms": 1700000020000,
+                    "queued": [
+                      {
+                        "command": {
+                          "args": {
+                            "ids": [
+                              "00000000-0000-000c-0000-000000000000"
+                            ]
+                          },
+                          "cmd": "star"
+                        },
+                        "origin": "gui",
+                        "queued_at_ms": 1700000021000,
+                        "request_id": "00000000-0000-0012-0000-000000000000",
+                        "seed": "332041393326771929088",
+                        "work": {
+                          "accounts": [
+                            "00000000-0000-0000-0000-0000000000aa"
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              "effect": "persist_state"
+            }
+          ],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "message",
+                "id": "00000000-0000-000c-0000-000000000001"
+              },
+              {
+                "entity": "thread",
+                "id": "00000000-0000-000c-0000-000000000000"
+              },
+              {
+                "entity": "op",
+                "id": "00000000-0000-0012-0000-000000000000"
+              },
+              {
+                "entity": "link"
+              }
+            ],
+            "data": {
+              "cancelled": [],
+              "changed": [
+                "00000000-0000-000c-0000-000000000001"
+              ],
+              "ops": [
+                "00000000-0000-0012-0000-000000000000"
+              ]
+            },
+            "kind": "mutation",
+            "name": "star",
+            "ok": true,
+            "undo_label": "Star (1 message)"
+          }
+        }
+      }
+    },
+    {
+      "line": 19,
+      "result": {
+        "ok": {
+          "effects": [
+            {
+              "args": {
+                "delta": {
+                  "table": "settings",
+                  "value": {
+                    "after_triage": 0,
+                    "background_interval_mins": 30,
+                    "background_sync": 1,
+                    "full_sync_secs": 900,
+                    "history_cap": 200,
+                    "initial_window": 500,
+                    "language": 0,
+                    "list_density": 0,
+                    "mark_read_after_ms": 2000,
+                    "notifications": 1,
+                    "poll_secs": 300,
+                    "stale_secs": 60,
+                    "text_scale": 100,
+                    "theme": 0,
+                    "theme_dark": "dail-dark",
+                    "theme_light": "dail-light",
+                    "tui_colors": 0,
+                    "undo_send_ms": 10000,
+                    "updates": {
+                      "checks": "unset",
+                      "interval_hours": 24
+                    }
+                  }
+                }
+              },
+              "effect": "persist_state"
+            },
+            {
+              "args": {
+                "delta": {
+                  "table": "offline_queue",
+                  "value": {
+                    "down_since_ms": 1700000020000,
+                    "queued": [
+                      {
+                        "command": {
+                          "args": {
+                            "ids": [
+                              "00000000-0000-000c-0000-000000000000"
+                            ]
+                          },
+                          "cmd": "star"
+                        },
+                        "origin": "gui",
+                        "queued_at_ms": 1700000021000,
+                        "request_id": "00000000-0000-0012-0000-000000000000",
+                        "seed": "332041393326771929088",
+                        "work": {
+                          "accounts": [
+                            "00000000-0000-0000-0000-0000000000aa"
+                          ]
+                        }
+                      },
+                      {
+                        "command": {
+                          "args": {
+                            "key": "poll_secs",
+                            "value": 300
+                          },
+                          "cmd": "set_setting"
+                        },
+                        "origin": "gui",
+                        "queued_at_ms": 1700000022000,
+                        "request_id": "00000000-0000-0013-0000-000000000000",
+                        "seed": "350488137400481480704"
+                      }
+                    ]
+                  }
+                }
+              },
+              "effect": "persist_state"
+            }
+          ],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "settings"
+              },
+              {
+                "entity": "link"
+              }
+            ],
+            "data": {
+              "key": "poll_secs",
+              "previous": 120,
+              "value": 300
+            },
+            "kind": "mutation",
+            "name": "set_setting",
+            "ok": true,
+            "undo_label": "Set poll_secs"
+          }
+        }
+      }
+    },
+    {
+      "line": 20,
+      "result": {
+        "ok": {
+          "effects": [
+            {
+              "args": {
+                "delta": {
+                  "table": "mail",
+                  "value": {
+                    "drafts": [
+                      {
+                        "account": "00000000-0000-0000-0000-0000000000aa",
+                        "bcc": [],
+                        "body_text": "Noon?",
+                        "cc": [],
+                        "created_ms": 1700000023000,
+                        "id": "00000000-0000-0014-0000-000000000000",
+                        "message_id_hdr": "00000000000000140000000000000000@example.org",
+                        "subject": "Lunch",
+                        "to": [
+                          {
+                            "email": "bob@example.org"
+                          }
+                        ],
+                        "updated_ms": 1700000023000
+                      }
+                    ]
+                  }
+                }
+              },
+              "effect": "persist_state"
+            },
+            {
+              "args": {
+                "at_ms": 1700000028000
+              },
+              "effect": "schedule_tick"
+            },
+            {
+              "args": {
+                "delta": {
+                  "table": "offline_queue",
+                  "value": {
+                    "down_since_ms": 1700000020000,
+                    "queued": [
+                      {
+                        "command": {
+                          "args": {
+                            "ids": [
+                              "00000000-0000-000c-0000-000000000000"
+                            ]
+                          },
+                          "cmd": "star"
+                        },
+                        "origin": "gui",
+                        "queued_at_ms": 1700000021000,
+                        "request_id": "00000000-0000-0012-0000-000000000000",
+                        "seed": "332041393326771929088",
+                        "work": {
+                          "accounts": [
+                            "00000000-0000-0000-0000-0000000000aa"
+                          ]
+                        }
+                      },
+                      {
+                        "command": {
+                          "args": {
+                            "key": "poll_secs",
+                            "value": 300
+                          },
+                          "cmd": "set_setting"
+                        },
+                        "origin": "gui",
+                        "queued_at_ms": 1700000022000,
+                        "request_id": "00000000-0000-0013-0000-000000000000",
+                        "seed": "350488137400481480704"
+                      },
+                      {
+                        "command": {
+                          "args": {
+                            "account": "00000000-0000-0000-0000-0000000000aa",
+                            "body": "Noon?",
+                            "subject": "Lunch",
+                            "to": [
+                              {
+                                "email": "bob@example.org"
+                              }
+                            ]
+                          },
+                          "cmd": "create_draft"
+                        },
+                        "origin": "gui",
+                        "queued_at_ms": 1700000023000,
+                        "request_id": "00000000-0000-0014-0000-000000000000",
+                        "seed": "368934881474191032320",
+                        "work": {
+                          "accounts": [
+                            "00000000-0000-0000-0000-0000000000aa"
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              "effect": "persist_state"
+            }
+          ],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "draft",
+                "id": "00000000-0000-0014-0000-000000000000"
+              },
+              {
+                "entity": "link"
+              }
+            ],
+            "data": {
+              "account": "00000000-0000-0000-0000-0000000000aa",
+              "attachments": [],
+              "created_ms": 1700000023000,
+              "id": "00000000-0000-0014-0000-000000000000",
+              "message_id": "00000000000000140000000000000000@example.org",
+              "reply_to": null,
+              "save_error": null,
+              "saved_ms": null,
+              "send_at": null,
+              "send_error": null,
+              "sending": false,
+              "untrusted_content": {
+                "attachments": [],
+                "bcc": [],
+                "body": "Noon?",
+                "cc": [],
+                "in_reply_to": null,
+                "quote": null,
+                "subject": "Lunch",
+                "to": [
+                  {
+                    "email": "bob@example.org"
+                  }
+                ]
+              },
+              "updated_ms": 1700000023000
+            },
+            "kind": "mutation",
+            "name": "create_draft",
+            "ok": true,
+            "undo_label": "Create draft"
+          }
+        }
+      }
+    },
+    {
+      "line": 21,
+      "result": {
+        "ok": {
+          "effects": [],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "link"
+              }
+            ],
+            "data": null,
+            "kind": null,
+            "name": "link_changed",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    },
+    {
+      "line": 22,
+      "result": {
+        "ok": {
+          "effects": [
+            {
+              "args": {
+                "delta": {
+                  "table": "offline_queue",
+                  "value": {
+                    "down_since_ms": 1700000020000,
+                    "failed_dials": 1,
+                    "queued": [
+                      {
+                        "command": {
+                          "args": {
+                            "ids": [
+                              "00000000-0000-000c-0000-000000000000"
+                            ]
+                          },
+                          "cmd": "star"
+                        },
+                        "origin": "gui",
+                        "queued_at_ms": 1700000021000,
+                        "request_id": "00000000-0000-0012-0000-000000000000",
+                        "seed": "332041393326771929088",
+                        "work": {
+                          "accounts": [
+                            "00000000-0000-0000-0000-0000000000aa"
+                          ]
+                        }
+                      },
+                      {
+                        "command": {
+                          "args": {
+                            "key": "poll_secs",
+                            "value": 300
+                          },
+                          "cmd": "set_setting"
+                        },
+                        "origin": "gui",
+                        "queued_at_ms": 1700000022000,
+                        "request_id": "00000000-0000-0013-0000-000000000000",
+                        "seed": "350488137400481480704"
+                      },
+                      {
+                        "command": {
+                          "args": {
+                            "account": "00000000-0000-0000-0000-0000000000aa",
+                            "body": "Noon?",
+                            "subject": "Lunch",
+                            "to": [
+                              {
+                                "email": "bob@example.org"
+                              }
+                            ]
+                          },
+                          "cmd": "create_draft"
+                        },
+                        "origin": "gui",
+                        "queued_at_ms": 1700000023000,
+                        "request_id": "00000000-0000-0014-0000-000000000000",
+                        "seed": "368934881474191032320",
+                        "work": {
+                          "accounts": [
+                            "00000000-0000-0000-0000-0000000000aa"
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              "effect": "persist_state"
+            }
+          ],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "link"
+              }
+            ],
+            "data": null,
+            "kind": null,
+            "name": "link_failed",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    },
+    {
+      "line": 23,
+      "result": {
+        "ok": {
+          "effects": [
+            {
+              "args": {
+                "at_ms": 1700000080000
+              },
+              "effect": "schedule_tick"
+            },
+            {
+              "args": {
+                "delta": {
+                  "table": "offline_queue",
+                  "value": {
+                    "down_since_ms": 1700000020000,
+                    "failed_dials": 2,
+                    "queued": [
+                      {
+                        "command": {
+                          "args": {
+                            "ids": [
+                              "00000000-0000-000c-0000-000000000000"
+                            ]
+                          },
+                          "cmd": "star"
+                        },
+                        "origin": "gui",
+                        "queued_at_ms": 1700000021000,
+                        "request_id": "00000000-0000-0012-0000-000000000000",
+                        "seed": "332041393326771929088",
+                        "work": {
+                          "accounts": [
+                            "00000000-0000-0000-0000-0000000000aa"
+                          ]
+                        }
+                      },
+                      {
+                        "command": {
+                          "args": {
+                            "key": "poll_secs",
+                            "value": 300
+                          },
+                          "cmd": "set_setting"
+                        },
+                        "origin": "gui",
+                        "queued_at_ms": 1700000022000,
+                        "request_id": "00000000-0000-0013-0000-000000000000",
+                        "seed": "350488137400481480704"
+                      },
+                      {
+                        "command": {
+                          "args": {
+                            "account": "00000000-0000-0000-0000-0000000000aa",
+                            "body": "Noon?",
+                            "subject": "Lunch",
+                            "to": [
+                              {
+                                "email": "bob@example.org"
+                              }
+                            ]
+                          },
+                          "cmd": "create_draft"
+                        },
+                        "origin": "gui",
+                        "queued_at_ms": 1700000023000,
+                        "request_id": "00000000-0000-0014-0000-000000000000",
+                        "seed": "368934881474191032320",
+                        "work": {
+                          "accounts": [
+                            "00000000-0000-0000-0000-0000000000aa"
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              "effect": "persist_state"
+            }
+          ],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "link"
+              }
+            ],
+            "data": null,
+            "kind": null,
+            "name": "link_failed",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    },
+    {
+      "line": 24,
+      "result": {
+        "ok": {
+          "effects": [],
+          "receipt": {
+            "affected": [],
+            "data": null,
+            "kind": null,
+            "name": "tick",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    },
+    {
+      "line": 25,
+      "result": {
+        "ok": {
+          "effects": [
+            {
+              "args": {
+                "delta": {
+                  "table": "mail",
+                  "value": {
+                    "ops": [
+                      {
+                        "account": "00000000-0000-0000-0000-0000000000aa",
+                        "attempts": 0,
+                        "created_ms": 1700000021000,
+                        "id": "00000000-0000-0012-0000-000000000000",
+                        "op": {
+                          "flag": "flagged",
+                          "messages": [
+                            "00000000-0000-000c-0000-000000000001"
+                          ],
+                          "op": "set_flag",
+                          "value": true
+                        },
+                        "state": "running"
+                      }
+                    ]
+                  }
+                }
+              },
+              "effect": "persist_state"
+            },
+            {
+              "args": {
+                "account": "00000000-0000-0000-0000-0000000000aa",
+                "imap": {
+                  "login": "me@example.org",
+                  "secret": {
+                    "service": "dail",
+                    "user": "device/00000000-0000-0007-0000-000000000000/00000000-0000-0000-0000-0000000000aa"
+                  },
+                  "server": {
+                    "host": "mail.example.org",
+                    "port": 993,
+                    "security": "tls"
+                  }
+                }
+              },
+              "effect": "list_mailboxes"
+            },
+            {
+              "args": {
+                "at_ms": 1700000380000
+              },
+              "effect": "schedule_tick"
+            },
+            {
+              "args": {
+                "account": "00000000-0000-0000-0000-0000000000aa",
+                "imap": {
+                  "login": "me@example.org",
+                  "secret": {
+                    "service": "dail",
+                    "user": "device/00000000-0000-0007-0000-000000000000/00000000-0000-0000-0000-0000000000aa"
+                  },
+                  "server": {
+                    "host": "mail.example.org",
+                    "port": 993,
+                    "security": "tls"
+                  }
+                },
+                "op": "00000000-0000-0012-0000-000000000000",
+                "steps": [
+                  {
+                    "flag": "flagged",
+                    "path": "INBOX",
+                    "step": "store",
+                    "uid_validity": 3,
+                    "uids": [
+                      1
+                    ],
+                    "value": true
+                  }
+                ]
+              },
+              "effect": "run_remote_op"
+            },
+            {
+              "args": {
+                "account": "00000000-0000-0000-0000-0000000000aa",
+                "draft": "00000000-0000-0014-0000-000000000000",
+                "imap": {
+                  "login": "me@example.org",
+                  "secret": {
+                    "service": "dail",
+                    "user": "device/00000000-0000-0007-0000-000000000000/00000000-0000-0000-0000-0000000000aa"
+                  },
+                  "server": {
+                    "host": "mail.example.org",
+                    "port": 993,
+                    "security": "tls"
+                  }
+                },
+                "message": {
+                  "body_text": "Noon?",
+                  "date_ms": 1700000080000,
+                  "from": {
+                    "email": "me@example.org",
+                    "name": "Me"
+                  },
+                  "message_id": "00000000000000140000000000000000@example.org",
+                  "subject": "Lunch",
+                  "to": [
+                    {
+                      "email": "bob@example.org"
+                    }
+                  ]
+                },
+                "path": "Drafts",
+                "revision": 1700000023000
+              },
+              "effect": "save_draft"
+            },
+            {
+              "args": {
+                "delta": {
+                  "table": "offline_queue",
+                  "value": {
+                    "direct": {
+                      "00000000-0000-0000-0000-0000000000aa": {
+                        "running": [
+                          {
+                            "command": {
+                              "args": {
+                                "ids": [
+                                  "00000000-0000-000c-0000-000000000000"
+                                ]
+                              },
+                              "cmd": "star"
+                            },
+                            "origin": "gui",
+                            "queued_at_ms": 1700000021000,
+                            "request_id": "00000000-0000-0012-0000-000000000000",
+                            "seed": "332041393326771929088",
+                            "work": {
+                              "accounts": [
+                                "00000000-0000-0000-0000-0000000000aa"
+                              ]
+                            }
+                          }
+                        ],
+                        "since_ms": 1700000080000
+                      }
+                    },
+                    "down_since_ms": 1700000020000,
+                    "failed_dials": 2,
+                    "queued": [
+                      {
+                        "command": {
+                          "args": {
+                            "key": "poll_secs",
+                            "value": 300
+                          },
+                          "cmd": "set_setting"
+                        },
+                        "origin": "gui",
+                        "queued_at_ms": 1700000022000,
+                        "request_id": "00000000-0000-0013-0000-000000000000",
+                        "seed": "350488137400481480704"
+                      }
+                    ]
+                  }
+                }
+              },
+              "effect": "persist_state"
+            }
+          ],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "op",
+                "id": "00000000-0000-0012-0000-000000000000"
+              }
+            ],
+            "data": null,
+            "kind": null,
+            "name": "tick",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    },
+    {
+      "line": 26,
+      "result": {
+        "ok": {
+          "effects": [
+            {
+              "args": {
+                "delta": {
+                  "table": "mail",
+                  "value": {
+                    "drafts": [
+                      {
+                        "account": "00000000-0000-0000-0000-0000000000aa",
+                        "bcc": [],
+                        "body_text": "Noon?",
+                        "cc": [],
+                        "created_ms": 1700000023000,
+                        "id": "00000000-0000-0014-0000-000000000000",
+                        "message_id_hdr": "00000000000000140000000000000000@example.org",
+                        "saved_ms": 1700000023000,
+                        "subject": "Lunch",
+                        "to": [
+                          {
+                            "email": "bob@example.org"
+                          }
+                        ],
+                        "updated_ms": 1700000023000
+                      }
+                    ]
+                  }
+                }
+              },
+              "effect": "persist_state"
+            }
+          ],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "status"
+              },
+              {
+                "entity": "draft",
+                "id": "00000000-0000-0014-0000-000000000000"
+              }
+            ],
+            "data": {
+              "account": "00000000-0000-0000-0000-0000000000aa",
+              "attachments": [],
+              "created_ms": 1700000023000,
+              "id": "00000000-0000-0014-0000-000000000000",
+              "message_id": "00000000000000140000000000000000@example.org",
+              "reply_to": null,
+              "save_error": null,
+              "saved_ms": 1700000023000,
+              "send_at": null,
+              "send_error": null,
+              "sending": false,
+              "untrusted_content": {
+                "attachments": [],
+                "bcc": [],
+                "body": "Noon?",
+                "cc": [],
+                "in_reply_to": null,
+                "quote": null,
+                "subject": "Lunch",
+                "to": [
+                  {
+                    "email": "bob@example.org"
+                  }
+                ]
+              },
+              "updated_ms": 1700000023000
+            },
+            "kind": null,
+            "name": "draft_saved",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    },
+    {
+      "line": 27,
+      "result": {
+        "ok": {
+          "effects": [
+            {
+              "args": {
+                "delta": {
+                  "table": "mail",
+                  "value": {
+                    "removed_ops": [
+                      "00000000-0000-0012-0000-000000000000"
+                    ]
+                  }
+                }
+              },
+              "effect": "persist_state"
+            },
+            {
+              "args": {
+                "delta": {
+                  "table": "offline_queue",
+                  "value": {
+                    "direct": {
+                      "00000000-0000-0000-0000-0000000000aa": {
+                        "since_ms": 1700000080000
+                      }
+                    },
+                    "down_since_ms": 1700000020000,
+                    "failed_dials": 2,
+                    "queued": [
+                      {
+                        "command": {
+                          "args": {
+                            "key": "poll_secs",
+                            "value": 300
+                          },
+                          "cmd": "set_setting"
+                        },
+                        "origin": "gui",
+                        "queued_at_ms": 1700000022000,
+                        "request_id": "00000000-0000-0013-0000-000000000000",
+                        "seed": "350488137400481480704"
+                      }
+                    ]
+                  }
+                }
+              },
+              "effect": "persist_state"
+            }
+          ],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "op",
+                "id": "00000000-0000-0012-0000-000000000000"
+              }
+            ],
+            "data": null,
+            "kind": null,
+            "name": "remote_op_succeeded",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    },
+    {
+      "line": 28,
+      "result": {
+        "ok": {
+          "effects": [
+            {
+              "args": {
+                "delta": {
+                  "table": "mail",
+                  "value": {
+                    "mailboxes": [
+                      {
+                        "account": "00000000-0000-0000-0000-0000000000aa",
+                        "delimiter": "/",
+                        "id": "00000000-0000-000b-0000-000000000000",
+                        "last_fetch_ms": 1700000083000,
+                        "path": "INBOX",
+                        "role": "inbox",
+                        "total": 2,
+                        "uid_next": 3,
+                        "uid_validity": 3,
+                        "unread": 1
+                      }
+                    ],
+                    "messages": [
+                      {
+                        "account": "00000000-0000-0000-0000-0000000000aa",
+                        "body": {
+                          "state": "not_fetched"
+                        },
+                        "cc": [],
+                        "date_ms": 1699000001000,
+                        "flags": {
+                          "answered": false,
+                          "draft": false,
+                          "flagged": false,
+                          "seen": false
+                        },
+                        "from": [],
+                        "has_attachments": false,
+                        "id": "00000000-0000-001c-0000-000000000001",
+                        "in_reply_to": null,
+                        "mailbox": "00000000-0000-000b-0000-000000000000",
+                        "message_id_hdr": "two@x",
+                        "references": [],
+                        "size": 90,
+                        "subject": "News",
+                        "thread": "00000000-0000-001c-0000-000000000000",
+                        "to": [],
+                        "uid": 2
+                      }
+                    ],
+                    "threads": [
+                      {
+                        "account": "00000000-0000-0000-0000-0000000000aa",
+                        "id": "00000000-0000-001c-0000-000000000000",
+                        "last_date_ms": 1699000001000,
+                        "messages": [
+                          "00000000-0000-001c-0000-000000000001"
+                        ],
+                        "subject": "News"
+                      }
+                    ]
+                  }
+                }
+              },
+              "effect": "persist_state"
+            },
+            {
+              "args": {
+                "account": "00000000-0000-0000-0000-0000000000aa",
+                "from_uid": 1,
+                "imap": {
+                  "login": "me@example.org",
+                  "secret": {
+                    "service": "dail",
+                    "user": "device/00000000-0000-0007-0000-000000000000/00000000-0000-0000-0000-0000000000aa"
+                  },
+                  "server": {
+                    "host": "mail.example.org",
+                    "port": 993,
+                    "security": "tls"
+                  }
+                },
+                "mailbox": "00000000-0000-000b-0000-000000000000",
+                "path": "INBOX",
+                "to_uid": 2,
+                "uid_validity": 3
+              },
+              "effect": "resync_flags"
+            },
+            {
+              "args": {
+                "account": "00000000-0000-0000-0000-0000000000aa",
+                "class": "maintenance",
+                "imap": {
+                  "login": "me@example.org",
+                  "secret": {
+                    "service": "dail",
+                    "user": "device/00000000-0000-0007-0000-000000000000/00000000-0000-0000-0000-0000000000aa"
+                  },
+                  "server": {
+                    "host": "mail.example.org",
+                    "port": 993,
+                    "security": "tls"
+                  }
+                },
+                "message": "00000000-0000-001c-0000-000000000001",
+                "path": "INBOX",
+                "uid": 2,
+                "uid_validity": 3
+              },
+              "effect": "fetch_body"
+            },
+            {
+              "args": {
+                "account": "00000000-0000-0000-0000-0000000000aa",
+                "imap": {
+                  "login": "me@example.org",
+                  "secret": {
+                    "service": "dail",
+                    "user": "device/00000000-0000-0007-0000-000000000000/00000000-0000-0000-0000-0000000000aa"
+                  },
+                  "server": {
+                    "host": "mail.example.org",
+                    "port": 993,
+                    "security": "tls"
+                  }
+                },
+                "mailbox": "00000000-0000-000b-0000-000000000000",
+                "path": "INBOX"
+              },
+              "effect": "watch_mailbox"
+            }
+          ],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "mailbox",
+                "id": "00000000-0000-000b-0000-000000000000"
+              },
+              {
+                "entity": "thread",
+                "id": "00000000-0000-001c-0000-000000000000"
+              }
+            ],
+            "data": {
+              "added": 1,
+              "flags_updated": 0,
+              "located": 0,
+              "mailbox": "00000000-0000-000b-0000-000000000000",
+              "uid_validity_reset": false
+            },
+            "kind": null,
+            "name": "envelopes_fetched",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    },
+    {
+      "line": 29,
+      "result": {
+        "ok": {
+          "effects": [
+            {
+              "args": {
+                "account": "00000000-0000-0000-0000-0000000000aa",
+                "imap": {
+                  "login": "me@example.org",
+                  "secret": {
+                    "service": "dail",
+                    "user": "device/00000000-0000-0007-0000-000000000000/00000000-0000-0000-0000-0000000000aa"
+                  },
+                  "server": {
+                    "host": "mail.example.org",
+                    "port": 993,
+                    "security": "tls"
+                  }
+                },
+                "message": "00000000-0000-001c-0000-000000000001",
+                "path": "INBOX",
+                "uid": 2,
+                "uid_validity": 3
+              },
+              "effect": "fetch_body"
+            }
+          ],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "view"
+              },
+              {
+                "entity": "thread",
+                "id": "00000000-0000-001c-0000-000000000000"
+              },
+              {
+                "entity": "status"
+              }
+            ],
+            "data": {
+              "fetching_bodies": [
+                "00000000-0000-001c-0000-000000000001"
+              ],
+              "thread": "00000000-0000-001c-0000-000000000000"
+            },
+            "kind": "view",
+            "name": "open_thread",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    },
+    {
+      "line": 30,
+      "result": {
+        "ok": {
+          "effects": [
+            {
+              "args": {
+                "at_ms": 1700000210000
+              },
+              "effect": "schedule_tick"
+            },
+            {
+              "args": {
+                "at_ms": 1700000210000
+              },
+              "effect": "schedule_tick"
+            },
+            {
+              "args": {
+                "delta": {
+                  "table": "offline_queue",
+                  "value": {
+                    "direct": {
+                      "00000000-0000-0000-0000-0000000000aa": {
+                        "returning": {
+                          "round": 1,
+                          "since_ms": 1700000090000,
+                          "step": "server"
+                        },
+                        "since_ms": 1700000080000
+                      }
+                    },
+                    "queued": [
+                      {
+                        "command": {
+                          "args": {
+                            "key": "poll_secs",
+                            "value": 300
+                          },
+                          "cmd": "set_setting"
+                        },
+                        "origin": "gui",
+                        "queued_at_ms": 1700000022000,
+                        "request_id": "00000000-0000-0013-0000-000000000000",
+                        "seed": "350488137400481480704"
+                      }
+                    ]
+                  }
+                }
+              },
+              "effect": "persist_state"
+            }
+          ],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "link"
+              }
+            ],
+            "data": null,
+            "kind": null,
+            "name": "link_identified",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    },
+    {
+      "line": 31,
+      "result": {
+        "ok": {
+          "effects": [],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "link"
+              }
+            ],
+            "data": null,
+            "kind": null,
+            "name": "remote_synced",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    },
+    {
+      "line": 32,
+      "result": {
+        "ok": {
+          "effects": [],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "link"
+              }
+            ],
+            "data": null,
+            "kind": null,
+            "name": "link_changed",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    },
+    {
+      "line": 33,
+      "result": {
+        "ok": {
+          "effects": [
+            {
+              "args": {
+                "delta": {
+                  "table": "offline_queue",
+                  "value": {
+                    "direct": {
+                      "00000000-0000-0000-0000-0000000000aa": {
+                        "returning": {
+                          "ready": true,
+                          "round": 1,
+                          "since_ms": 1700000090000,
+                          "step": "server"
+                        },
+                        "since_ms": 1700000080000
+                      }
+                    },
+                    "queued": [
+                      {
+                        "command": {
+                          "args": {
+                            "key": "poll_secs",
+                            "value": 300
+                          },
+                          "cmd": "set_setting"
+                        },
+                        "origin": "gui",
+                        "queued_at_ms": 1700000022000,
+                        "request_id": "00000000-0000-0013-0000-000000000000",
+                        "seed": "350488137400481480704"
+                      }
+                    ]
+                  }
+                }
+              },
+              "effect": "persist_state"
+            }
+          ],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "link"
+              }
+            ],
+            "data": null,
+            "kind": null,
+            "name": "return_ready",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    },
+    {
+      "line": 34,
+      "result": {
+        "ok": {
+          "effects": [
+            {
+              "args": {
+                "delta": {
+                  "table": "offline_queue",
+                  "value": {
+                    "direct": {
+                      "00000000-0000-0000-0000-0000000000aa": {
+                        "drafts": {
+                          "00000000-0000-0014-0000-000000000000": 1700000023000
+                        },
+                        "returning": {
+                          "round": 2,
+                          "since_ms": 1700000093000,
+                          "step": "drafts"
+                        },
+                        "since_ms": 1700000080000
+                      }
+                    },
+                    "queued": [
+                      {
+                        "command": {
+                          "args": {
+                            "key": "poll_secs",
+                            "value": 300
+                          },
+                          "cmd": "set_setting"
+                        },
+                        "origin": "gui",
+                        "queued_at_ms": 1700000022000,
+                        "request_id": "00000000-0000-0013-0000-000000000000",
+                        "seed": "350488137400481480704"
+                      },
+                      {
+                        "command": {
+                          "args": {
+                            "draft": {
+                              "account": "00000000-0000-0000-0000-0000000000aa",
+                              "bcc": [],
+                              "body_text": "Noon?",
+                              "cc": [],
+                              "created_ms": 1700000023000,
+                              "id": "00000000-0000-0014-0000-000000000000",
+                              "message_id_hdr": "00000000000000140000000000000000@example.org",
+                              "saved_ms": 1700000023000,
+                              "subject": "Lunch",
+                              "to": [
+                                {
+                                  "email": "bob@example.org"
+                                }
+                              ],
+                              "updated_ms": 1700000023000
+                            }
+                          },
+                          "cmd": "restore_draft"
+                        },
+                        "origin": "batch",
+                        "queued_at_ms": 1700000093000,
+                        "request_id": "00000000-0000-0022-0000-010000000000",
+                        "seed": "627189299605636382720",
+                        "work": {
+                          "accounts": [
+                            "00000000-0000-0000-0000-0000000000aa"
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              "effect": "persist_state"
+            }
+          ],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "link"
+              }
+            ],
+            "data": null,
+            "kind": null,
+            "name": "remote_synced",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    },
+    {
+      "line": 35,
+      "result": {
+        "ok": {
+          "effects": [
+            {
+              "args": {
+                "delta": {
+                  "table": "offline_queue",
+                  "value": {
+                    "direct": {
+                      "00000000-0000-0000-0000-0000000000aa": {
+                        "drafts": {
+                          "00000000-0000-0014-0000-000000000000": 1700000023000
+                        },
+                        "returning": {
+                          "round": 2,
+                          "since_ms": 1700000093000,
+                          "step": "drafts"
+                        },
+                        "since_ms": 1700000080000
+                      }
+                    },
+                    "queued": [
+                      {
+                        "command": {
+                          "args": {
+                            "key": "poll_secs",
+                            "value": 300
+                          },
+                          "cmd": "set_setting"
+                        },
+                        "origin": "gui",
+                        "queued_at_ms": 1700000022000,
+                        "request_id": "00000000-0000-0013-0000-000000000000",
+                        "seed": "350488137400481480704"
+                      }
+                    ]
+                  }
+                }
+              },
+              "effect": "persist_state"
+            }
+          ],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "link"
+              }
+            ],
+            "data": null,
+            "kind": null,
+            "name": "queued_delivered",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    },
+    {
+      "line": 36,
+      "result": {
+        "ok": {
+          "effects": [
+            {
+              "args": {
+                "delta": {
+                  "table": "offline_queue",
+                  "value": {
+                    "direct": {
+                      "00000000-0000-0000-0000-0000000000aa": {
+                        "drafts": {
+                          "00000000-0000-0014-0000-000000000000": 1700000023000
+                        },
+                        "returning": {
+                          "ready": true,
+                          "round": 2,
+                          "since_ms": 1700000093000,
+                          "step": "drafts"
+                        },
+                        "since_ms": 1700000080000
+                      }
+                    },
+                    "queued": [
+                      {
+                        "command": {
+                          "args": {
+                            "key": "poll_secs",
+                            "value": 300
+                          },
+                          "cmd": "set_setting"
+                        },
+                        "origin": "gui",
+                        "queued_at_ms": 1700000022000,
+                        "request_id": "00000000-0000-0013-0000-000000000000",
+                        "seed": "350488137400481480704"
+                      }
+                    ]
+                  }
+                }
+              },
+              "effect": "persist_state"
+            }
+          ],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "link"
+              }
+            ],
+            "data": null,
+            "kind": null,
+            "name": "return_ready",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    },
+    {
+      "line": 37,
+      "result": {
+        "ok": {
+          "effects": [
+            {
+              "args": {
+                "delta": {
+                  "table": "mail",
+                  "value": {
+                    "drafts": [
+                      {
+                        "account": "00000000-0000-0000-0000-0000000000aa",
+                        "bcc": [],
+                        "body_text": "Noon?",
+                        "cc": [],
+                        "created_ms": 1700000023000,
+                        "id": "00000000-0000-0014-0000-000000000000",
+                        "message_id_hdr": "x@example.org",
+                        "subject": "Lunch",
+                        "to": [
+                          {
+                            "email": "bob@example.org"
+                          }
+                        ],
+                        "updated_ms": 1700000094000
+                      }
+                    ],
+                    "mailboxes": [
+                      {
+                        "account": "00000000-0000-0000-0000-0000000000aa",
+                        "delimiter": "/",
+                        "id": "00000000-0000-000b-0000-000000000000",
+                        "path": "INBOX",
+                        "role": "inbox",
+                        "total": 1,
+                        "uid_next": 2,
+                        "uid_validity": 3,
+                        "unread": 0
+                      }
+                    ],
+                    "messages": [
+                      {
+                        "account": "00000000-0000-0000-0000-0000000000aa",
+                        "body": {
+                          "state": "not_fetched"
+                        },
+                        "cc": [],
+                        "date_ms": 1699000000000,
+                        "flags": {
+                          "answered": false,
+                          "draft": false,
+                          "flagged": false,
+                          "seen": true
+                        },
+                        "from": [],
+                        "has_attachments": false,
+                        "id": "00000000-0000-00f1-0000-000000000001",
+                        "in_reply_to": null,
+                        "mailbox": "00000000-0000-000b-0000-000000000000",
+                        "message_id_hdr": "two@x",
+                        "references": [],
+                        "size": 120,
+                        "subject": "News",
+                        "thread": "00000000-0000-00f1-0000-000000000000",
+                        "to": [],
+                        "uid": 2
+                      }
+                    ],
+                    "removed_messages": [
+                      "00000000-0000-001c-0000-000000000001"
+                    ],
+                    "removed_threads": [
+                      "00000000-0000-001c-0000-000000000000"
+                    ],
+                    "threads": [
+                      {
+                        "account": "00000000-0000-0000-0000-0000000000aa",
+                        "id": "00000000-0000-00f1-0000-000000000000",
+                        "last_date_ms": 1699000000000,
+                        "messages": [
+                          "00000000-0000-00f1-0000-000000000001"
+                        ],
+                        "subject": "News"
+                      }
+                    ]
+                  }
+                }
+              },
+              "effect": "persist_state"
+            },
+            {
+              "args": {
+                "account": "00000000-0000-0000-0000-0000000000aa"
+              },
+              "effect": "close_connections"
+            },
+            {
+              "args": {
+                "delta": {
+                  "table": "offline_queue",
+                  "value": {
+                    "queued": [
+                      {
+                        "command": {
+                          "args": {
+                            "key": "poll_secs",
+                            "value": 300
+                          },
+                          "cmd": "set_setting"
+                        },
+                        "origin": "gui",
+                        "queued_at_ms": 1700000022000,
+                        "request_id": "00000000-0000-0013-0000-000000000000",
+                        "seed": "350488137400481480704"
+                      }
+                    ]
+                  }
+                }
+              },
+              "effect": "persist_state"
+            }
+          ],
+          "receipt": {
+            "affected": [
+              {
+                "entity": "link"
+              }
+            ],
+            "data": null,
+            "kind": null,
+            "name": "remote_synced",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    },
+    {
+      "line": 38,
+      "result": {
+        "ok": {
+          "effects": [],
+          "receipt": {
+            "affected": [],
+            "data": {
+              "ignored": true
+            },
+            "kind": null,
+            "name": "sync_failed",
+            "ok": true,
+            "undo_label": null
+          }
+        }
+      }
+    }
+  ]
+}

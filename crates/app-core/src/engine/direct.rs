@@ -7,14 +7,15 @@
 //! user did offline meanwhile leaves the queue and runs here; what is the server's (its pending
 //! ops, its scheduled sends, a send it may have made) stays the server's. From then on the
 //! engine works on the account as on one of its own, and [`Engine::mirror`] lets its effects
-//! through. Drafts are saved to the account's Drafts mailbox as always.
+//! through. Drafts are saved to the account's Drafts mailbox as always. How it goes back is in
+//! `returning`.
 
 use crate::command::Command;
 use crate::ctx::{Ctx, Origin};
-use crate::draft::{AttachmentState, Draft};
+use crate::draft::{AttachmentRef, AttachmentState, Draft};
 use crate::error::CoreError;
 use crate::event::Effect;
-use crate::ids::{AccountId, DraftId, IdGen, MessageId, RequestId};
+use crate::ids::{AccountId, DraftId, MessageId};
 use crate::link::{
     AccountScope, DIRECT_FAILED_DIALS, DIRECT_GRACE_MS, DeviceRole, DirectAccount, QueuedCommand,
     QueuedWork,
@@ -22,7 +23,7 @@ use crate::link::{
 use crate::message::BodyState;
 use crate::ops::{OpState, RemoteOp};
 use crate::receipt::{CommandReceipt, EntityRef, Outcome};
-use crate::state::WatchState;
+use crate::state::{AppState, WatchState};
 
 use super::Engine;
 use super::sync::CacheChanges;
@@ -353,7 +354,8 @@ impl Engine {
     /// not here yet: the credentials are gone or refused, or the server answered and refuses this
     /// device. What the device has not finished goes into the offline queue: the commands
     /// whose ops are still to be done, and its changes to drafts.
-    pub(super) fn leave_direct(&mut self, account: Option<AccountId>, ctx: &Ctx) {
+    #[must_use]
+    pub(super) fn leave_direct(&mut self, account: Option<AccountId>, ctx: &Ctx) -> Vec<Effect> {
         let leaving: Vec<AccountId> = self
             .state
             .link
@@ -361,8 +363,8 @@ impl Engine {
             .flat_map(|link| link.direct.keys().copied())
             .filter(|id| account.is_none_or(|a| a == *id))
             .collect();
-        // Behind the IDs of a command that ends it.
-        let mut ids = IdGen::new(ctx.id_seed.wrapping_add(1 << 40));
+        let mut ids = super::returning::entry_ids(ctx);
+        let mut effects = Vec::new();
         for account in leaving {
             let Some(direct) = self
                 .state
@@ -372,85 +374,86 @@ impl Engine {
             else {
                 continue;
             };
+            effects.push(Effect::CloseConnections { account });
             let mut queue = direct.running.clone();
-            for command in self.handover(account, &direct) {
-                let id: RequestId = ids.next_id();
-                queue.push(QueuedCommand {
-                    request_id: id,
-                    seed: id.as_uuid().as_u128(),
-                    origin: Origin::Runtime,
-                    command,
-                    queued_at_ms: ctx.now_ms,
-                    work: QueuedWork {
-                        accounts: vec![account],
-                        ..QueuedWork::default()
-                    },
-                });
-            }
+            let commands = self.handover(account, &direct, None);
+            queue.extend(super::returning::handed_over(
+                account, commands, &mut ids, ctx.now_ms,
+            ));
             self.forget_running(account);
             if let Some(link) = self.state.link.as_mut() {
                 link.queued.extend(queue);
             }
         }
+        effects
     }
 
     /// The commands that bring the dail server's drafts of `account` up to what this device did
-    /// with them. A draft that is being sent is not among them: it may have left.
-    fn handover(&self, account: AccountId, direct: &DirectAccount) -> Vec<Command> {
+    /// with them. A draft that is being sent is not among them: it may have left. With the
+    /// server's state (`server`) that says which drafts it has, else what it had when the account
+    /// went direct.
+    pub(super) fn handover(
+        &self,
+        account: AccountId,
+        direct: &DirectAccount,
+        server: Option<&AppState>,
+    ) -> Vec<Command> {
+        let has = |id: DraftId| match server {
+            Some(server) => server.drafts.contains_key(&id),
+            None => direct.drafts.contains_key(&id),
+        };
         let mut out = Vec::new();
         for draft in self.state.drafts.values() {
             let id = draft.id;
-            if draft.account != account || draft.sending || direct.server_sends.contains(&id) {
+            // A server draft whose text is still being read did not change here.
+            let reading = server.is_some() && draft.loading_from.is_some();
+            if draft.account != account
+                || draft.sending
+                || reading
+                || direct.server_sends.contains(&id)
+            {
                 continue;
             }
-            match direct.drafts.get(&id) {
-                Some(Some(known)) if *known == draft.updated_ms => {}
-                Some(_) => {
-                    out.push(Command::UpdateDraft {
+            let same = matches!(
+                direct.drafts.get(&id),
+                Some(Some(known)) if *known == draft.updated_ms
+            );
+            if !same && has(id) {
+                out.push(Command::UpdateDraft {
+                    id,
+                    to: Some(draft.to.clone()),
+                    cc: Some(draft.cc.clone()),
+                    bcc: Some(draft.bcc.clone()),
+                    subject: Some(draft.subject.clone()),
+                    body: Some(draft.body_text.clone()),
+                });
+                if let Some(from) = &draft.from {
+                    out.push(Command::SetDraftFrom {
                         id,
-                        to: Some(draft.to.clone()),
-                        cc: Some(draft.cc.clone()),
-                        bcc: Some(draft.bcc.clone()),
-                        subject: Some(draft.subject.clone()),
-                        body: Some(draft.body_text.clone()),
+                        email: from.email.clone(),
                     });
-                    if let Some(from) = &draft.from {
-                        out.push(Command::SetDraftFrom {
-                            id,
-                            email: from.email.clone(),
-                        });
-                    }
                 }
-                None => {
-                    // Its files are here: each is uploaded on its own.
-                    out.push(Command::RestoreDraft {
-                        draft: Box::new(Draft {
-                            attachments: Vec::new(),
-                            send_at: None,
-                            ..draft.clone()
-                        }),
-                    });
-                    out.extend(
-                        draft
-                            .attachments
-                            .iter()
-                            .filter(|file| !matches!(file.state, AttachmentState::Failed { .. }))
-                            .map(|file| Command::AttachFile {
-                                draft: id,
-                                path: file.path.clone(),
-                                index: None,
-                            }),
-                    );
+                if let Some(theirs) = server.and_then(|server| server.drafts.get(&id)) {
+                    out.extend(files_changed(draft, theirs));
                 }
+            } else if !same {
+                // Its files are here: each is uploaded on its own.
+                out.push(Command::RestoreDraft {
+                    draft: Box::new(Draft {
+                        attachments: Vec::new(),
+                        send_at: None,
+                        ..draft.clone()
+                    }),
+                });
+                out.extend(draft.attachments.iter().filter_map(|file| attach(id, file)));
             }
             if draft.send_at.is_some() {
                 out.push(Command::SendDraft { id });
             }
         }
-        let gone = direct
-            .drafts
-            .keys()
-            .filter(|id| !self.state.drafts.contains_key(*id));
+        let gone = direct.drafts.keys().filter(|id| {
+            !self.state.drafts.contains_key(*id) && !direct.server_sends.contains(*id) && has(**id)
+        });
         out.extend(gone.map(|id| Command::DiscardDraft {
             id: *id,
             keep_server_copy: false,
@@ -468,9 +471,18 @@ impl Engine {
             return Outcome::new(receipt.with_data(serde_json::json!({ "ignored": true })));
         };
         link.direct_ready = true;
-        let going: Vec<AccountId> = link.direct.keys().copied().collect();
+        // Only with the credentials for the servers that were confirmed.
+        let (going, lost): (Vec<AccountId>, Vec<AccountId>) =
+            link.direct.keys().copied().partition(|id| {
+                let account = self.state.accounts.get(id);
+                let kept = link.credentials.get(id);
+                account.is_some_and(|account| kept.is_some_and(|kept| kept.usable(account)))
+            });
         let mut changes = CacheChanges::default();
         let mut effects = Vec::new();
+        for account in lost {
+            effects.extend(self.leave_direct(Some(account), ctx));
+        }
         for account in going {
             effects.extend(self.start_direct(account, ctx.now_ms, &mut changes));
         }
@@ -496,8 +508,9 @@ impl Engine {
         kept.stale = true;
         kept.verified_ms = None;
         kept.error = Some(error);
-        self.leave_direct(Some(account), ctx);
+        let closed = self.leave_direct(Some(account), ctx);
         let mut outcome = Outcome::new(receipt.affecting(EntityRef::Link));
+        outcome.effects.extend(closed);
         outcome.effects.extend(self.persist_link_device());
         outcome
     }
@@ -528,10 +541,42 @@ impl Engine {
     }
 
     /// The effect that stores `changes`, if there are any.
-    fn persisted(&mut self, changes: CacheChanges) -> Option<Effect> {
+    pub(super) fn persisted(&mut self, changes: CacheChanges) -> Option<Effect> {
         let delta = self.delta(changes);
         (!delta.is_empty()).then_some(Effect::PersistState {
             delta: crate::event::PersistDelta::Mail(delta),
         })
     }
+}
+
+/// Uploads `file` to the dail server's copy of `draft`, unless it could not even be read here.
+fn attach(draft: DraftId, file: &AttachmentRef) -> Option<Command> {
+    let readable = !matches!(file.state, AttachmentState::Failed { .. });
+    readable.then(|| Command::AttachFile {
+        draft,
+        path: file.path.clone(),
+        index: None,
+    })
+}
+
+/// The commands that give the dail server's draft (`theirs`) the files of `draft`. A file the
+/// server has already is named here by the server's path.
+fn files_changed(draft: &Draft, theirs: &Draft) -> Vec<Command> {
+    let has = |files: &[AttachmentRef], path: &str| files.iter().any(|f| f.path == path);
+    // From the last one, so that the positions of the others hold.
+    let removed = (0_u32..).zip(&theirs.attachments).collect::<Vec<_>>();
+    let removed = removed
+        .into_iter()
+        .rev()
+        .filter(|(_, file)| !has(&draft.attachments, &file.path))
+        .map(|(index, _)| Command::RemoveAttachment {
+            draft: draft.id,
+            index,
+        });
+    let added = draft
+        .attachments
+        .iter()
+        .filter(|file| !has(&theirs.attachments, &file.path))
+        .filter_map(|file| attach(draft.id, file));
+    removed.chain(added).collect()
 }

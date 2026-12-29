@@ -22,6 +22,7 @@ use tokio_rustls::client::TlsStream;
 use crate::backend::BoxFuture;
 use crate::imap::address;
 use crate::tls;
+use crate::verify::LoginError;
 
 /// Limit for one submission (connect, TLS, AUTH, transfer).
 pub const SEND_TIMEOUT: Duration = Duration::from_secs(120);
@@ -50,13 +51,13 @@ impl fmt::Debug for Submission<'_> {
 /// Submits messages to an SMTP server.
 pub trait SmtpSender: Send + Sync + 'static {
     /// `Ok(())` once the server accepted the message for every recipient; otherwise a diagnostic
-    /// that never contains the password.
+    /// that never contains the password, and tells a login the server refused from the rest.
     fn send<'a>(
         &'a self,
         login: &'a SmtpLogin,
         password: &'a Secret,
         message: Submission<'a>,
-    ) -> BoxFuture<'a, Result<(), String>>;
+    ) -> BoxFuture<'a, Result<(), LoginError>>;
 }
 
 /// Submits to the real server with lettre over our own TLS ([`connect`]). Plaintext is never used:
@@ -89,7 +90,7 @@ impl SmtpSender for NetSmtp {
         login: &'a SmtpLogin,
         password: &'a Secret,
         message: Submission<'a>,
-    ) -> BoxFuture<'a, Result<(), String>> {
+    ) -> BoxFuture<'a, Result<(), LoginError>> {
         Box::pin(async move {
             let at = address(&login.server);
             let envelope = envelope(&message).map_err(|err| format!("SMTP {at}: {err}"))?;
@@ -102,7 +103,11 @@ impl SmtpSender for NetSmtp {
                     .await
                 {
                     conn.abort().await;
-                    return Err(format!("SMTP {at}: AUTH failed: {err}"));
+                    return Err(LoginError {
+                        // 535 and the like; a 4xx answer or a lost connection may pass.
+                        refused: err.is_permanent(),
+                        text: format!("SMTP {at}: AUTH failed: {err}"),
+                    });
                 }
                 let sent = conn.send(&envelope, message.raw).await;
                 match sent {
@@ -114,7 +119,7 @@ impl SmtpSender for NetSmtp {
                     }
                     Err(err) => {
                         conn.abort().await;
-                        Err(format!("SMTP {at}: {err}"))
+                        Err(format!("SMTP {at}: {err}").into())
                     }
                 }
             };

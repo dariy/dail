@@ -403,6 +403,7 @@ impl Engine {
             | Event::DirectAvailable {}
             | Event::DeviceLoginRefused { .. }
             | Event::BodyMissing { .. }
+            | Event::ReturnReady { .. }
             | Event::DeviceCredentialsStored { .. }
             | Event::DeviceCredentialsFailed { .. }
             | Event::ServerPaired { .. }

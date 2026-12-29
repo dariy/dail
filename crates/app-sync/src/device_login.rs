@@ -59,9 +59,19 @@ impl DeviceLogin {
         })
     }
 
+    /// `text` without the password and the username (but the account's `email`, which is no secret
+    /// here).
+    pub fn clean(&self, text: &str, email: &str) -> String {
+        let text = text.replace(self.password.expose(), Secret::REDACTED);
+        if self.login.eq_ignore_ascii_case(email) {
+            text
+        } else {
+            hide_login(&text, &self.login)
+        }
+    }
+
     /// The event for the answer of the login test: refused keeps nothing, anything else is kept.
-    /// Its text holds neither the username (but the account's `email`, which is no secret here)
-    /// nor the password, even if the mail server quoted them.
+    /// Its text is [`DeviceLogin::clean`], whatever the mail server quoted.
     pub fn event(
         &self,
         account: AccountId,
@@ -69,14 +79,7 @@ impl DeviceLogin {
         email: &str,
         tested: Result<(), LoginError>,
     ) -> Event {
-        let clean = |text: String| {
-            let text = text.replace(self.password.expose(), Secret::REDACTED);
-            if self.login.eq_ignore_ascii_case(email) {
-                text
-            } else {
-                hide_login(&text, &self.login)
-            }
-        };
+        let clean = |text: String| self.clean(&text, email);
         match tested {
             Err(err) if err.refused => Event::DeviceCredentialsFailed {
                 account,

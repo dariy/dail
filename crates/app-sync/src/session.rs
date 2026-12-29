@@ -714,7 +714,8 @@ fn lane(effect: &Effect) -> Lane {
         | Effect::PromoteEnvelopes { account, .. }
         // In order, so that forgetting comes after a test that runs (RES-2).
         | Effect::StoreDeviceCredentials { account, .. }
-        | Effect::ForgetDeviceCredentials { account, .. } => Lane::Account(*account),
+        | Effect::ForgetDeviceCredentials { account, .. }
+        | Effect::CloseConnections { account } => Lane::Account(*account),
         Effect::PersistState { .. }
         | Effect::ScheduleTick { .. }
         | Effect::InspectAttachment { .. }

@@ -22,6 +22,7 @@ mod pending;
 mod preload;
 mod preview;
 mod queries;
+mod returning;
 mod rules;
 mod saves;
 mod search;
@@ -148,6 +149,12 @@ impl Engine {
             draft.sending = false;
             draft.send_at = None;
         }
+        // The link is not up yet: a return starts over with the next `hello`.
+        if let Some(link) = state.link.as_mut() {
+            for direct in link.direct.values_mut() {
+                direct.returning = None;
+            }
+        }
         Self {
             state,
             history: History::default(),
@@ -247,6 +254,7 @@ impl Engine {
         self.settle_view();
         self.persist_view_prefs(&prefs, &mut outcome);
         self.mirror(&mut outcome, plan);
+        self.settle_returns(ctx.now_ms, &mut outcome);
         self.persist_queue(queue, &mut outcome);
         Ok(outcome)
     }
@@ -398,13 +406,25 @@ impl Engine {
     /// [`Engine::ingest`] within the rule on the kept rows.
     fn ingest_kept(&mut self, mut event: Event, ctx: &Ctx) -> Result<Outcome, CoreError> {
         self.state.revision.bump();
+        if self.is_late(&event) {
+            let receipt = CommandReceipt::event(event.name());
+            return Ok(Outcome::new(
+                receipt.with_data(serde_json::json!({ "ignored": true })),
+            ));
+        }
         crate::login::hide_logins(&mut event, &self.state);
+        // A tick says what time it is.
+        let now_ms = match event {
+            Event::Tick { now_ms } => now_ms,
+            _ => ctx.now_ms,
+        };
         let prefs = self.state.view.prefs();
         let queue = self.queue_mark();
         let mut outcome = self.ingest_unsettled(event, ctx)?;
         self.settle_view();
         self.persist_view_prefs(&prefs, &mut outcome);
         self.mirror(&mut outcome, link::Plan::default());
+        self.settle_returns(now_ms, &mut outcome);
         self.persist_queue(queue, &mut outcome);
         Ok(outcome)
     }
@@ -528,11 +548,11 @@ impl Engine {
                 revision,
                 diff,
                 snapshot,
-            } => Ok(self.ingest_remote_synced(revision, &diff, snapshot, receipt)),
+            } => Ok(self.ingest_remote_synced(revision, &diff, snapshot, ctx, receipt)),
             Event::DevicePaired { device } => Ok(self.ingest_device_paired(device, receipt)),
             Event::DeviceSeen { id, at_ms } => Ok(self.ingest_device_seen(id, at_ms, receipt)),
             Event::LinkIdentified { device, role } => {
-                Ok(self.ingest_link_identified(device, role, receipt))
+                Ok(self.ingest_link_identified(device, role, ctx, receipt))
             }
             Event::ServeFailed { error } => Ok(self.ingest_serve_failed(error, receipt)),
             Event::ServeListening {
@@ -549,6 +569,9 @@ impl Engine {
             }
             Event::BodyMissing { message, blob } => {
                 Ok(self.ingest_body_missing(message, &blob, receipt))
+            }
+            Event::ReturnReady { account, round } => {
+                Ok(self.ingest_return_ready(account, round, receipt))
             }
             Event::DeviceCredentialsStored {
                 account,

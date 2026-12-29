@@ -2,12 +2,13 @@
 //! `MemoryStore`, with an effect log and fault injection for tests.
 
 use std::collections::{BTreeMap, VecDeque};
+use std::sync::Arc;
 
 use app_core::DraftId;
 use app_core::draft::CarriedAttachment;
 use app_core::search::{Condition, Query};
 use app_core::{
-    AppState, Effect, Endpoint, Event, FolderAction, IdGen, ImapLogin, MailboxRole,
+    AccountId, AppState, Effect, Endpoint, Event, FolderAction, IdGen, ImapLogin, MailboxRole,
     OutgoingMessage, RemoteEnvelope, RemoteMailbox, RemoteStep, Secret, SecretRef, Security,
     SettingsCopy, SmtpLogin, UidFlags,
 };
@@ -48,7 +49,9 @@ pub struct SentMail {
 #[derive(Debug, Default)]
 pub struct MemoryBackend {
     store: MemoryStore,
-    server: Mutex<Fixture>,
+    /// Shared with another backend for the same mailbox seen from two sides
+    /// ([`MemoryBackend::with_mail_of`]).
+    server: Arc<Mutex<Fixture>>,
     // `Secret` keeps the values out of `Debug` output.
     keyring: Mutex<BTreeMap<SecretRef, Secret>>,
     executed: Mutex<Vec<Effect>>,
@@ -60,6 +63,11 @@ pub struct MemoryBackend {
     push: bool,
     /// Wakes the watches on every server change.
     changes: tokio::sync::Notify,
+    /// Ends the watches (`CloseConnections`).
+    closed: tokio::sync::Notify,
+    /// The last login with a device's own credentials that the fake mail server refused, until it
+    /// is reported.
+    refused: Mutex<Option<String>>,
     /// The full-text index of stored bodies, in memory, made on first use.
     fulltext: std::sync::OnceLock<Option<app_io::fulltext::FullText>>,
     /// The fake update server (Wave 7 S5).
@@ -75,9 +83,17 @@ impl MemoryBackend {
     /// A server populated from `fixture`.
     pub fn from_fixture(fixture: Fixture) -> Self {
         Self {
-            server: Mutex::new(fixture),
+            server: Arc::new(Mutex::new(fixture)),
             ..Self::default()
         }
+    }
+
+    /// The mail servers of `other`: a dail server and its device in direct mode reach the same
+    /// mailboxes.
+    #[must_use]
+    pub fn with_mail_of(mut self, other: &Self) -> Self {
+        self.server = Arc::clone(&other.server);
+        self
     }
 
     /// A fake server with IDLE: a `WatchMailbox` waits until the next [`MemoryBackend::edit_server`]
@@ -205,6 +221,7 @@ impl MemoryBackend {
                 | Effect::DisconnectServer { .. }
                 | Effect::StoreDeviceCredentials { .. }
                 | Effect::ForgetDeviceCredentials { .. }
+                | Effect::CloseConnections { .. }
         );
         if networked && *self.offline.lock() {
             return Err(SyncError::Effect {
@@ -711,6 +728,10 @@ impl MemoryBackend {
             }
             Effect::ForgetDeviceCredentials { secret, .. } => {
                 self.keyring.lock().remove(&secret);
+                Ok(Vec::new())
+            }
+            Effect::CloseConnections { .. } => {
+                self.closed.notify_waiters();
                 Ok(Vec::new())
             }
             Effect::DropPreloads { .. } | Effect::PromoteEnvelopes { .. } => Ok(Vec::new()),
@@ -1366,9 +1387,21 @@ impl MemoryBackend {
         };
         // An entry of a device of a dail server holds its own username (ADR 0017).
         match app_sync::DeviceLogin::from_secret(&password).filter(|_| secret.is_device()) {
-            Some(own) => self.accepts(&own.login, &own.password),
+            Some(own) => self
+                .accepts(&own.login, &own.password)
+                .inspect_err(|text| *self.refused.lock() = Some(text.clone())),
             None => self.accepts(login, &password),
         }
+    }
+
+    /// `events`, with the refusal of a device's own login on the way (direct mode, ADR 0017).
+    fn told(&self, account: Option<AccountId>, mut events: Vec<Event>) -> Vec<Event> {
+        if let Some(error) = self.refused.lock().take()
+            && let Some(account) = account
+        {
+            events.push(Event::DeviceLoginRefused { account, error });
+        }
+        events
     }
 
     /// Whether the fake servers accept `login` with `password`.
@@ -1401,17 +1434,28 @@ impl Backend for MemoryBackend {
                 account, mailbox, ..
             } = &effect
             else {
-                return self.run(effect);
+                let account = effect.direct_account();
+                return self.run(effect).map(|events| self.told(account, events));
             };
             let (account, mailbox) = (*account, *mailbox);
             // Created before the checks, so a change made meanwhile is not missed.
             let changed = self.changes.notified();
+            let closed = self.closed.notified();
             let events = self.run(effect)?;
+            let events = self.told(Some(account), events);
             if !events.is_empty() {
                 // The login failed, or the server has no IDLE.
                 return Ok(events);
             }
-            changed.await;
+            tokio::select! {
+                () = changed => {}
+                () = closed => return Ok(vec![Event::WatchFailed {
+                    account,
+                    mailbox,
+                    error: "closed".to_owned(),
+                    unsupported: false,
+                }]),
+            }
             Ok(vec![Event::MailboxWatched {
                 account,
                 mailbox,

@@ -14,6 +14,18 @@ type Tr = [&'static str; 7];
 /// English reasons of `error_002_invalid_argument` and similar errors, with their translations.
 const REASONS: &[(&str, Tr)] = &[
     (
+        "the quoted message is not on this device yet; open it, then send again",
+        [
+            "le message cité n’est pas encore sur cet appareil ; ouvrez-le, puis renvoyez",
+            "el mensaje citado aún no está en este dispositivo; ábrelo y vuelve a enviar",
+            "mesajul citat nu este încă pe acest dispozitiv; deschideți-l, apoi trimiteți din nou",
+            "a mensagem citada ainda não está neste dispositivo; abra-a e envie de novo",
+            "a mensagem citada ainda não está neste dispositivo; abra-a e envie de novo",
+            "epistula laudata nondum in hoc instrumento est; aperi eam, deinde iterum mitte",
+            "il messaggio citato non è ancora su questo dispositivo; aprilo, poi invia di nuovo",
+        ],
+    ),
+    (
         "the dail server sends it, and it is away; wait until it is back",
         [
             "c’est le serveur dail qui l’envoie, et il est absent ; attendez son retour",
@@ -2673,6 +2685,18 @@ fn translated_error(col: usize, err: &CoreError) -> String {
                 "{} abrange uma conta que este dispositivo não tem; nada foi alterado",
                 "{} rationem attingit quam hoc instrumentum non habet; nihil mutatum est",
                 "{} riguarda un account che questo dispositivo non ha; non è stato modificato nulla",
+            ],
+            &[command],
+        ),
+        CoreError::UnfinishedDirect { command } => t(
+            [
+                "{} n’a pas atteint le serveur de messagerie avant le retour du serveur dail ; relancez-le",
+                "{} no llegó al servidor de correo antes de que volviera el servidor dail; ejecútalo de nuevo",
+                "{} nu a ajuns la serverul de e-mail înainte ca serverul dail să revină; rulează din nou",
+                "{} não chegou ao servidor de e-mail antes de o servidor dail voltar; execute de novo",
+                "{} não chegou ao servidor de e-mail antes de o servidor dail voltar; execute-o de novo",
+                "{} ad servitrum cursualem non pervenit antequam servitrum dail rediit; iterum exsequere",
+                "{} non è arrivato al server di posta prima del ritorno del server dail; eseguilo di nuovo",
             ],
             &[command],
         ),

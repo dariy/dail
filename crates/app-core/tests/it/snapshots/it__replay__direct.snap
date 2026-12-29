@@ -90,7 +90,7 @@ expression: first
           }
         }
       ],
-      "revision": 1,
+      "revision": 3,
       "role": "user",
       "server": {
         "fingerprint": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
@@ -109,7 +109,6 @@ expression: first
         "account": "00000000-0000-0000-0000-0000000000aa",
         "delimiter": "/",
         "id": "00000000-0000-000b-0000-000000000000",
-        "last_fetch_ms": 1700000008000,
         "path": "INBOX",
         "role": "inbox",
         "total": 1,
@@ -222,14 +221,6 @@ expression: first
           "pending": 0
         }
       }
-    },
-    "synced": {
-      "pulled_ms": 1700000007000,
-      "settings": {
-        "schema": 0,
-        "updated_ms": 0
-      },
-      "source": "00000000-0000-0000-0000-0000000000aa"
     },
     "threads": {
       "00000000-0000-000c-0000-000000000000": {
@@ -488,9 +479,9 @@ expression: first
                         "id": "00000000-0000-000b-0000-000000000000",
                         "path": "INBOX",
                         "role": "inbox",
-                        "total": 0,
-                        "uid_next": null,
-                        "uid_validity": null,
+                        "total": 1,
+                        "uid_next": 2,
+                        "uid_validity": 3,
                         "unread": 0
                       },
                       {
@@ -525,30 +516,12 @@ expression: first
           "receipt": {
             "affected": [
               {
-                "entity": "account",
-                "id": "00000000-0000-0000-0000-0000000000aa"
-              },
-              {
-                "entity": "mailbox",
-                "id": "00000000-0000-000b-0000-000000000000"
-              },
-              {
-                "entity": "mailbox",
-                "id": "00000000-0000-000b-0000-000000000001"
-              },
-              {
-                "entity": "mailbox",
-                "id": "00000000-0000-000b-0000-000000000002"
+                "entity": "link"
               }
             ],
-            "data": {
-              "account": "00000000-0000-0000-0000-0000000000aa",
-              "added_or_changed": 3,
-              "mailboxes": 3,
-              "removed": 0
-            },
+            "data": null,
             "kind": null,
-            "name": "mailboxes_listed",
+            "name": "remote_synced",
             "ok": true,
             "undo_label": null
           }
@@ -565,20 +538,6 @@ expression: first
                 "delta": {
                   "table": "mail",
                   "value": {
-                    "mailboxes": [
-                      {
-                        "account": "00000000-0000-0000-0000-0000000000aa",
-                        "delimiter": "/",
-                        "id": "00000000-0000-000b-0000-000000000000",
-                        "last_fetch_ms": 1700000008000,
-                        "path": "INBOX",
-                        "role": "inbox",
-                        "total": 1,
-                        "uid_next": 2,
-                        "uid_validity": 3,
-                        "unread": 0
-                      }
-                    ],
                     "messages": [
                       {
                         "account": "00000000-0000-0000-0000-0000000000aa",
@@ -627,23 +586,12 @@ expression: first
           "receipt": {
             "affected": [
               {
-                "entity": "mailbox",
-                "id": "00000000-0000-000b-0000-000000000000"
-              },
-              {
-                "entity": "thread",
-                "id": "00000000-0000-000c-0000-000000000000"
+                "entity": "link"
               }
             ],
-            "data": {
-              "added": 1,
-              "flags_updated": 0,
-              "located": 0,
-              "mailbox": "00000000-0000-000b-0000-000000000000",
-              "uid_validity_reset": false
-            },
+            "data": null,
             "kind": null,
-            "name": "envelopes_fetched",
+            "name": "remote_synced",
             "ok": true,
             "undo_label": null
           }
@@ -2319,6 +2267,12 @@ expression: first
       "result": {
         "ok": {
           "effects": [
+            {
+              "args": {
+                "account": "00000000-0000-0000-0000-0000000000aa"
+              },
+              "effect": "close_connections"
+            },
             {
               "args": {
                 "delta": {

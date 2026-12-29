@@ -562,6 +562,15 @@ pub enum Event {
     /// (`link.direct_ready`, ADR 0017 Amendment 3): reported once per run. Accounts that were
     /// direct when dail stopped go on. Ignored without a link.
     DirectAvailable {},
+    /// What the return of a direct account waited for is done (ADR 0017, Amendment 3): the dail
+    /// server has synced the account, or has its drafts. The next snapshot was taken after that
+    /// and carries the return one step on. Ignored unless `round` is the step that runs.
+    ReturnReady {
+        /// The account.
+        account: AccountId,
+        /// The step (`link.direct.<account>.returning.round`).
+        round: u32,
+    },
     /// A mail server refused the credentials this device keeps while the account was direct: it
     /// is offline again, and stays so until other credentials are typed (`stale`).
     DeviceLoginRefused {
@@ -692,6 +701,7 @@ impl Event {
             Self::DirectAvailable {} => "direct_available",
             Self::DeviceLoginRefused { .. } => "device_login_refused",
             Self::BodyMissing { .. } => "body_missing",
+            Self::ReturnReady { .. } => "return_ready",
             Self::DeviceCredentialsStored { .. } => "device_credentials_stored",
             Self::DeviceCredentialsFailed { .. } => "device_credentials_failed",
             Self::ServeFailed { .. } => "serve_failed",
@@ -1217,6 +1227,13 @@ pub enum Effect {
         /// The device's own keyring entry.
         secret: SecretRef,
     },
+    /// Close this device's connections to the mail servers of `account`, whose direct mode ended
+    /// (ADR 0017, Amendment 3): the dail server works on it again, or nobody may. Runs after
+    /// the account's work that was queued before it.
+    CloseConnections {
+        /// The account.
+        account: AccountId,
+    },
     /// Forget the pre-loads of `messages` that have not started (ADR 0018): the user moved away
     /// from them. The account's lane removes every queued `FetchBody` of them of class `soon`
     /// or lower when this effect reaches it; it never runs on the server, and a fetch that runs
@@ -1322,6 +1339,7 @@ impl Effect {
             Self::DisconnectServer { .. } => "disconnect_server",
             Self::StoreDeviceCredentials { .. } => "store_device_credentials",
             Self::ForgetDeviceCredentials { .. } => "forget_device_credentials",
+            Self::CloseConnections { .. } => "close_connections",
             Self::DropPreloads { .. } => "drop_preloads",
             Self::PromoteEnvelopes { .. } => "promote_envelopes",
         }
@@ -1361,6 +1379,7 @@ impl Effect {
             | Self::RevokeDevice { .. }
             | Self::SetDeviceAccounts { .. }
             | Self::ForgetDeviceCredentials { .. }
+            | Self::CloseConnections { .. }
             | Self::DisconnectServer { .. } => EffectClass::Soon,
             Self::ScheduleTick { .. }
             | Self::ListMailboxes { .. }
@@ -1416,6 +1435,7 @@ impl Effect {
             | Self::DisconnectServer { .. }
             | Self::StoreDeviceCredentials { .. }
             | Self::ForgetDeviceCredentials { .. }
+            | Self::CloseConnections { .. }
             | Self::DropPreloads { .. }
             | Self::PromoteEnvelopes { .. } => false,
         }
@@ -1434,7 +1454,7 @@ impl Effect {
     /// file to upload, writing attachments into a local folder, compacting the local store and
     /// updating the device's own dail, and the device's own link to the dail server (probing,
     /// pairing with and disconnecting from it: the device's work, not the mail servers') and
-    /// the credentials it keeps itself.
+    /// the credentials it keeps itself, and closing its own connections.
     /// Everything else talks to mail servers, the keyring of account passwords, or works on
     /// mail the server owns (its full-text index, reading a server draft) or its paired devices
     /// (opening a pairing code, revoking a device, storing its account scope), and only the server
@@ -1453,6 +1473,7 @@ impl Effect {
             | Self::PairWithServer { .. }
             | Self::StoreDeviceCredentials { .. }
             | Self::ForgetDeviceCredentials { .. }
+            | Self::CloseConnections { .. }
             | Self::DisconnectServer { .. } => true,
             Self::StoreSecret { .. }
             | Self::DeleteSecret { .. }
@@ -1515,6 +1536,7 @@ impl Effect {
             | Self::PairWithServer { .. }
             | Self::StoreDeviceCredentials { .. }
             | Self::ForgetDeviceCredentials { .. }
+            | Self::CloseConnections { .. }
             | Self::DisconnectServer { .. }
             | Self::StoreSecret { .. }
             | Self::DeleteSecret { .. }
@@ -1611,7 +1633,10 @@ impl Effect {
             Self::ScheduleTick { at_ms } => Event::Tick { now_ms: *at_ms },
             // Never runs (the lane handles it when queued, a backend does nothing): a tick from
             // before every due time, which changes nothing.
-            Self::DropPreloads { .. } | Self::PromoteEnvelopes { .. } => Event::Tick { now_ms: 0 },
+            // Nor does closing connections.
+            Self::DropPreloads { .. }
+            | Self::PromoteEnvelopes { .. }
+            | Self::CloseConnections { .. } => Event::Tick { now_ms: 0 },
             Self::StoreSecret { account, .. } | Self::DeleteSecret { account, .. } => {
                 Event::SecretFailed {
                     account: *account,

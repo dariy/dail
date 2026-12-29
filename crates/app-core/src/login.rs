@@ -50,7 +50,7 @@ pub fn hide_login(text: &str, login: &str) -> String {
 
 /// The text of `event` that may quote a mail server's answer. Exhaustive: a new event is decided
 /// here.
-fn failure_text(event: &mut Event) -> Option<&mut String> {
+pub fn failure_text(event: &mut Event) -> Option<&mut String> {
     match event {
         Event::AccountVerifyFailed { error, .. }
         | Event::SecretFailed { error, .. }
@@ -118,6 +118,7 @@ fn failure_text(event: &mut Event) -> Option<&mut String> {
         | Event::LinkIdentified { .. }
         | Event::LinkFailed { .. }
         | Event::DirectAvailable {}
+        | Event::ReturnReady { .. }
         | Event::BodyMissing { .. }
         | Event::ServerPaired { .. }
         | Event::ServeFailed { .. }

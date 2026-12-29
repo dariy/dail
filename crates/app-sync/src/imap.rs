@@ -38,14 +38,15 @@ pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Opens authenticated IMAP sessions.
 pub trait ImapConnector: Send + Sync + 'static {
-    /// Connects to `server` and logs in. Errors never contain the password.
+    /// Connects to `server` and logs in. Errors never contain the password, and tell a login the
+    /// server refused from a connection that failed.
     fn connect<'a>(
         &'a self,
         server: &'a Endpoint,
         login: &'a str,
         password: &'a Secret,
         trusted: &'a [String],
-    ) -> BoxFuture<'a, Result<ImapSession, String>>;
+    ) -> BoxFuture<'a, Result<ImapSession, LoginError>>;
 }
 
 /// Connects to real servers over TLS (or STARTTLS), verified by [`crate::trust`].
@@ -110,13 +111,13 @@ impl ImapConnector for NetImap {
         login: &'a str,
         password: &'a Secret,
         trusted: &'a [String],
-    ) -> BoxFuture<'a, Result<ImapSession, String>> {
+    ) -> BoxFuture<'a, Result<ImapSession, LoginError>> {
         Box::pin(async move {
             let tls = config_for(self.tls.as_ref(), server, trusted)?;
             let open = connect_login(&tls, server, login, password);
             match tokio::time::timeout(self.timeout, open).await {
-                Ok(result) => result.map_err(|err| err.text),
-                Err(_) => Err(format!("IMAP {}: timed out", address(server))),
+                Ok(result) => result,
+                Err(_) => Err(format!("IMAP {}: timed out", address(server)).into()),
             }
         })
     }
@@ -198,12 +199,24 @@ async fn login_with(
         })
 }
 
-/// Whether the server judged the username and password. A `NO [UNAVAILABLE]` (RFC 5530) did not:
-/// its user database is away.
+/// Whether the server judged the username and password. It did not if it has a reason to refuse
+/// any login now (RFC 5530): its user database is away, or there are too many connections or
+/// attempts.
 fn login_refused(err: &async_imap::error::Error) -> bool {
     use async_imap::error::Error;
+    const PASSING: [&str; 6] = [
+        "UNAVAILABLE",
+        "[LIMIT]",
+        "[INUSE]",
+        "[SERVERBUG]",
+        "THROTTLED",
+        "TOO MANY",
+    ];
     match err {
-        Error::No(text) => !text.to_ascii_uppercase().contains("UNAVAILABLE"),
+        Error::No(text) => {
+            let text = text.to_ascii_uppercase();
+            !PASSING.iter().any(|reason| text.contains(reason))
+        }
         Error::Bad(_) | Error::Validate(_) => true,
         _ => false,
     }

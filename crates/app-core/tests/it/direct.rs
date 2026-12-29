@@ -8,8 +8,9 @@ use app_core::link::{DIRECT_GRACE_MS, QueuedCommand};
 use app_core::{
     AccountId, Addr, AppState, Command, Condition, ConfirmedServers, CoreError, DeviceCredentials,
     DeviceRole, DraftId, Effect, Engine, Event, LinkFailure, LinkState, LinkStatus, MailboxRole,
-    MessageId, OfflineQueue, Origin, Outcome, PersistDelta, ProviderPreset, RemoteMailbox, Rule,
-    RuleAction, SecretRef, ServerEndpoint, SettingKey, StateDiff, ThreadId,
+    MessageId, OfflineQueue, Origin, Outcome, PersistDelta, ProviderPreset, RETURN_STEP_MS,
+    RemoteMailbox, ReturnStep, Rule, RuleAction, SecretRef, ServerEndpoint, SettingKey, StateDiff,
+    ThreadId,
 };
 
 use crate::support::{Mail, T0, ctx, mail, names, of_kind};
@@ -784,15 +785,19 @@ fn it_ends_with_the_credentials_and_when_the_server_answers() {
     });
     assert!(!device.is_direct());
     assert_eq!(device.queued(), ["star"]);
-    // Its state is here.
+    // Its state alone does not end it, unless the account is gone.
     let mut device = Device::direct();
-    let server = Device::new();
-    device.m.feed(Event::RemoteSynced {
-        revision: 5,
-        diff: Box::new(StateDiff::snapshot(server.state())),
-        snapshot: true,
-    });
+    let made = device.draft();
+    let mut server = Device::new().state().clone();
+    device.snapshot(&server);
+    assert!(device.is_direct());
+    assert!(device.state().drafts.contains_key(&made));
+    server.accounts.shift_remove(&account);
+    server.mailboxes.retain(|_, m| m.account != account);
+    let outcome = device.snapshot(&server);
     assert!(!device.is_direct());
+    assert!(device.state().drafts.is_empty());
+    assert_eq!(of_kind(&outcome.effects, "close_connections").len(), 1);
 }
 
 #[test]
@@ -800,8 +805,12 @@ fn a_restart_goes_on_where_it_was() {
     let mut device = Device::direct();
     let id = device.draft();
     device.m.run(Command::SendDraft { id }).unwrap();
+    // It was on its way back when dail stopped.
+    device.answered(&Device::new().state().clone());
     let outcome = device.m.run(star(vec![device.thread(1)])).unwrap();
     let queue = persisted(&outcome).unwrap();
+    let account = device.m.account;
+    assert!(queue.direct[&account].returning.is_some());
     let mut state = device.state().clone();
     let link = state.link.as_mut().unwrap();
     *link = LinkState {
@@ -813,6 +822,7 @@ fn a_restart_goes_on_where_it_was() {
     queue.apply_to(&mut state);
     device.m.engine = Engine::new(state);
     assert!(device.is_direct());
+    assert_eq!(device.link().direct[&account].returning, None);
     assert!(
         device.state().drafts[&id].send_error.is_some(),
         "this device's send is cancelled by its restart, as always"
@@ -852,4 +862,323 @@ fn a_body_the_device_lacks_comes_from_the_mail_server() {
     let outcome = device.m.feed(missing);
     only_direct_work(&device, &outcome);
     assert_eq!(of_kind(&outcome.effects, "fetch_body").len(), 1);
+}
+
+impl Device {
+    /// The dail server's state arrives as a snapshot.
+    fn snapshot(&mut self, server: &AppState) -> Outcome {
+        self.m.feed(Event::RemoteSynced {
+            revision: 5,
+            diff: Box::new(StateDiff::snapshot(server)),
+            snapshot: true,
+        })
+    }
+
+    /// `hello`, the link up, and a first snapshot of what the server had before.
+    fn answered(&mut self, server: &AppState) -> Outcome {
+        let hello = self.m.feed(Event::LinkIdentified {
+            device: app_core::DeviceId::from_uuid(uuid::Uuid::from_u128(0xdd)),
+            role: Some(DeviceRole::User),
+        });
+        self.snapshot(server);
+        self.m.feed(Event::LinkChanged {
+            status: LinkStatus::Online,
+        });
+        hello
+    }
+
+    fn returning(&self) -> app_core::Returning {
+        self.link().direct[&self.m.account].returning.unwrap()
+    }
+
+    /// The step that runs has what it waited for, and `server` is the state after that.
+    fn step_done(&mut self, server: &AppState) -> Outcome {
+        let ready = Event::ReturnReady {
+            account: self.m.account,
+            round: self.returning().round,
+        };
+        self.m.feed(ready);
+        self.snapshot(server)
+    }
+
+    /// A return with nothing to hand over.
+    fn op_free_return(&mut self) {
+        let server = Self::new().state().clone();
+        self.answered(&server);
+        self.step_done(&server);
+        self.step_done(&server);
+    }
+
+    fn deliver_all(&mut self) {
+        for entry in self.link().queued.clone() {
+            self.m.feed(Event::QueuedDelivered {
+                request_id: entry.request_id,
+            });
+        }
+    }
+
+    /// The save of `draft` in the Drafts mailbox is done, of what it was before the last edit.
+    fn saved(&mut self, draft: DraftId) {
+        self.m.feed(Event::DraftSaved { draft, revision: 1 });
+    }
+
+    fn op_done(&mut self) {
+        let op = *self.state().outbox.keys().next().unwrap();
+        self.m.feed(Event::RemoteOpSucceeded { op });
+    }
+}
+
+#[test]
+fn the_return_finishes_then_waits_for_the_server_and_starts_over_with_new_work() {
+    let server = Device::new().state().clone();
+    let mut device = Device::direct();
+    device.m.run(star(vec![device.thread(1)])).unwrap();
+    device.answered(&server);
+    assert_eq!(device.returning().step, ReturnStep::Finish);
+    let starred = |device: &Device, uid| {
+        let id = device.message(uid);
+        device.state().messages[&id].flags.flagged
+    };
+    assert!(
+        starred(&device, 1),
+        "the server's old state does not undo it"
+    );
+    device.op_done();
+    let first = device.returning();
+    assert_eq!(first.step, ReturnStep::Server);
+    // New work runs here, and the server has to look again.
+    let outcome = device.m.run(star(vec![device.thread(2)])).unwrap();
+    only_direct_work(&device, &outcome);
+    assert_eq!(of_kind(&outcome.effects, "run_remote_op").len(), 1);
+    assert!(device.queued().is_empty());
+    device.op_done();
+    assert_eq!(device.returning().step, ReturnStep::Server);
+    device.m.feed(Event::ReturnReady {
+        account: device.m.account,
+        round: first.round,
+    });
+    device.snapshot(&server);
+    assert_eq!(device.returning().step, ReturnStep::Server, "an old answer");
+    device.step_done(&server);
+    assert_eq!(device.returning().step, ReturnStep::Drafts);
+    assert!(device.is_direct() && starred(&device, 2));
+    let mut caught_up = server;
+    for uid in [1, 2] {
+        let id = device.message(uid);
+        caught_up.messages.get_mut(&id).unwrap().flags.flagged = true;
+    }
+    let outcome = device.step_done(&caught_up);
+    assert!(!device.is_direct());
+    assert!(starred(&device, 1) && starred(&device, 2));
+    assert_eq!(of_kind(&outcome.effects, "close_connections").len(), 1);
+    // The undo steps of the account are gone, and commands are the server's again.
+    assert!(device.m.run(Command::Undo {}).is_err());
+    let outcome = device.m.run(star(vec![device.thread(3)])).unwrap();
+    assert!(outcome.effects.iter().all(Effect::is_device_local));
+    // A late answer of the mail server changes nothing.
+    let outcome = device.m.feed(Event::SyncFailed {
+        account: device.m.account,
+        mailbox: None,
+        error: "closed".into(),
+    });
+    assert_eq!(outcome.receipt.data["ignored"], true);
+}
+
+#[test]
+fn a_link_that_breaks_leaves_it_direct() {
+    let server = Device::new().state().clone();
+    let mut device = Device::direct();
+    let made = device.draft();
+    device.answered(&server);
+    device.step_done(&server);
+    assert_eq!(device.queued(), ["restore_draft"]);
+    device.lose(1);
+    assert!(device.is_direct());
+    assert_eq!(device.link().direct[&device.m.account].returning, None);
+    let outcome = device.m.run(star(vec![device.thread(1)])).unwrap();
+    only_direct_work(&device, &outcome);
+    // The draft waits for the server once, whatever happens to the link.
+    device.op_done();
+    device.answered(&server);
+    device.step_done(&server);
+    assert_eq!(device.queued(), ["restore_draft"]);
+    assert!(device.state().drafts.contains_key(&made));
+}
+
+#[test]
+fn each_step_is_waited_for_two_minutes() {
+    let server = Device::new().state().clone();
+    let mut device = Device::direct();
+    device.m.run(star(vec![device.thread(1)])).unwrap();
+    device.answered(&server);
+    let since = device.returning().since_ms;
+    device.tick(since + RETURN_STEP_MS - 1);
+    assert_eq!(device.returning().step, ReturnStep::Finish);
+    device.tick(since + RETURN_STEP_MS);
+    assert!(device.state().outbox.is_empty());
+    let rejected = &device.link().rejected;
+    assert_eq!(rejected.len(), 1);
+    assert_eq!(
+        (rejected[0].command.name(), rejected[0].code.as_str()),
+        ("star", "ERR016")
+    );
+    let step = device.returning();
+    assert_eq!((step.step, step.overdue), (ReturnStep::Server, false));
+    device.tick(step.since_ms + RETURN_STEP_MS);
+    assert!(
+        device.returning().overdue,
+        "the runtime goes on without the server"
+    );
+}
+
+#[test]
+fn a_send_is_always_finished_here() {
+    let server = Device::new().state().clone();
+    let mut device = Device::direct();
+    let id = device.draft();
+    device.m.run(Command::SendDraft { id }).unwrap();
+    device.answered(&server);
+    let since = device.returning().since_ms;
+    device.tick(since + RETURN_STEP_MS);
+    assert!(device.state().drafts[&id].sending);
+    device.tick(since + 3 * RETURN_STEP_MS);
+    assert_eq!(
+        device.returning().step,
+        ReturnStep::Finish,
+        "it may have left"
+    );
+    device.m.feed(Event::MessageSent {
+        draft: id,
+        sent_copy_error: None,
+    });
+    device.step_done(&server);
+    assert!(device.queued().is_empty(), "the server never hears of it");
+    // One that starts during the last step holds the switch.
+    let id = device.draft();
+    device.m.run(Command::SendDraft { id }).unwrap();
+    assert_eq!(device.returning().step, ReturnStep::Finish);
+}
+
+#[test]
+fn drafts_go_to_the_server_as_they_are_at_the_switch() {
+    let mut on_server = Device::mirroring(|m| {
+        m.run(draft_to_bob(m.account)).unwrap();
+    });
+    let mut server = on_server.state().clone();
+    let known = *server.drafts.keys().next().unwrap();
+    server.link = None;
+    let mut device = Device::mirroring(|m| {
+        m.run(draft_to_bob(m.account)).unwrap();
+    });
+    device.lose(3);
+    device.tick_after(DIRECT_GRACE_MS);
+    let edit = |id, body: &str| Command::UpdateDraft {
+        id,
+        to: None,
+        cc: None,
+        bcc: None,
+        subject: None,
+        body: Some(body.into()),
+    };
+    device.m.run(edit(known, "one")).unwrap();
+    device.answered(&server);
+    assert_eq!(
+        device.returning().step,
+        ReturnStep::Finish,
+        "it is being saved"
+    );
+    device.saved(known);
+    device.step_done(&server);
+    assert_eq!(device.queued(), ["update_draft"]);
+    device.deliver_all();
+    server.drafts[&known].body_text = "one".into();
+    // Typing goes on: it does not hold the switch, and is not lost.
+    device.m.run(edit(known, "two")).unwrap();
+    let made = device.draft();
+    assert_eq!(device.returning().step, ReturnStep::Drafts);
+    device.step_done(&server);
+    assert!(!device.is_direct());
+    assert_eq!(device.state().drafts[&known].body_text, "two");
+    assert!(device.state().drafts.contains_key(&made));
+    assert_eq!(device.queued(), ["update_draft", "restore_draft"]);
+    let batch = |q: &QueuedCommand| q.origin == Origin::Batch;
+    assert!(
+        device.link().queued.iter().all(batch),
+        "a device may send it"
+    );
+    // A draft that the server lost meanwhile comes back whole.
+    on_server
+        .m
+        .run(Command::DiscardDraft {
+            id: known,
+            keep_server_copy: false,
+        })
+        .unwrap();
+    let mut device = Device::mirroring(|m| {
+        m.run(draft_to_bob(m.account)).unwrap();
+    });
+    device.lose(3);
+    device.tick_after(DIRECT_GRACE_MS);
+    device.m.run(edit(known, "kept")).unwrap();
+    device.saved(known);
+    let server = on_server.state().clone();
+    device.answered(&server);
+    device.step_done(&server);
+    assert_eq!(device.queued(), ["restore_draft"]);
+}
+
+#[test]
+fn while_it_returns_a_command_is_split_between_the_device_and_the_server() {
+    let server = Device::new().state().clone();
+    let mut device = Device::direct();
+    let both = star(vec![device.thread(1), device.others_thread()]);
+    let mine = star(vec![device.thread(2)]);
+    let others = star(vec![device.others_thread()]);
+    let ctx = ctx(1);
+    device.answered(&server);
+    for (cmd, here) in [(&both, true), (&mine, true), (&others, false)] {
+        assert_eq!(device.m.engine.runs_here(cmd, &ctx), here, "{cmd:?}");
+    }
+    device.m.run(both).unwrap();
+    assert_eq!(device.queued(), ["star"]);
+    assert_eq!(device.link().queued[0].work.accounts, [device.other]);
+    device.deliver_all();
+    device.m.run(others).unwrap();
+    assert!(device.queued().is_empty(), "the runtime forwards it");
+}
+
+#[test]
+fn an_undo_made_here_is_handed_over_as_what_it_did() {
+    let mut device = Device::direct();
+    device.m.run(star(vec![device.thread(1)])).unwrap();
+    device.op_done();
+    device.m.run(Command::Undo {}).unwrap();
+    device.m.feed(Event::LinkFailed {
+        error: "protocol 2".into(),
+        reason: LinkFailure::Refused,
+    });
+    assert_eq!(
+        device.queued(),
+        ["unstar"],
+        "the server knows no star to undo"
+    );
+}
+
+/// The grace period counts across restarts (answer 1 of the amendment): a device that was closed
+/// while the server was away is direct at once, before its first dial has an answer.
+#[test]
+fn after_a_restart_the_old_outage_still_counts() {
+    let mut device = Device::new();
+    device.lose(3);
+    let mut state = device.state().clone();
+    state.link.as_mut().unwrap().direct_ready = false;
+    device.m.engine = Engine::new(state);
+    device.m.seed += 3_600;
+    let outcome = device.m.feed(Event::DirectAvailable {});
+    assert_eq!(of_kind(&outcome.effects, "schedule_tick").len(), 1);
+    device.tick_after(DIRECT_GRACE_MS);
+    assert!(device.is_direct());
+    // The server was back all along: it returns, with nothing to finish.
+    device.op_free_return();
+    assert!(!device.is_direct());
 }

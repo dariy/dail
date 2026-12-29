@@ -45,6 +45,13 @@ pub(super) struct Plan {
     direct: Vec<(AccountId, QueuedCommand)>,
 }
 
+impl Plan {
+    /// Whether this device does something of it at the mail servers.
+    pub(super) const fn is_direct(&self) -> bool {
+        !self.direct.is_empty()
+    }
+}
+
 /// The trimmed host of `connect_server`, or `error_002_invalid_argument`.
 fn server_host(host: &str) -> Result<String, CoreError> {
     let host = host.trim();
@@ -82,15 +89,17 @@ impl Engine {
 
     /// What becomes of `cmd` if it succeeds: in mirror mode, while the link is not online, a
     /// command whose offline policy is [`OfflinePolicy::Queue`] waits for the server, but for its
-    /// work on accounts in direct mode, which this device does. While online nothing is queued
-    /// here: the runtime forwards the command.
+    /// work on accounts in direct mode, which this device does. While online the runtime forwards
+    /// the command, unless accounts that are still direct (they return, RES-4) have a part in it:
+    /// then the rest is queued here, and the runtime sends it at once.
     pub(super) fn plan(&self, cmd: &Command, ctx: &Ctx) -> Plan {
         let policy = cmd.offline_policy();
         let Some(link) = self
             .state
             .link
             .as_ref()
-            .filter(|link| !link.is_online() && policy != OfflinePolicy::Local)
+            .filter(|link| !link.is_online() || !link.direct.is_empty())
+            .filter(|_| policy != OfflinePolicy::Local)
         else {
             return Plan::default();
         };
@@ -110,7 +119,7 @@ impl Engine {
                 .map(|entry| RequestId::from_uuid(uuid::Uuid::from_u128(entry.id_seed))),
             _ => None,
         };
-        let entry = |accounts: Vec<AccountId>| QueuedCommand {
+        let entry = |accounts: Vec<AccountId>, cmd: &Command| QueuedCommand {
             request_id: RequestId::from_uuid(uuid::Uuid::from_u128(ctx.id_seed)),
             seed: ctx.id_seed,
             origin: ctx.origin,
@@ -122,11 +131,22 @@ impl Engine {
                 ..QueuedWork::default()
             },
         };
+        // The dail server never sees what direct mode did, so an `undo` or a `redo` of it means
+        // nothing there: what it does here is kept instead.
+        let steps: Vec<Command> = match cmd {
+            Command::Undo {} => self.history.peek_undo().map(|e| e.inverse.clone()),
+            Command::Redo {} => self.history.peek_redo().map(|e| vec![e.forward.clone()]),
+            _ => None,
+        }
+        .unwrap_or_else(|| vec![cmd.clone()]);
         let (direct, rest): (Vec<AccountId>, Vec<AccountId>) =
             accounts.into_iter().partition(is_direct);
+        if link.is_online() && direct.is_empty() {
+            return Plan::default();
+        }
         let queue = (policy == OfflinePolicy::Queue && (direct.is_empty() || !rest.is_empty()))
             .then(|| {
-                let mut queued = entry(rest);
+                let mut queued = entry(rest, cmd);
                 if direct.is_empty() {
                     queued.command = cmd.clone();
                 }
@@ -134,7 +154,18 @@ impl Engine {
             });
         Plan {
             queue,
-            direct: direct.into_iter().map(|id| (id, entry(vec![id]))).collect(),
+            direct: direct
+                .into_iter()
+                .flat_map(|id| steps.iter().map(move |step| (id, step)))
+                .zip(0_u128..)
+                .map(|((id, step), n)| {
+                    let mut entry = entry(vec![id], step);
+                    // Told apart in the lists; the first keeps the submission's own.
+                    let request = ctx.id_seed.wrapping_add(n << 48);
+                    entry.request_id = RequestId::from_uuid(uuid::Uuid::from_u128(request));
+                    (id, entry)
+                })
+                .collect(),
         }
     }
 
@@ -360,6 +391,8 @@ impl Engine {
         link.status = status;
         if status == LinkStatus::Online {
             link.error = None;
+        } else {
+            self.stop_returns();
         }
         Outcome::new(receipt.affecting(EntityRef::Link))
     }
@@ -438,11 +471,12 @@ impl Engine {
                 if let Some(server) = link.server.as_mut() {
                     server.pairing = None;
                 }
+                self.stop_returns();
+                let mut outcome = Outcome::new(receipt.affecting(EntityRef::Link));
                 // A server that answers ends direct mode, whatever it answers.
                 if reason == LinkFailure::Refused {
-                    self.leave_direct(None, ctx);
+                    outcome.effects.extend(self.leave_direct(None, ctx));
                 }
-                let mut outcome = Outcome::new(receipt.affecting(EntityRef::Link));
                 outcome.effects.extend(self.direct_tick(ctx.now_ms));
                 outcome
             }
@@ -655,6 +689,11 @@ impl Engine {
         outcome = outcome.with_effect(Effect::DisconnectServer {
             secret: server.and_then(|s| s.token.clone()),
         });
+        outcome.effects.extend(
+            link.direct
+                .keys()
+                .map(|account| Effect::CloseConnections { account: *account }),
+        );
         outcome
             .effects
             .extend(link.credentials.iter().map(|(account, kept)| {
@@ -763,12 +802,14 @@ impl Engine {
     /// state) and records its revision. A diff not newer than the mirror is ignored. The mirror's
     /// mail as it is now goes to the local store (`persist_state`, device-local), so a change
     /// applied optimistically and then overwritten (or cleared by a snapshot) does not come back
-    /// after a restart.
+    /// after a restart. An account in direct mode is left as it is here, but if the server does
+    /// not have it any more; a snapshot can carry its return one step on (RES-4).
     pub(super) fn ingest_remote_synced(
         &mut self,
         revision: u64,
         diff: &StateDiff,
         snapshot: bool,
+        ctx: &Ctx,
         receipt: CommandReceipt,
     ) -> Outcome {
         let link = self.state.link.get_or_insert_with(Default::default);
@@ -776,16 +817,58 @@ impl Engine {
             return Outcome::new(receipt.with_data(serde_json::json!({ "stale": true })));
         }
         link.revision = revision;
-        // The server's state holds every account again: direct mode is over (RES-4 lets a direct
-        // account finish its work first).
-        if snapshot {
-            link.direct.clear();
+        let direct = !link.direct.is_empty();
+        let mut returns = Vec::new();
+        let mut newer = Vec::new();
+        if snapshot && direct {
+            let mut server = crate::state::AppState::default();
+            diff.apply(&mut server);
+            let (drafts, switch, again) = self.ready_returns(&server, ctx.now_ms);
+            returns.extend(again);
+            let mut ids = super::returning::entry_ids(ctx);
+            for account in drafts {
+                self.hand_over(account, &server, &mut ids, ctx.now_ms);
+                self.wait_for_drafts(account, ctx.now_ms);
+            }
+            for account in switch {
+                newer.extend(self.switch_back(account, &server, &mut ids, ctx.now_ms));
+                returns.push(Effect::CloseConnections { account });
+            }
         }
-        let (mail, accounts, dropped) = if snapshot {
-            let old = MirroredMail::take(&mut self.state);
+        // What the server says about an account in direct mode does not count, and what it leaves
+        // out neither, but if it says that the account is gone.
+        let kept = self.direct_mail(|id| {
+            if snapshot {
+                !diff.accounts.upsert.contains_key(&id)
+            } else {
+                diff.accounts.remove.contains(&id)
+            }
+        });
+        let (mail, accounts, dropped) = if snapshot || direct {
             let old_accounts = self.state.accounts.clone();
-            StateDiff::clear(&mut self.state);
+            let old = if snapshot {
+                let old = MirroredMail::take(&mut self.state);
+                StateDiff::clear(&mut self.state);
+                old
+            } else {
+                MirroredMail::of(&self.state)
+            };
             diff.apply(&mut self.state);
+            for gone in &diff.accounts.remove {
+                // With the mail only this device knew.
+                self.forget_direct_mail(*gone);
+            }
+            self.keep_direct(kept);
+            for (id, draft) in newer {
+                match draft {
+                    Some(draft) => {
+                        self.state.drafts.insert(id, draft);
+                    }
+                    None => {
+                        self.state.drafts.shift_remove(&id);
+                    }
+                }
+            }
             let (upsert, removed) = split(MapDiff::diff(&old_accounts, &self.state.accounts));
             let dropped = dropped_bodies(old.messages.values(), &removed, &self.state);
             (
@@ -839,7 +922,22 @@ impl Engine {
             });
         }
         outcome.effects.extend(forgotten);
+        outcome.effects.extend(returns);
         outcome
+    }
+
+    /// Takes the mail of an account in direct mode that the server removed out of the mirror: the
+    /// server's diff names only what the server knew.
+    fn forget_direct_mail(&mut self, account: AccountId) {
+        if self.direct_account(account).is_none() {
+            return;
+        }
+        let state = &mut self.state;
+        state.mailboxes.retain(|_, m| m.account != account);
+        state.drafts.retain(|_, d| d.account != account);
+        state.outbox.retain(|_, op| op.account != account);
+        state.messages = state.messages.filtered(|m| m.account != account);
+        state.threads = state.threads.filtered(|t| t.account != account);
     }
 }
 
@@ -923,6 +1021,17 @@ impl MirroredMail {
             outbox: std::mem::take(&mut state.outbox),
             drafts: std::mem::take(&mut state.drafts),
             approvals: std::mem::take(&mut state.approvals),
+        }
+    }
+
+    fn of(state: &crate::state::AppState) -> Self {
+        Self {
+            mailboxes: state.mailboxes.clone(),
+            messages: state.messages.clone(),
+            threads: state.threads.clone(),
+            outbox: state.outbox.clone(),
+            drafts: state.drafts.clone(),
+            approvals: state.approvals.clone(),
         }
     }
 

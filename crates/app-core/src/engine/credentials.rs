@@ -113,7 +113,7 @@ impl Engine {
         ctx: &Ctx,
         receipt: CommandReceipt,
     ) -> Result<Outcome, CoreError> {
-        self.leave_direct(Some(account), ctx);
+        let closed = self.leave_direct(Some(account), ctx);
         let link = self.state.link.as_mut().ok_or(CoreError::NotLinked)?;
         let kept = link
             .credentials
@@ -124,6 +124,7 @@ impl Engine {
                 .affecting(EntityRef::Link)
                 .with_data(json!({ "account": account, "undoable": false })),
         );
+        outcome.effects.extend(closed);
         outcome.effects.extend(self.persist_link_device());
         Ok(outcome.with_effect(Effect::ForgetDeviceCredentials {
             account,
@@ -196,8 +197,14 @@ impl Engine {
         let Some(link) = self.state.link.as_mut() else {
             return Vec::new();
         };
-        link.direct
-            .retain(|account, _| accounts.contains_key(account));
+        let mut closed: Vec<Effect> = Vec::new();
+        link.direct.retain(|account, _| {
+            let stays = accounts.contains_key(account);
+            if !stays {
+                closed.push(Effect::CloseConnections { account: *account });
+            }
+            stays
+        });
         let mut effects: Vec<Effect> = Vec::new();
         link.credentials.retain(|account, kept| {
             let stays = accounts.contains_key(account);
@@ -212,6 +219,7 @@ impl Engine {
         if !effects.is_empty() {
             effects.extend(self.persist_link_device());
         }
+        effects.extend(closed);
         effects
     }
 

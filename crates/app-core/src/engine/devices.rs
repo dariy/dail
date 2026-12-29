@@ -185,8 +185,10 @@ impl Engine {
         &mut self,
         device: DeviceId,
         role: Option<DeviceRole>,
+        ctx: &Ctx,
         receipt: CommandReceipt,
     ) -> Outcome {
+        let returns = self.begin_returns(ctx.now_ms);
         match self.state.link.as_mut() {
             Some(link) => {
                 link.device = Some(device);
@@ -198,6 +200,7 @@ impl Engine {
                 if !known {
                     outcome.effects.extend(self.persist_link_device());
                 }
+                outcome.effects.extend(returns);
                 outcome
             }
             None => Outcome::new(receipt.with_data(json!({ "ignored": true }))),
