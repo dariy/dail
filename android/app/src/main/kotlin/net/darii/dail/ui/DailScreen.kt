@@ -138,7 +138,15 @@ private fun FrameScaffold(
                 title = {
                     Column {
                         Text(frame.topBar.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        frame.topBar.subtitle?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
+                        // One line too: a second would push the title out of the bar.
+                        frame.topBar.subtitle?.let {
+                            Text(
+                                it,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
                     }
                 },
                 navigationIcon = { frame.topBar.navigation?.let { ActionButton(it, send) } },
