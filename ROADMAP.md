@@ -1621,7 +1621,7 @@ is accepted (2026-12-28). All new text ships in the 8 languages.
   *(core `engine/returning.rs`, runtime `Returns` in `app-sync/src/link.rs`, logins in `live.rs`; no control of its
   own: the states show with RES-5. Tests: `app-core/tests/it/direct.rs`, `app-testkit/tests/it/direct.rs`,
   `app-sync/tests/it/live.rs`; replay `direct_return.jsonl`. ARCHITECTURE §4)*
-- [ ] RES-5 (M) [front][gui][tui][mobile][kt][ios]: per account *On the server only* / *Also on this device* and
+- [x] RES-5 (M) [front][gui][tui][mobile][kt][ios]: per account *On the server only* / *Also on this device* and
   *Remove from this device*; the credentials dialog (username and password; host, port and security shown; an endpoint
   changed since last time flagged; inherited certificate pins listed); the link chip and account rows say *Direct*;
   *Password needed on this device*; the *Revoke…* confirmation and *Also on this device* say that a device that
