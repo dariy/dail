@@ -383,7 +383,8 @@ fn normalize_newlines(text: &str) -> String {
 
 /// Renders HTML as plain text (links become numbered footnotes with their real targets).
 pub fn html_to_text(html: &str) -> String {
-    html2text::config::plain()
+    html2text::config::with_decorator(crate::footnotes::Footnotes::new())
+        .do_decorate()
         .link_footnotes(true)
         .string_from_read(html.as_bytes(), TEXT_WIDTH)
         .unwrap_or_default()
