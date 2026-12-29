@@ -13,18 +13,21 @@ use crate::diff::{MapDiff, StateDiff};
 use crate::error::CoreError;
 use crate::event::{Effect, MailDelta, PersistDelta};
 use crate::history::History;
-use crate::ids::{IdGen, RequestId};
+use crate::ids::{AccountId, IdGen, RequestId};
 use crate::link::{
-    LinkFailure, LinkState, LinkStatus, OfflinePolicy, OfflineQueue, OfflineRejection,
-    QueuedCommand, ServerEndpoint, is_pairing_code,
+    DIRECT_FAILED_DIALS, LinkFailure, LinkState, LinkStatus, OfflinePolicy, OfflineQueue,
+    OfflineRejection, QueuedCommand, QueuedWork, ServerEndpoint, is_pairing_code,
 };
 use crate::receipt::{CommandReceipt, EntityRef, Outcome};
 use crate::synced::LocalSettings;
 
-/// The size and ends of the queue and the rejections, before an input (`Engine::queue_mark`).
+/// The size and ends of the queue and the rejections, and since when the server is away, before
+/// an input (`Engine::queue_mark`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) struct QueueMark {
+    down: (Option<i64>, u32),
     queued: usize,
+    sent: usize,
     rejected: usize,
     first: Option<RequestId>,
     last: Option<RequestId>,
@@ -65,10 +68,52 @@ impl Engine {
     /// The copy of `cmd` to queue for the server if it succeeds: in mirror mode, while the link
     /// is not online, for a command whose offline policy is [`OfflinePolicy::Queue`]. While
     /// online nothing is queued here: the runtime forwards the command.
-    pub(super) fn to_queue(&self, cmd: &Command) -> Option<Command> {
+    pub(super) fn to_queue(&self, cmd: &Command, ctx: &Ctx) -> Option<QueuedCommand> {
         let link = self.state.link.as_ref()?;
         let queue = !link.is_online() && cmd.offline_policy() == OfflinePolicy::Queue;
-        queue.then(|| cmd.clone())
+        queue.then(|| QueuedCommand {
+            request_id: RequestId::from_uuid(uuid::Uuid::from_u128(ctx.id_seed)),
+            seed: ctx.id_seed,
+            origin: ctx.origin,
+            command: cmd.clone(),
+            queued_at_ms: ctx.now_ms,
+            work: QueuedWork {
+                accounts: self.mail_accounts(cmd),
+                ..QueuedWork::default()
+            },
+        })
+    }
+
+    /// The accounts whose mail `cmd` changes ([`crate::CommandName::changes_mail`]), `undo` and
+    /// `redo` through the step they would apply; none if only the dail server can run it or if
+    /// it names something unknown.
+    pub(super) fn mail_accounts(&self, cmd: &Command) -> Vec<AccountId> {
+        let mail = |cmd: &Command| cmd.command_name().changes_mail();
+        let mail = match cmd {
+            Command::Undo {} => self
+                .history
+                .peek_undo()
+                .is_some_and(|entry| entry.inverse.iter().all(mail)),
+            Command::Redo {} => self
+                .history
+                .peek_redo()
+                .is_some_and(|entry| mail(&entry.forward)),
+            cmd => mail(cmd),
+        };
+        let reach = self.reach(cmd);
+        if !mail || reach.unknown || reach.every {
+            return Vec::new();
+        }
+        reach.accounts.into_iter().collect()
+    }
+
+    /// [`Engine::mail_accounts`] of a command that ran before: the step an `undo` or a `redo`
+    /// applied is not known any more.
+    fn queued_accounts(&self, cmd: &Command) -> Vec<AccountId> {
+        match cmd {
+            Command::Undo {} | Command::Redo {} => Vec::new(),
+            cmd => self.mail_accounts(cmd),
+        }
     }
 
     /// What tells whether an input changed the queue or the rejections: every change adds or
@@ -78,7 +123,9 @@ impl Engine {
             .link
             .as_ref()
             .map_or_else(QueueMark::default, |link| QueueMark {
+                down: (link.down_since_ms, link.failed_dials),
                 queued: link.queued.len(),
+                sent: link.queued.iter().filter(|q| q.work.sent).count(),
                 rejected: link.rejected.len(),
                 first: link.queued.first().map(|q| q.request_id),
                 last: link.queued.last().map(|q| q.request_id),
@@ -153,9 +200,12 @@ impl Engine {
     /// be sent again with its request ID.
     pub(super) fn ingest_requeued(
         &mut self,
-        entry: QueuedCommand,
+        mut entry: QueuedCommand,
         receipt: CommandReceipt,
     ) -> Outcome {
+        // The server may have run it; what an `undo` reached is not known any more.
+        entry.work.sent = true;
+        entry.work.accounts = self.queued_accounts(&entry.command);
         let ignored =
             |receipt: CommandReceipt| Outcome::new(receipt.with_data(json!({ "ignored": true })));
         if entry.command.offline_policy() != OfflinePolicy::Queue {
@@ -171,23 +221,43 @@ impl Engine {
         Outcome::new(receipt.affecting(EntityRef::Link))
     }
 
+    /// `queued_sent`: the server may run the command from now on.
+    pub(super) fn ingest_queued_sent(
+        &mut self,
+        request_id: RequestId,
+        receipt: CommandReceipt,
+    ) -> Outcome {
+        let entry = self
+            .state
+            .link
+            .as_mut()
+            .and_then(|link| link.queued.iter_mut().find(|q| q.request_id == request_id));
+        match entry {
+            Some(entry) => {
+                entry.work.sent = true;
+                Outcome::new(receipt.affecting(EntityRef::Link))
+            }
+            None => Outcome::new(receipt.with_data(json!({ "ignored": true }))),
+        }
+    }
+
     /// Mirror mode's last step of every input: drops the effects that only the server runs and
     /// queues `queued`, the command just applied, for the server.
-    pub(super) fn mirror(&mut self, outcome: &mut Outcome, queued: Option<Command>, ctx: &Ctx) {
+    pub(super) fn mirror(&mut self, outcome: &mut Outcome, queued: Option<QueuedCommand>) {
         let Some(link) = self.state.link.as_mut() else {
             return;
         };
+        let folders = outcome.effects.iter().filter_map(|effect| match effect {
+            Effect::ManageFolder { action, .. } if queued.is_some() => Some(action.clone()),
+            _ => None,
+        });
+        let folders = folders.collect();
         outcome
             .effects
             .retain(crate::event::Effect::is_device_local);
-        if let Some(command) = queued {
-            link.queued.push(QueuedCommand {
-                request_id: RequestId::from_uuid(uuid::Uuid::from_u128(ctx.id_seed)),
-                seed: ctx.id_seed,
-                origin: ctx.origin,
-                command,
-                queued_at_ms: ctx.now_ms,
-            });
+        if let Some(mut entry) = queued {
+            entry.work.folders = folders;
+            link.queued.push(entry);
             outcome.receipt.affected.push(EntityRef::Link);
         }
     }
@@ -249,6 +319,7 @@ impl Engine {
         &mut self,
         error: String,
         reason: LinkFailure,
+        now_ms: i64,
         receipt: CommandReceipt,
     ) -> Outcome {
         let pinned = |link: &LinkState| {
@@ -265,6 +336,16 @@ impl Engine {
         }
         match self.state.link.as_mut() {
             Some(link) => {
+                if reason == LinkFailure::Unreachable && pinned(link).is_some() {
+                    link.down_since_ms.get_or_insert(now_ms);
+                    // A connection that was up and broke is not a failed dial.
+                    if !link.is_online() {
+                        link.failed_dials = (link.failed_dials + 1).min(DIRECT_FAILED_DIALS);
+                    }
+                } else {
+                    link.down_since_ms = None;
+                    link.failed_dials = 0;
+                }
                 link.status = LinkStatus::Offline;
                 link.error = Some(error);
                 if let Some(server) = link.server.as_mut() {
@@ -536,18 +617,27 @@ impl Engine {
         receipt: CommandReceipt,
     ) -> Result<Outcome, CoreError> {
         let link = self.state.link.as_mut().ok_or(CoreError::NotLinked)?;
+        let rejected = std::mem::take(&mut link.rejected);
         let mut ids = IdGen::new(ctx.id_seed);
         let mut retried = Vec::new();
-        for rejection in std::mem::take(&mut link.rejected) {
+        let mut again = Vec::new();
+        for rejection in rejected {
             let request_id: RequestId = ids.next_id();
             retried.push(request_id);
-            link.queued.push(QueuedCommand {
+            again.push(QueuedCommand {
                 request_id,
                 seed: rejection.seed,
                 origin: rejection.origin,
+                work: QueuedWork {
+                    accounts: self.queued_accounts(&rejection.command),
+                    ..QueuedWork::default()
+                },
                 command: rejection.command,
                 queued_at_ms: ctx.now_ms,
             });
+        }
+        if let Some(link) = self.state.link.as_mut() {
+            link.queued.extend(again);
         }
         Ok(Outcome::new(receipt.affecting(EntityRef::Link).with_data(
             json!({ "retried": retried, "undoable": false }),

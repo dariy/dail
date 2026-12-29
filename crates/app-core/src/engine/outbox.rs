@@ -521,12 +521,20 @@ impl Engine {
         }
     }
 
-    /// Whether op `id` was never sent to the server, so it can still be changed or dropped.
+    /// Whether op `id` was never sent to the server, so it can still be changed or dropped. On a
+    /// device of a dail server an op whose command that server may have run is not.
     fn unsent(&self, id: OpId) -> bool {
-        self.state
-            .outbox
-            .get(&id)
-            .is_some_and(|op| op.state == OpState::Queued && op.attempts == 0)
+        let maybe_run = self.state.link.as_ref().is_some_and(|link| {
+            link.queued
+                .iter()
+                .any(|entry| entry.work.sent && entry.created(id.as_uuid()))
+        });
+        !maybe_run
+            && self
+                .state
+                .outbox
+                .get(&id)
+                .is_some_and(|op| op.state == OpState::Queued && op.attempts == 0)
     }
 
     /// Ops of the outbox, newest first, that were never sent and match `pick`.

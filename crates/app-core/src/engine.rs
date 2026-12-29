@@ -128,7 +128,9 @@ impl Engine {
         state.status.fetching.clear();
         // A send is never made behind the user's back after a restart: scheduled sends lost
         // their undo window, and an interrupted one may or may not have left.
-        for draft in state.drafts.values_mut() {
+        // Not on a device of a dail server: the server sends, and knows better.
+        let mirrored = state.link.is_some();
+        for draft in state.drafts.values_mut().filter(|_| !mirrored) {
             if draft.sending {
                 draft.send_error =
                     Some("sending was interrupted; check Sent before sending it again".to_owned());
@@ -232,11 +234,11 @@ impl Engine {
         self.refuse_offline(&cmd)?;
         let prefs = self.state.view.prefs();
         let queue = self.queue_mark();
-        let queued = self.to_queue(&cmd);
+        let queued = self.to_queue(&cmd, ctx);
         let mut outcome = self.dispatch_unsettled(cmd, ctx)?;
         self.settle_view();
         self.persist_view_prefs(&prefs, &mut outcome);
-        self.mirror(&mut outcome, queued, ctx);
+        self.mirror(&mut outcome, queued);
         self.persist_queue(queue, &mut outcome);
         Ok(outcome)
     }
@@ -394,7 +396,7 @@ impl Engine {
         let mut outcome = self.ingest_unsettled(event, ctx)?;
         self.settle_view();
         self.persist_view_prefs(&prefs, &mut outcome);
-        self.mirror(&mut outcome, None, ctx);
+        self.mirror(&mut outcome, None);
         self.persist_queue(queue, &mut outcome);
         Ok(outcome)
     }
@@ -531,7 +533,7 @@ impl Engine {
                 fingerprint,
             } => Ok(self.ingest_serve_listening(addresses, advertise, &fingerprint, receipt)),
             Event::LinkFailed { error, reason } => {
-                Ok(self.ingest_link_failed(error, reason, receipt))
+                Ok(self.ingest_link_failed(error, reason, ctx.now_ms, receipt))
             }
             Event::DeviceCredentialsStored {
                 account,
@@ -564,6 +566,7 @@ impl Engine {
                 error,
                 at_ms,
             } => Ok(self.ingest_queued_rejected(request_id, code, error, at_ms, receipt)),
+            Event::QueuedSent { request_id } => Ok(self.ingest_queued_sent(request_id, receipt)),
             Event::Requeued { entry } => Ok(self.ingest_requeued(*entry, receipt)),
             Event::DraftSaved { draft, revision } => {
                 Ok(self.ingest_draft_saved(draft, Ok(revision), ctx, receipt))

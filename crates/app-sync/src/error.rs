@@ -92,6 +92,13 @@ pub enum SyncError {
         /// The command's name.
         command: &'static str,
     },
+    /// The pinned dail server answered `hello` with a refusal that is not about the device: it
+    /// speaks another protocol version (ADR 0017, Amendment 3: it is within reach, so the device
+    /// does not go direct).
+    #[error(
+        "ERR217: the dail server refused this version of dail: {0}; update dail here and there"
+    )]
+    Incompatible(String),
     /// The pinned dail server does not know this device's token (any more): the device was
     /// revoked (ADR 0017).
     #[error("ERR216: the dail server does not know this device any more; pair it again")]

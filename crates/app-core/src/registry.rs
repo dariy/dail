@@ -1171,6 +1171,135 @@ impl CommandName {
         }
     }
 
+    /// Whether the command changes an account's mail and so can run without the dail server,
+    /// from a device that reaches the mail servers itself (ADR 0017, Amendment 3). Everything
+    /// else is the server's (settings, rules, accounts, devices, approvals) or the device's
+    /// own. `undo` and `redo` are what the step they apply is; the engine decides them.
+    pub const fn changes_mail(self) -> bool {
+        match self {
+            Self::SyncNow
+            | Self::EmptyTrash
+            | Self::EmptyJunk
+            | Self::CreateFolder
+            | Self::RenameFolder
+            | Self::DeleteFolder
+            | Self::ApplyRules
+            | Self::SetDraftFrom
+            | Self::MarkRead
+            | Self::MarkMailboxRead
+            | Self::MarkUnread
+            | Self::Star
+            | Self::Unstar
+            | Self::PinThreads
+            | Self::UnpinThreads
+            | Self::ArchiveThreads
+            | Self::TrashThreads
+            | Self::MarkJunk
+            | Self::MarkNotJunk
+            | Self::MoveThreads
+            | Self::RetryPendingOps
+            | Self::DiscardPendingOp
+            | Self::CreateDraft
+            | Self::Reply
+            | Self::ReplyAll
+            | Self::Forward
+            | Self::UpdateDraft
+            | Self::DiscardDraft
+            | Self::EditDraft
+            | Self::RestoreDraft
+            | Self::AttachFile
+            | Self::RemoveAttachment
+            | Self::SendDraft
+            | Self::CancelSend => true,
+            Self::GetSettings
+            | Self::SetSetting
+            | Self::SetKeybinding
+            | Self::SetKeyPreset
+            | Self::SetTheme
+            | Self::OpenSettings
+            | Self::CloseSettings
+            | Self::Undo
+            | Self::Redo
+            | Self::OpenPalette
+            | Self::ClosePalette
+            | Self::AddAccount
+            | Self::TestAccount
+            | Self::DiscoverServers
+            | Self::UpdateAccount
+            | Self::SetPassword
+            | Self::SetIdentity
+            | Self::RemoveIdentity
+            | Self::TrustCertificate
+            | Self::ForgetCertificate
+            | Self::SetMailboxIdentity
+            | Self::RemoveAccount
+            | Self::PullSettings
+            | Self::PushSettings
+            | Self::SetSettingsAccount
+            | Self::ListRules
+            | Self::SaveRule
+            | Self::DeleteRule
+            | Self::EnableRule
+            | Self::ListMailboxes
+            | Self::SetSyncWindow
+            | Self::ListThreads
+            | Self::OpenMailbox
+            | Self::OpenUnifiedInbox
+            | Self::SelectThreads
+            | Self::CheckThreads
+            | Self::UncheckThreads
+            | Self::OpenThread
+            | Self::CloseThread
+            | Self::ExpandMessages
+            | Self::CollapseMessages
+            | Self::ShowBodyAs
+            | Self::GetThread
+            | Self::GetMessage
+            | Self::ShowImagesFrom
+            | Self::HideImagesFrom
+            | Self::PinMailbox
+            | Self::UnpinMailbox
+            | Self::HideMailbox
+            | Self::ShowMailbox
+            | Self::SaveAttachments
+            | Self::ListPendingOps
+            | Self::Search
+            | Self::ListContacts
+            | Self::SetSearch
+            | Self::ClearSearch
+            | Self::OpenComposer
+            | Self::CloseComposer
+            | Self::FocusPane
+            | Self::SetListFilter
+            | Self::FocusMailbox
+            | Self::ClearFocus
+            | Self::CollapseFolders
+            | Self::ExpandFolders
+            | Self::ToggleSidebar
+            | Self::GetView
+            | Self::CompactStore
+            | Self::CheckForUpdates
+            | Self::DownloadUpdate
+            | Self::InstallUpdate
+            | Self::SkipUpdateVersion
+            | Self::SetUpdatePolicy
+            | Self::ListApprovals
+            | Self::ApproveRequest
+            | Self::RejectRequest
+            | Self::ListDevices
+            | Self::StartPairing
+            | Self::RevokeDevice
+            | Self::SetDeviceAccounts
+            | Self::ConnectServer
+            | Self::TrustServer
+            | Self::DisconnectServer
+            | Self::SetDeviceCredentials
+            | Self::ForgetDeviceCredentials
+            | Self::RetryOffline
+            | Self::DismissOfflineRejection => false,
+        }
+    }
+
     /// What the command does on a mirror whose link to its dail server is down (ADR 0017,
     /// SRV-5b). `Local`: every command that runs on the device ([`Placement::Client`],
     /// [`Placement::ClientWithBlob`]) and every query (answered from the mirror). `Refuse`

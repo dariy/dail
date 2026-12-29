@@ -371,9 +371,11 @@ async fn run(link: Arc<RemoteLink>, mut control: mpsc::UnboundedReceiver<Control
                 }
             }
             Err(err) => {
-                if matches!(err, SyncError::Revoked) {
-                    reason = LinkFailure::Revoked;
-                }
+                reason = match err {
+                    SyncError::Revoked => LinkFailure::Revoked,
+                    SyncError::Incompatible(_) => LinkFailure::Refused,
+                    _ => LinkFailure::Unreachable,
+                };
                 err.to_string()
             }
         };
@@ -693,6 +695,14 @@ async fn replay(task: &Task, client: &RemoteClient, go_online: bool) -> Result<b
             return Ok(refused);
         }
         for entry in waiting {
+            // On disk first: from here on the server may have run it (ADR 0017, Amendment 3).
+            session
+                .ingest(Event::QueuedSent {
+                    request_id: entry.request_id,
+                })
+                .await
+                .map_err(|_| Ended::Gone)?;
+            session.flush().await.map_err(|_| Ended::Gone)?;
             let event = match deliver(client, &entry).await {
                 Delivery::Delivered => Event::QueuedDelivered {
                     request_id: entry.request_id,
@@ -1236,6 +1246,7 @@ impl RemoteSession {
                     origin,
                     command,
                     queued_at_ms: self.clock.now_ms(),
+                    work: app_core::QueuedWork::default(),
                 }),
             })
             .await?;

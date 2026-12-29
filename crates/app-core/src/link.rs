@@ -28,6 +28,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::account::{Account, Endpoint, SecretRef};
 use crate::command::Command;
 use crate::ctx::Origin;
+use crate::event::FolderAction;
 use crate::ids::{AccountId, DeviceId, RequestId};
 
 /// Where a command runs when the profile is linked to a dail server (ADR 0017). Without a link
@@ -89,6 +90,16 @@ pub struct OfflineQueue {
     /// `LinkState::rejected`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rejected: Vec<OfflineRejection>,
+    /// `LinkState::down_since_ms`: how long the server has been away counts across restarts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub down_since_ms: Option<i64>,
+    /// `LinkState::failed_dials`.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub failed_dials: u32,
+}
+
+const fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 impl OfflineQueue {
@@ -97,12 +108,15 @@ impl OfflineQueue {
         Self {
             queued: link.queued.clone(),
             rejected: link.rejected.clone(),
+            down_since_ms: link.down_since_ms,
+            failed_dials: link.failed_dials,
         }
     }
 
-    /// Whether nothing waits and nothing was refused.
+    /// Whether there is nothing to restore: nothing waits, nothing was refused and the server was
+    /// not away.
     pub fn is_empty(&self) -> bool {
-        self.queued.is_empty() && self.rejected.is_empty()
+        *self == Self::default()
     }
 
     /// Puts the queue and rejections into `state.link`; without a link (the profile is no
@@ -111,6 +125,8 @@ impl OfflineQueue {
         if let Some(link) = state.link.as_mut() {
             link.queued.clone_from(&self.queued);
             link.rejected.clone_from(&self.rejected);
+            link.down_since_ms = self.down_since_ms;
+            link.failed_dials = self.failed_dials;
         }
     }
 }
@@ -143,6 +159,14 @@ pub struct LinkState {
     /// Queued commands the server refused on replay, oldest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rejected: Vec<OfflineRejection>,
+    /// Since when the server has been out of reach, in Unix milliseconds: from the first failure
+    /// to the next `hello` it answers, whatever `status` says in between (ADR 0017, Amendment 3).
+    /// A server that answers and refuses is not out of reach.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub down_since_ms: Option<i64>,
+    /// How many dials failed since then, counted up to [`DIRECT_FAILED_DIALS`].
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub failed_dials: u32,
     /// The server this device connects to (`connect_server`), with the certificate fingerprint
     /// it offered and the one the user trusted (`trust_server`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -310,6 +334,9 @@ impl LinkDevice {
     }
 }
 
+/// How many dials must fail before an account goes direct (ADR 0017, Amendment 3).
+pub const DIRECT_FAILED_DIALS: u32 = 2;
+
 /// Why the link to the dail server failed (`Event::LinkFailed`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -317,6 +344,9 @@ pub enum LinkFailure {
     /// It could not be reached, or anything else that may pass.
     #[default]
     Unreachable,
+    /// The server with the pinned certificate answered, and refuses this device for now: it
+    /// speaks another protocol version. Update dail.
+    Refused,
     /// It answered that it does not know this device (any more): the device was revoked.
     Revoked,
 }
@@ -520,6 +550,41 @@ pub struct QueuedCommand {
     pub command: Command,
     /// When it was queued, in Unix milliseconds.
     pub queued_at_ms: i64,
+    /// What it did here (ADR 0017, Amendment 3).
+    #[serde(default, skip_serializing_if = "QueuedWork::is_empty")]
+    pub work: QueuedWork,
+}
+
+/// What a queued command did on the device, for an account that goes direct before the server
+/// got the command (ADR 0017, Amendment 3). The IDs it created need no list: they come from its
+/// seed ([`QueuedCommand::created`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct QueuedWork {
+    /// The accounts whose mail it changes; empty for a command that only the server can run
+    /// (settings, rules) and for one queued by an older version.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub accounts: Vec<AccountId>,
+    /// The folder changes it wants on the mail server.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub folders: Vec<FolderAction>,
+    /// The dail server may have run it: it was sent, and no answer came.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sent: bool,
+}
+
+impl QueuedWork {
+    /// Whether there is nothing to tell (left out when serialized).
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+impl QueuedCommand {
+    /// Whether the command created the entity with `id` (an op, a draft): its IDs count up from
+    /// its seed.
+    pub fn created(&self, id: uuid::Uuid) -> bool {
+        id.as_u128().wrapping_sub(self.seed) < 1 << 32
+    }
 }
 
 /// A queued command the server refused when it was replayed. `retry_offline` queues it again

@@ -57,8 +57,8 @@ pub use ids::{
 pub use link::{
     AccountScope, ConfirmedServers, CredentialRow, CredentialTest, Device, DeviceCredentials,
     DeviceRole, LinkDevice, LinkFailure, LinkState, LinkStatus, OfflinePolicy, OfflineQueue,
-    OfflineRejection, PAIRING_CODE_LEN, PAIRING_TTL_MS, Placement, QueuedCommand, ServeInfo,
-    ServerEndpoint,
+    OfflineRejection, PAIRING_CODE_LEN, PAIRING_TTL_MS, Placement, QueuedCommand, QueuedWork,
+    ServeInfo, ServerEndpoint,
 };
 pub use listing::ThreadSummary;
 pub use login::hide_login;

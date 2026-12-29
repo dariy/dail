@@ -36,6 +36,7 @@ fn mirror() -> (AppState, RequestId, DeviceId) {
                 messages: Vec::new(),
             },
             queued_at_ms: fixed_now(),
+            work: app_core::QueuedWork::default(),
         })
         .collect();
     let refused: RequestId = ids.next_id();

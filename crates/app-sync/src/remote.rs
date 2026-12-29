@@ -369,13 +369,14 @@ async fn connect_rpc(target: &RemoteTarget) -> Result<(RpcClient, Hello), SyncEr
                 code: crate::serve::NOT_AUTHORIZED,
                 ..
             } => SyncError::Revoked,
+            CallError::Refused { message, .. } => SyncError::Incompatible(message),
             err => call_error("hello", err),
         })?;
     let hello: Hello =
         serde_json::from_value(answer).map_err(|err| remote_error("bad hello answer", err))?;
     if hello.protocol != PROTOCOL {
-        return Err(SyncError::Remote(format!(
-            "the server speaks protocol {}, not {PROTOCOL}",
+        return Err(SyncError::Incompatible(format!(
+            "it speaks protocol {}, not {PROTOCOL}",
             hello.protocol
         )));
     }

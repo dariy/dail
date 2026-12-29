@@ -190,6 +190,8 @@ impl Engine {
         match self.state.link.as_mut() {
             Some(link) => {
                 link.device = Some(device);
+                link.down_since_ms = None;
+                link.failed_dials = 0;
                 let known = role.is_none() || link.role == role;
                 link.role = role.or(link.role);
                 let mut outcome = Outcome::new(receipt.affecting(EntityRef::Link));

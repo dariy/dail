@@ -408,6 +408,7 @@ impl Engine {
             | Event::ServerOffered { .. }
             | Event::QueuedDelivered { .. }
             | Event::QueuedRejected { .. }
+            | Event::QueuedSent { .. }
             | Event::Requeued { .. } => {
                 return Outcome::new(receipt);
             }

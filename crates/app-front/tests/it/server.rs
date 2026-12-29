@@ -43,6 +43,7 @@ fn mirror(status: LinkStatus, queued: usize) -> AppState {
                 messages: Vec::new(),
             },
             queued_at_ms: NOW,
+            work: app_core::QueuedWork::default(),
         })
         .collect();
     state.link = Some(LinkState {

@@ -122,6 +122,7 @@ fn failure_text(event: &mut Event) -> Option<&mut String> {
         | Event::ServerOffered { .. }
         | Event::QueuedDelivered { .. }
         | Event::QueuedRejected { .. }
+        | Event::QueuedSent { .. }
         | Event::Requeued { .. } => None,
     }
 }

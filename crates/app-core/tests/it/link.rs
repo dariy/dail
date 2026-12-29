@@ -790,6 +790,7 @@ fn the_replay_events_deliver_reject_and_requeue_in_order() {
             messages: vec![],
         },
         queued_at_ms: 7,
+        work: app_core::QueuedWork::default(),
     };
     let outcome = m.feed(Event::Requeued {
         entry: Box::new(lost.clone()),
@@ -926,4 +927,158 @@ fn a_snapshot_persists_the_mirrored_accounts() {
             delta: app_core::PersistDelta::AccountRemoved(id)
         } if *id == account
     )));
+}
+
+/// RES-3: how long the server has been away, from the first failure to the next `hello`, across
+/// `connecting` and a restart. A connection that breaks is not a failed dial, and a server that
+/// answers and refuses is not away.
+#[test]
+fn the_link_knows_since_when_the_server_is_away() {
+    use app_core::{AppState, LinkFailure, LinkState, ServerEndpoint};
+    let mut m = mailbox();
+    m.engine = app_core::Engine::new(AppState {
+        link: Some(LinkState {
+            status: LinkStatus::Online,
+            server: Some(ServerEndpoint {
+                host: "home.example".into(),
+                port: 7443,
+                fingerprint: Some("5e".repeat(32)),
+                ..ServerEndpoint::default()
+            }),
+            ..LinkState::default()
+        }),
+        ..m.engine.state().clone()
+    });
+    let fail = |reason| Event::LinkFailed {
+        error: "gone".into(),
+        reason,
+    };
+    let connecting = Event::LinkChanged {
+        status: LinkStatus::Connecting,
+    };
+    let away = |m: &Mail| {
+        let link = m.engine.state().link.as_ref().unwrap();
+        (link.down_since_ms.is_some(), link.failed_dials)
+    };
+    m.feed(fail(LinkFailure::Unreachable));
+    assert_eq!(away(&m), (true, 0), "it was connected");
+    let since = m.engine.state().link.as_ref().unwrap().down_since_ms;
+    for dials in [1, 2, 2] {
+        m.feed(connecting.clone());
+        let outcome = m.feed(fail(LinkFailure::Unreachable));
+        assert_eq!(away(&m), (true, dials));
+        if let Some(queue) = persisted_queue(&outcome) {
+            assert_eq!((queue.down_since_ms, queue.failed_dials), (since, dials));
+        } else {
+            assert_eq!(dials, 2, "nothing new to write down");
+        }
+    }
+    assert_eq!(m.engine.state().link.as_ref().unwrap().down_since_ms, since);
+    m.feed(fail(LinkFailure::Refused));
+    assert_eq!(away(&m), (false, 0));
+    m.feed(fail(LinkFailure::Unreachable));
+    m.feed(Event::LinkIdentified {
+        device: app_core::DeviceId::from_uuid(uuid::Uuid::from_u128(7)),
+        role: None,
+    });
+    assert_eq!(away(&m), (false, 0), "hello answered");
+}
+
+/// RES-3: a queued command records what it did here, and one the server may have run is not
+/// cancelled behind its back.
+#[test]
+fn a_queued_command_knows_its_work_and_whether_it_was_sent() {
+    let mut m = mirror(LinkStatus::Offline);
+    let account = m.account;
+    let (_, threads) = ids(&m);
+    let star = |on: bool| {
+        let (ids, messages) = (vec![threads[1]], Vec::new());
+        if on {
+            Command::Star { ids, messages }
+        } else {
+            Command::Unstar { ids, messages }
+        }
+    };
+    // The first op of an account counts as running, so the next ones wait behind it.
+    m.run(Command::MarkUnread {
+        ids: vec![threads[0]],
+        messages: Vec::new(),
+    })
+    .unwrap();
+    m.run(Command::ArchiveThreads {
+        ids: vec![threads[0]],
+        messages: Vec::new(),
+    })
+    .unwrap();
+    let before = m.engine.state().outbox.len();
+    m.run(star(true)).unwrap();
+    m.run(Command::Undo {}).unwrap();
+    assert_eq!(
+        m.engine.state().outbox.len(),
+        before,
+        "cancelled: never sent"
+    );
+    m.run(star(true)).unwrap();
+    m.run(Command::CreateFolder {
+        account,
+        path: "Plans".into(),
+    })
+    .unwrap();
+    m.run(Command::SetSetting {
+        key: SettingKey::PollSecs,
+        value: json!(300),
+    })
+    .unwrap();
+    let queued = m.engine.state().link.as_ref().unwrap().queued.clone();
+    let works: Vec<_> = queued.iter().map(|q| q.work.clone()).collect();
+    let (setting, mail) = works.split_last().unwrap();
+    assert!(mail.iter().all(|w| w.accounts == [account]), "{works:?}");
+    assert!(setting.is_empty(), "only the server can run it");
+    assert_eq!(
+        mail.last().unwrap().folders,
+        [app_core::FolderAction::Create {
+            path: "Plans".into()
+        }]
+    );
+    let starred = &queued[4];
+    let op = *m.engine.state().outbox.keys().last().unwrap();
+    assert!(starred.created(op.as_uuid()) && !queued[2].created(op.as_uuid()));
+    let sent = m.feed(Event::QueuedSent {
+        request_id: starred.request_id,
+    });
+    assert!(persisted_queue(&sent).unwrap().queued[4].work.sent);
+    m.run(star(false)).unwrap();
+    assert_eq!(
+        m.engine.state().outbox.len(),
+        before + 2,
+        "the server may have starred it: unstar is an op of its own"
+    );
+}
+
+/// RES-3: a restart cancels this profile's scheduled sends, not those of its dail server.
+#[test]
+fn a_restart_leaves_the_servers_scheduled_sends_alone() {
+    let mut m = mailbox();
+    let create = Command::CreateDraft {
+        account: m.account,
+        to: vec![app_core::Addr {
+            name: None,
+            email: "bob@example.org".into(),
+        }],
+        cc: Vec::new(),
+        bcc: Vec::new(),
+        subject: "S".into(),
+        body: "B".into(),
+    };
+    m.run(create).unwrap();
+    let id = *m.engine.state().drafts.keys().next().unwrap();
+    m.run(Command::SendDraft { id }).unwrap();
+    let plain = app_core::Engine::new(m.engine.state().clone());
+    assert!(plain.state().drafts[&id].send_at.is_none());
+    m.feed(Event::LinkChanged {
+        status: LinkStatus::Offline,
+    });
+    let device = app_core::Engine::new(m.engine.state().clone());
+    assert!(device.state().drafts[&id].send_at.is_some());
+    assert!(device.state().drafts[&id].send_error.is_none());
 }

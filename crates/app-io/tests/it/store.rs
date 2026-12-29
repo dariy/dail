@@ -705,8 +705,11 @@ fn offline_queue() -> app_core::OfflineQueue {
         origin: Origin::Gui,
         command: app_core::Command::SyncNow { account: None },
         queued_at_ms: 1_700_000_000_000,
+        work: app_core::QueuedWork::default(),
     };
     app_core::OfflineQueue {
+        down_since_ms: Some(5),
+        failed_dials: 1,
         queued: vec![command.clone()],
         rejected: vec![app_core::OfflineRejection {
             request_id: app_core::RequestId::from_uuid(uuid::Uuid::from_u128(10 << 64)),

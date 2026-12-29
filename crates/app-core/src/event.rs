@@ -631,6 +631,13 @@ pub enum Event {
         /// When the server refused it, in Unix milliseconds (the runtime's clock).
         at_ms: i64,
     },
+    /// A command of `link.queued` is about to be sent to the dail server: should the connection
+    /// break now, the server may have run it (`QueuedWork::sent`; ADR 0017, Amendment 3). An
+    /// unknown request ID is ignored.
+    QueuedSent {
+        /// The queued submission.
+        request_id: crate::ids::RequestId,
+    },
     /// A command forwarded to the dail server while online whose answer was lost with the
     /// connection, or that came while older commands still waited (ADR 0017, SRV-5b): appended
     /// to `link.queued` with its request ID, seed and origin, so that the next connection sends
@@ -657,6 +664,7 @@ impl Event {
             Self::ServerOffered { .. } => "server_offered",
             Self::QueuedDelivered { .. } => "queued_delivered",
             Self::QueuedRejected { .. } => "queued_rejected",
+            Self::QueuedSent { .. } => "queued_sent",
             Self::Requeued { .. } => "requeued",
             Self::ServerPaired { .. } => "server_paired",
             Self::LinkFailed { .. } => "link_failed",
