@@ -1621,7 +1621,8 @@ is accepted (2026-12-28). All new text ships in the 8 languages.
 - [ ] RES-5 (M) [front][gui][tui][mobile][kt][ios]: per account *On the server only* / *Also on this device* and
   *Remove from this device*; the credentials dialog (username and password; host, port and security shown; an endpoint
   changed since last time flagged; inherited certificate pins listed); the link chip and account rows say *Direct*;
-  *Password needed on this device*
+  *Password needed on this device*; the *Revoke…* confirmation and *Also on this device* say that a device that
+  never connects again keeps the passwords typed on it, so a lost one needs new passwords at the provider
 - [ ] RES-6 (M) [sync][tk]: scripted tests of the design notes' situations: server down with and without
   credentials, split brain with rules and sends on both sides, a flapping link, a wrong password, credentials removed
   while direct, the return
