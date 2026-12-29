@@ -384,6 +384,9 @@ impl Setup {
                 format!("{label}: {value}{cursor}"),
                 if here { bold() } else { Style::default() },
             ));
+            if let Some(kept) = form.keeps_login(state).filter(|_| i == 0) {
+                lines.push((format!("  {kept}"), dim()));
+            }
         }
         lines.push((s(Key::PasswordGoesTo).to_owned(), dim()));
         for server in form.servers() {

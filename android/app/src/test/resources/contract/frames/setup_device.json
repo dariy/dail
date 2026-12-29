@@ -113,11 +113,11 @@
     "fields": [
       {
         "field": "email",
-        "hint": "alice@example.com",
+        "hint": "Leave empty to keep the username stored on this device",
         "input": "email",
         "label": "Username",
         "value": {
-          "text": "alice@example.com",
+          "text": "",
           "version": 1
         }
       },
@@ -141,7 +141,7 @@
         ]
       }
     ],
-    "note": "The password goes only to these servers:\nIMAP server: imap.hostinger.com:993 · TLS\nSMTP server: smtp.example.net:465 · TLS\nChanged. It was smtp.hostinger.com:465 · TLS\n\nThe username and the password are used only while the dail server is away. They stay in this device's secure storage and never go to the dail server.\n\nIf you lose this device and it never connects to the dail server again, it keeps this password, even after you revoke it. Then change the password at your provider.",
+    "note": "Username: Leave empty to keep the username stored on this device\n\nThe password goes only to these servers:\nIMAP server: imap.hostinger.com:993 · TLS\nSMTP server: smtp.example.net:465 · TLS\nChanged. It was smtp.hostinger.com:465 · TLS\n\nThe username and the password are used only while the dail server is away. They stay in this device's secure storage and never go to the dail server.\n\nIf you lose this device and it never connects to the dail server again, it keeps this password, even after you revoke it. Then change the password at your provider.",
     "presets": [],
     "step": "alice@example.com",
     "title": "Also on this device",

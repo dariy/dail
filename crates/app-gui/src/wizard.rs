@@ -1194,7 +1194,12 @@ impl Wizard {
                     ui.colored_label(t.danger, warning);
                     ui.add_space(t.m.space.xs);
                 }
-                Self::field(ui, t, t.s(Key::Username), &mut form.login, &form.email);
+                let kept = form.keeps_login(state);
+                let hint = if kept.is_some() { "" } else { &form.email };
+                Self::field(ui, t, t.s(Key::Username), &mut form.login, hint);
+                if let Some(kept) = kept {
+                    small(ui, kept, t.text_muted);
+                }
                 ui.add_space(t.m.space.xs + 2.0);
                 let label = ui.label(ui::text(
                     &t.type_scale.label_md,

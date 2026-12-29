@@ -295,3 +295,41 @@ fn revoking_warns_about_the_passwords_a_lost_device_keeps() {
     assert!(prompt(ids.0).contains("keeps the passwords typed on it"));
     assert!(!prompt(ids.1).contains("passwords"), "an agent has none");
 }
+
+#[test]
+fn an_empty_username_keeps_the_one_stored_here() {
+    let state = keeps_credentials(synced_state());
+    let id = *state.accounts.keys().next().unwrap();
+    let mut form = Form::of(&state, id).unwrap();
+    assert_eq!(form.login, "", "it cannot be shown");
+    assert!(form.keeps_login(&state).unwrap().contains("Leave empty"));
+    form.password = "secret".into();
+    // Removed meanwhile: there is nothing to keep, so an empty one is not enough.
+    let (gone, _) = linked();
+    assert!(!form.ready(&gone));
+    assert_eq!(form.keeps_login(&gone), None);
+    let cmd = form.submit(&state).unwrap();
+    assert!(matches!(
+        cmd,
+        Command::SetDeviceCredentials { login: None, .. }
+    ));
+    // Another one replaces it.
+    form.edit();
+    form.login = "u2077".into();
+    form.password = "secret".into();
+    let cmd = form.submit(&state).unwrap();
+    assert!(matches!(
+        cmd,
+        Command::SetDeviceCredentials { login: Some(login), .. } if login.expose() == "u2077"
+    ));
+    // The first entry starts with the address, which is sent.
+    let (first, _) = linked();
+    let mut form = Form::of(&first, id).unwrap();
+    assert_eq!(form.keeps_login(&first), None);
+    form.password = "secret".into();
+    let cmd = form.submit(&first).unwrap();
+    assert!(matches!(
+        cmd,
+        Command::SetDeviceCredentials { login: Some(login), .. } if login.expose() == form.email
+    ));
+}

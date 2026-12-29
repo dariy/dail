@@ -234,7 +234,8 @@ pub struct Form {
     pub account: AccountId,
     /// Its address, for the title.
     pub email: String,
-    /// The typed username. It starts as the address: this device never learns another one.
+    /// The typed username. It starts as the address, or empty where this device keeps one
+    /// already, which it cannot show ([`Form::keeps_login`]).
     pub login: String,
     /// The typed password. It moves into the command on [`Form::submit`].
     pub password: String,
@@ -281,7 +282,11 @@ impl Form {
         Some(Self {
             account,
             email: found.email.clone(),
-            login: found.email.clone(),
+            login: if held(state, account) {
+                String::new()
+            } else {
+                found.email.clone()
+            },
             password: String::new(),
             shown: ConfirmedServers::of(found),
             subjects: subjects(found),
@@ -375,11 +380,16 @@ impl Form {
         }
     }
 
+    /// Whether an empty username keeps the one stored on this device: the hint of its field.
+    pub fn keeps_login(&self, state: &AppState) -> Option<&'static str> {
+        held(state, self.account).then(|| i18n::s(Key::UsernameKept))
+    }
+
     /// Why it cannot be saved, in words; an empty password says nothing.
     pub fn problem(&self, state: &AppState) -> Option<&'static str> {
         if self.moved(state) {
             Some(i18n::s(Key::ServersMoved))
-        } else if self.login.trim().is_empty() {
+        } else if self.login.trim().is_empty() && !held(state, self.account) {
             Some(i18n::s(Key::EnterUsername))
         } else {
             None
@@ -406,10 +416,11 @@ impl Form {
         self.was = entry(state, self.account).cloned();
         self.seen = false;
         self.refused = None;
+        let login = self.login.trim();
         Some(Command::SetDeviceCredentials {
             account: self.account,
-            // Always sent: without it the username kept here would stay, unlike the one on screen.
-            login: Some(Secret::new(self.login.trim())),
+            // Empty: the one kept here stays.
+            login: (!login.is_empty()).then(|| Secret::new(login)),
             password: Secret::new(std::mem::take(&mut self.password)),
             // The engine checks them again: they can change on the way.
             servers: Some(self.shown.clone()),

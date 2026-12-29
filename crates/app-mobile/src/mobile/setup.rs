@@ -964,7 +964,7 @@ impl Mobile {
                             fields.push(field(
                                 Field::Email,
                                 i18n::s(Key::Username),
-                                &clean(&form.email),
+                                form.keeps_login(state).unwrap_or(&form.email),
                                 InputKind::Email,
                                 &form.login,
                             ));
@@ -975,7 +975,15 @@ impl Mobile {
                                 InputKind::Password,
                                 "",
                             ));
-                            let mut lines = vec![i18n::s(Key::PasswordGoesTo).to_owned()];
+                            let mut lines = Vec::new();
+                            // The field shows its hint only while it is being typed in.
+                            if let Some(kept) = form.keeps_login(state) {
+                                lines.extend([
+                                    format!("{}: {kept}", i18n::s(Key::Username)),
+                                    String::new(),
+                                ]);
+                            }
+                            lines.push(i18n::s(Key::PasswordGoesTo).to_owned());
                             for server in form.servers() {
                                 lines.push(format!("{}: {}", server.label, server.text));
                                 lines.extend(server.changed);

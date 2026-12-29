@@ -449,8 +449,8 @@ message it quotes, and the open thread and the selection use it too. What has no
 
 - RES-5: *Password needed on this device* is for an account the user chose to keep here: its login was refused, nothing
   is kept, or the dail server names other servers or certificates than the confirmed ones (answer 2). An account without
-  an entry is *On the server only* and asks for nothing (S3). The dialog always sends the username on screen, which
-  starts as the e-mail address: the device cannot show the one in its keyring. The dialog sends nothing while the
+  an entry is *On the server only* and asks for nothing (S3). The dialog starts with the e-mail address as the
+  username; where the device keeps one already, which it cannot show, the field is empty and empty keeps it. The dialog sends nothing while the
   mirror's servers are not the ones on screen, and `set_device_credentials` carries the servers the user confirmed
   (`servers`): the engine refuses others (`ERR017`) before a login runs, so a change on the way is caught too. *Keep it
   on this device too* shows the servers and is offered only while they are the ones confirmed before.

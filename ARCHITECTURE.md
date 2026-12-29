@@ -626,8 +626,8 @@ A device with a remote profile runs its own engine over a *mirror* of a dail ser
   the server only*, never a missing password; newly typed ones that were refused leave the ones kept before in place, so
   they need none either. `actions::device_password_actions` lists *Also on this device…* (*Password on this device…*
   once something was typed) and *Remove from this device…*; `set_device_credentials` in the palette leads to the same
-  dialog (`Flow::DeviceLogin`). `Form` holds the typed username (it starts as the e-mail address, because the device
-  never learns another one, and what is on screen is what is sent) and password, the servers and certificate pins on
+  dialog (`Flow::DeviceLogin`). `Form` holds the typed username (it starts as the e-mail address; where the device
+  keeps one already, which no state has, it is empty and empty keeps it: `login` is not sent) and password, the servers and certificate pins on
   screen, and those confirmed last time, to flag what changed. `Form::submit` gives no command while the account's
   servers are not the ones on screen (`moved`), and it sends those servers for the engine to check again; *Show the new servers* (`review`) shows them and empties the password.
   The password leaves the form with the command; `Form`'s `Debug` has neither text. The GUI's wizard, the TUI's setup

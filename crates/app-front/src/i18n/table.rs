@@ -9238,4 +9238,13 @@ strings! {
         "Enter mostrar os novos servidores · Esc cancelar",
         "Enter novos servitores monstra · Esc rescinde",
         "Invio mostra i nuovi server · Esc annulla";
+    UsernameKept:
+        "Leave empty to keep the username stored on this device",
+        "Laissez vide pour garder le nom d’utilisateur enregistré sur cet appareil",
+        "Déjalo vacío para conservar el usuario guardado en este dispositivo",
+        "Lăsați gol pentru a păstra numele de utilizator salvat pe acest dispozitiv",
+        "Deixe vazio para manter o usuário guardado neste dispositivo",
+        "Deixe vazio para manter o utilizador guardado neste dispositivo",
+        "Vacuum relinque ut nomen usoris in hoc instrumento servatum maneat",
+        "Lascia vuoto per mantenere il nome utente salvato su questo dispositivo";
 }
