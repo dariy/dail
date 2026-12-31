@@ -37,6 +37,8 @@
   `GITHUB_TOKEN=<pat> scripts/release-winget.sh new` in a terminal (it holds the package text; answer *Commands*
   with `dail`, *Tags* with `email mail imap smtp mcp tui cli`, and Enter elsewhere). Until that version is merged into
   `winget-pkgs`, or without the secret, the job logs a notice and passes. `DRY_RUN=1` prints the manifests only.
+  The manifest must keep `PrivacyUrl` (`PRIVACY.md` on `main`; winget policy 1.5.1): `new` adds it, since komac has no
+  option for it, and `update` carries it over.
   The MSI is not signed yet (DSK-4); winget accepts that, but SmartScreen and the validation's Defender scan may
   delay a first review. An MSI installed by winget keeps its own updater (ADR 0011); winget sees the newer version.
 - `windows/dail.manifest`: embedded into `dail.exe` by `crates/app-cli/build.rs` (MSVC targets). Its

@@ -1320,8 +1320,8 @@ knowledge: **read the current rules before DIST-3, DIST-5 and DIST-6.** It does 
 - [ ] DIST-3 (S) [packaging][ci]: winget: a manifest for the MSI (identifier, silent install, machine scope, SHA-256
   from the release), submitted to `microsoft/winget-pkgs`, and a release step that opens the update PR. After DSK-3;
   better after DSK-4 *(package `dariy.dail`; `scripts/release-winget.sh` and `release.yml`'s `winget` job, komac
-  pinned, done. Open: the `WINGET_TOKEN` secret and the first submission, `scripts/release-winget.sh new`, of the first
-  release with DSK-3's MSI; tick when it is merged into `winget-pkgs`)*
+  pinned, done. The first submission, 0.1.14, is microsoft/winget-pkgs#490552; its review asked for `PrivacyUrl`, which
+  the script now adds. Open: the `WINGET_TOKEN` secret and that pull request; tick when it is merged)*
 - [ ] DIST-4 (M) [packaging][ci]: an apt repository: signed, built in `release.yml` from the `.deb`s and published on
   static hosting, with a `dail.sources` file and its keyring, and install lines in the README. A Launchpad PPA or Debian
   itself is not worth it before 1.0

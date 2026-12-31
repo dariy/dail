@@ -49,11 +49,14 @@ if [ -n "${DRY_RUN:-}" ]; then
 fi
 
 if [ "$mode" = update ]; then
-    # The locale fields (description, tags, licence) carry over from the version already in winget-pkgs.
+    # The locale fields (description, tags, licence, privacy policy) carry over from the version already in winget-pkgs.
     "$tools/komac" update "$identifier" --version "$version" --urls "$msi" --release-notes-url "$notes" "${submit[@]}"
 else
+    # komac has no option for `PrivacyUrl`, which winget's policy 1.5.1 requires of a mail client. So it writes the
+    # manifests without submitting them, the field is added, and `komac submit` sends the result. `DRY_RUN` is a
+    # komac variable too, and conflicts with `--exit`.
     # The text of the package page; DIST-7 keeps it in step with the other stores.
-    "$tools/komac" new "$identifier" --version "$version" --urls "$msi" \
+    env -u DRY_RUN "$tools/komac" new "$identifier" --version "$version" --urls "$msi" \
         --package-locale en-US \
         --publisher "dail developers" \
         --publisher-url https://github.com/dariy \
@@ -68,5 +71,14 @@ else
         --short-description "A keyboard-driven email client that agents can drive: GUI, TUI, CLI and MCP server." \
         --description "dail is a local-first IMAP and SMTP mail client. Every action is a command that the desktop GUI, the terminal UI, the command line and the built-in MCP server can run, so an AI agent can read, sort and draft mail while sending stays behind your approval. Passwords stay in the Windows Credential Manager." \
         --release-notes-url "$notes" \
-        "${submit[@]}"
+        --output "$tools/manifests" --exit
+    manifests="$tools/manifests/manifests/d/dariy/dail/$version"
+    locale="$manifests/$identifier.locale.en-US.yaml"
+    sed -i "/^PublisherSupportUrl: /a PrivacyUrl: $repo/blob/main/PRIVACY.md" "$locale"
+    grep -q '^PrivacyUrl: ' "$locale" || { echo "error: PrivacyUrl was not added to $locale" >&2; exit 1; }
+    if [ -n "${DRY_RUN:-}" ]; then
+        cat "$manifests"/*.yaml
+    else
+        "$tools/komac" submit "$manifests" --yes
+    fi
 fi
