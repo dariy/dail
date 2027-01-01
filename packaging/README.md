@@ -9,11 +9,13 @@
   resource `app-cli/build.rs` links into `dail.exe`) and the iOS `AppIcon` (`ios/Dail/Assets.xcassets`, 1024 px, no
   alpha). They are committed; the build never renders them. `.github/workflows/icons.yml` reruns the task and commits
   the result when the SVG changes.
-- Store images (STORE-17, STORE-18): `store/` holds the artwork, `icon.svg`, `feature.svg`, `phone.svg` and `tablet.svg`,
-  and `listing.json`, the words on them in every store language (a line break is `\n`). `cargo xtask store` draws the
-  icon and the feature graphic into `fastlane/metadata/android/<language>/images/`; `cargo xtask store <captures>` the
-  screenshots too. New captures: `gh workflow run store-screenshots.yml --ref <branch>`, then either copy its artifact
-  `store-screenshots` over `fastlane/metadata/android` or run the task on its `store-captures`. All of it is committed.
+- Store images (STORE-17, STORE-18): `store/` holds the artwork: `icon.svg`, the banner (`banner.jpeg`, through
+  `feature.svg`), the logo (`logo.jpeg`, cut out by `logo.svg`), a template for a slide of each carousel (`phone.svg`,
+  `tablet.svg`) and `listing.json`, the five headlines and the lines under them in every store language (a phone breaks
+  the line at `\n`, a tablet does not). `cargo xtask store` draws the icon and the feature graphic into
+  `fastlane/metadata/android/<language>/images/`; `cargo xtask store <captures>` the carousels too. New captures:
+  `gh workflow run store-screenshots.yml --ref <branch>`, then either copy its artifact `store-screenshots` over
+  `fastlane/metadata/android` or run the task on its `store-captures`. All of it is committed.
 - Debian/Ubuntu: `cargo deb -p app-cli` (with [cargo-deb](https://crates.io/crates/cargo-deb) installed) builds
   `target/debian/dail_<version>-1_<arch>.deb` from `[package.metadata.deb]` in `crates/app-cli/Cargo.toml`.
 - Release builds: `scripts/release-windows.ps1` makes `dist/dail-<version>-x86_64-pc-windows-msvc.zip` and

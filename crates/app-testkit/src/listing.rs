@@ -33,36 +33,32 @@ struct Mail {
     file: Option<String>,
 }
 
-/// When a message came (days before today, then hours and minutes, UTC) and its flags.
-type Came = (i64, i64, i64, &'static [&'static str]);
+/// When a message came (hours and minutes of today, UTC) and its flags. Nothing is older: a date would name the day the
+/// screenshots were taken, and in January the year.
+type Came = (i64, i64, &'static [&'static str]);
 
 const UNREAD: &[&str] = &[];
 const READ: &[&str] = &["\\Seen"];
 const STARRED: &[&str] = &["\\Seen", "\\Flagged"];
 
 const INBOX: [Came; 8] = [
-    (0, 9, 32, UNREAD),
-    (0, 9, 5, UNREAD),
-    (0, 8, 47, UNREAD),
-    (0, 8, 10, READ),
-    (1, 18, 20, READ),
-    (1, 17, 45, STARRED),
-    (3, 11, 5, READ),
-    (4, 20, 15, READ),
+    (9, 32, UNREAD),
+    (9, 5, UNREAD),
+    (8, 47, UNREAD),
+    (8, 10, READ),
+    (7, 52, READ),
+    (7, 36, STARRED),
+    (7, 4, READ),
+    (6, 41, READ),
 ];
 /// Between the other account's in the unified inbox.
-const STUDIO_INBOX: [Came; 4] = [
-    (0, 9, 21, UNREAD),
-    (0, 8, 55, READ),
-    (0, 8, 31, READ),
-    (1, 16, 40, READ),
-];
+const STUDIO_INBOX: [Came; 4] = [(9, 21, UNREAD), (8, 55, READ), (8, 31, READ), (7, 15, READ)];
 
-/// The shop's remote picture, a tracking pixel: dail drops it, which is what the reader's screenshot is about.
+/// The shop's remote picture, a tracking pixel: dail drops it, as the listing says.
 const PIXEL: &str =
     r#"<img src="https://pixel.example/open.gif?who=reader" width="1" height="1" alt="">"#;
 
-/// The mailboxes, with mail that came on the day of `now_ms` and shortly before.
+/// The mailboxes, with mail that came on the day of `now_ms`.
 pub fn listing(now_ms: i64) -> Result<Fixture, TestkitError> {
     let languages: BTreeMap<String, Words> =
         serde_json::from_str(include_str!("../fixtures/listing.json"))?;
@@ -89,8 +85,8 @@ pub fn listing(now_ms: i64) -> Result<Fixture, TestkitError> {
 fn account(words: &Words, email: &str, mail: &[Mail], came: &[Came], today: i64) -> FakeAccount {
     let mut inbox = role("INBOX", "inbox");
     // UIDs ascend with the dates.
-    for (n, (mail, (days, hour, minute, flags))) in mail.iter().zip(came).enumerate().rev() {
-        let date = today - days * 86_400 + hour * 3_600 + minute * 60;
+    for (n, (mail, (hour, minute, flags))) in mail.iter().zip(came).enumerate().rev() {
+        let date = today + hour * 3_600 + minute * 60;
         let raw = message(mail, &words.name, email, n, date);
         inbox.append(flags.iter().map(|&flag| flag.to_owned()).collect(), raw);
     }

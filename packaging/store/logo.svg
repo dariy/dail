@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="410 401 1229 1245" width="1229" height="1245">
+  <!-- logo.jpeg cut out of its black square along the D's own outline, for a ground that is not quite black. A new
+       drawing of the logo needs a new outline. -->
+  <clipPath id="outline">
+    <path d="M442 401H1016.5A622.5 622.5 0 0 1 1016.5 1646H442A32 32 0 0 1 410 1614V433A32 32 0 0 1 442 401Z"/>
+  </clipPath>
+  <image width="2048" height="2048" href="logo.jpeg" clip-path="url(#outline)"/>
+</svg>

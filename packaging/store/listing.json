@@ -1,177 +1,156 @@
 {
-  "en-US": {
-    "feature": [
-      [
-        "From",
-        "your mail server"
-      ],
-      [
-        "To",
-        "your phone"
-      ],
-      [
-        "Via",
-        "nobody"
-      ]
-    ],
-    "phone": [
-      "No middleman.\nNot even us.",
-      "Tracking number:\nnone.",
-      "Night mail.",
-      "Sort the mail\nwith one thumb.",
-      "Return to sender\nwithin ten seconds.",
-      "Every address,\none mailbox.",
-      "One word will do."
-    ]
-  },
-  "es-ES": {
-    "feature": [
-      [
-        "De",
-        "tu servidor"
-      ],
-      [
-        "Para",
-        "tu móvil"
-      ],
-      [
-        "Vía",
-        "nadie"
-      ]
-    ],
-    "phone": [
-      "Sin intermediarios.\nNi siquiera nosotros.",
-      "Número de rastreo:\nninguno.",
-      "Correo nocturno.",
-      "Clasifica el correo\ncon el pulgar.",
-      "Devolver al remitente\nen diez segundos.",
-      "Todas tus direcciones,\nun solo buzón.",
-      "Basta una palabra."
-    ]
-  },
-  "fr-FR": {
-    "feature": [
-      [
-        "De",
-        "votre serveur"
-      ],
-      [
-        "À",
-        "votre téléphone"
-      ],
-      [
-        "Via",
-        "personne"
-      ]
-    ],
-    "phone": [
-      "Aucun intermédiaire.\nPas même nous.",
-      "Numéro de suivi :\naucun.",
-      "Courrier de nuit.",
-      "Triez le courrier\ndu bout du pouce.",
-      "Retour à l’expéditeur\nsous dix secondes.",
-      "Toutes vos adresses,\nune seule boîte.",
-      "Un mot suffit."
-    ]
-  },
-  "it-IT": {
-    "feature": [
-      [
-        "Da",
-        "il tuo server"
-      ],
-      [
-        "A",
-        "il tuo telefono"
-      ],
-      [
-        "Via",
-        "nessuno"
-      ]
-    ],
-    "phone": [
-      "Nessun intermediario.\nNemmeno noi.",
-      "Tracciamento:\nnessuno.",
-      "Posta notturna.",
-      "Smista la posta\ncon il pollice.",
-      "Ritorno al mittente\nentro dieci secondi.",
-      "Tutti i tuoi indirizzi,\nuna sola cassetta.",
-      "Basta una parola."
-    ]
-  },
-  "pt-BR": {
-    "feature": [
-      [
-        "De",
-        "seu servidor"
-      ],
-      [
-        "Para",
-        "seu celular"
-      ],
-      [
-        "Via",
-        "ninguém"
-      ]
-    ],
-    "phone": [
-      "Sem intermediários.\nNem mesmo nós.",
-      "Código de rastreio:\nnenhum.",
-      "Correio noturno.",
-      "Organize o correio\ncom o polegar.",
-      "Devolver ao remetente\nem dez segundos.",
-      "Todos os endereços,\numa só caixa.",
-      "Basta uma palavra."
-    ]
-  },
-  "pt-PT": {
-    "feature": [
-      [
-        "De",
-        "o seu servidor"
-      ],
-      [
-        "Para",
-        "o seu telemóvel"
-      ],
-      [
-        "Via",
-        "ninguém"
-      ]
-    ],
-    "phone": [
-      "Sem intermediários.\nNem sequer nós.",
-      "Código de rastreio:\nnenhum.",
-      "Correio noturno.",
-      "Organize o correio\ncom o polegar.",
-      "Devolver ao remetente\nem dez segundos.",
-      "Todos os endereços,\numa só caixa.",
-      "Basta uma palavra."
-    ]
-  },
-  "ro": {
-    "feature": [
-      [
-        "De la",
-        "serverul de e-mail"
-      ],
-      [
-        "Către",
-        "telefon"
-      ],
-      [
-        "Prin",
-        "nimeni"
-      ]
-    ],
-    "phone": [
-      "Fără intermediari.\nNici măcar noi.",
-      "Număr de urmărire:\nniciunul.",
-      "Poștă de noapte.",
-      "Sortați poșta\ncu un singur deget.",
-      "Retur la expeditor\nîn zece secunde.",
-      "Toate adresele,\no singură cutie.",
-      "Ajunge un cuvânt."
-    ]
-  }
+  "en-US": [
+    {
+      "headline": "Email at\nnative speed.",
+      "text": "Powered by Rust.\nInstant startup, zero lag."
+    },
+    {
+      "headline": "Built-in\nencryption.",
+      "text": "End-to-end privacy\nwithout extra plugins."
+    },
+    {
+      "headline": "Zero\nclutter.",
+      "text": "A minimal interface\nmade for reading and writing."
+    },
+    {
+      "headline": "Open source.\nLocal-first.",
+      "text": "Direct IMAP/SMTP.\nNo trackers, no middlemen."
+    },
+    {
+      "headline": "Everywhere\nyou work.",
+      "text": "Android, Linux, Windows,\nand iPadOS."
+    }
+  ],
+  "es-ES": [
+    {
+      "headline": "Correo a\nvelocidad nativa.",
+      "text": "Impulsado por Rust.\nArranque instantáneo, sin retrasos."
+    },
+    {
+      "headline": "Cifrado\nintegrado.",
+      "text": "Privacidad de extremo a extremo,\nsin complementos."
+    },
+    {
+      "headline": "Cero\nruido.",
+      "text": "Una interfaz mínima,\nhecha para leer y escribir."
+    },
+    {
+      "headline": "Código abierto.\nLocal ante todo.",
+      "text": "IMAP/SMTP directo.\nSin rastreadores ni intermediarios."
+    },
+    {
+      "headline": "Allí donde\ntrabajes.",
+      "text": "Android, Linux, Windows\ny iPadOS."
+    }
+  ],
+  "fr-FR": [
+    {
+      "headline": "Le courriel à\nvitesse native.",
+      "text": "Propulsé par Rust.\nDémarrage instantané, zéro latence."
+    },
+    {
+      "headline": "Chiffrement\nintégré.",
+      "text": "Confidentialité de bout en bout,\nsans module à installer."
+    },
+    {
+      "headline": "Zéro\nsuperflu.",
+      "text": "Une interface minimale,\nfaite pour lire et écrire."
+    },
+    {
+      "headline": "Open source.\nLocal d’abord.",
+      "text": "IMAP/SMTP en direct.\nNi traqueurs, ni intermédiaires."
+    },
+    {
+      "headline": "Partout où\nvous travaillez.",
+      "text": "Android, Linux, Windows\net iPadOS."
+    }
+  ],
+  "it-IT": [
+    {
+      "headline": "Posta a\nvelocità nativa.",
+      "text": "Con motore Rust.\nAvvio istantaneo, zero attese."
+    },
+    {
+      "headline": "Crittografia\nintegrata.",
+      "text": "Privacy end-to-end\nsenza plugin aggiuntivi."
+    },
+    {
+      "headline": "Zero\nfronzoli.",
+      "text": "Un’interfaccia essenziale,\nfatta per leggere e scrivere."
+    },
+    {
+      "headline": "Open source.\nDati in locale.",
+      "text": "IMAP/SMTP diretto.\nNiente tracker, niente intermediari."
+    },
+    {
+      "headline": "Ovunque\nlavori.",
+      "text": "Android, Linux, Windows\ne iPadOS."
+    }
+  ],
+  "pt-BR": [
+    {
+      "headline": "E-mail em\nvelocidade nativa.",
+      "text": "Movido a Rust.\nInício instantâneo, zero atraso."
+    },
+    {
+      "headline": "Criptografia\nintegrada.",
+      "text": "Privacidade de ponta a ponta,\nsem plugins extras."
+    },
+    {
+      "headline": "Zero\nbagunça.",
+      "text": "Uma interface mínima,\nfeita para ler e escrever."
+    },
+    {
+      "headline": "Código aberto.\nDados locais.",
+      "text": "IMAP/SMTP direto.\nSem rastreadores, sem intermediários."
+    },
+    {
+      "headline": "Onde quer que\nvocê trabalhe.",
+      "text": "Android, Linux, Windows\ne iPadOS."
+    }
+  ],
+  "pt-PT": [
+    {
+      "headline": "Correio à\nvelocidade nativa.",
+      "text": "Com motor em Rust.\nArranque instantâneo, zero atrasos."
+    },
+    {
+      "headline": "Encriptação\nintegrada.",
+      "text": "Privacidade ponto a ponto,\nsem extensões adicionais."
+    },
+    {
+      "headline": "Nada\na mais.",
+      "text": "Uma interface mínima,\nfeita para ler e escrever."
+    },
+    {
+      "headline": "Código aberto.\nDados locais.",
+      "text": "IMAP/SMTP direto.\nSem rastreadores nem intermediários."
+    },
+    {
+      "headline": "Onde quer que\ntrabalhe.",
+      "text": "Android, Linux, Windows\ne iPadOS."
+    }
+  ],
+  "ro": [
+    {
+      "headline": "E-mail la\nviteză nativă.",
+      "text": "Construit în Rust.\nPornire instantanee, zero întârzieri."
+    },
+    {
+      "headline": "Criptare\nintegrată.",
+      "text": "Confidențialitate end-to-end,\nfără extensii suplimentare."
+    },
+    {
+      "headline": "Nimic\nîn plus.",
+      "text": "O interfață minimală,\nfăcută pentru citit și scris."
+    },
+    {
+      "headline": "Open source.\nDate locale.",
+      "text": "IMAP/SMTP direct.\nFără urmărire, fără intermediari."
+    },
+    {
+      "headline": "Oriunde\nlucrați.",
+      "text": "Android, Linux, Windows\nși iPadOS."
+    }
+  ]
 }

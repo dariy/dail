@@ -962,15 +962,17 @@ text ships in English and French.
   can differ from the device's. `dependenciesInfo` off, and `apk-check` fails if the block returns. Native symbols go
   into the AAB while the APK stays stripped
 - [ ] STORE-17 (M) [user][kt]: adaptive and monochrome launcher icon, dail's own notification icon, 512 px store icon,
-  feature graphic *(redrawn on 2026-12-29 as monochrome airmail stationery, with a mark of its own in place of the plain
-  envelope: `packaging/store/`, `cargo xtask store`; waits for the user's approval of the art, and for the decision
-  whether the desktop and iOS icons take the mark too)*
+  feature graphic *(the icons were redrawn on 2026-12-29 with a mark of dail's own in place of the plain envelope. Since
+  2027-01-01 the feature graphic is the user's banner, and the carousels show the user's logo, a D around an envelope:
+  `packaging/store/`, `cargo xtask store`. Open: whether the launcher, notification and store icons take the D, and the
+  desktop and iOS icons after them)*
 - [x] STORE-18 (M): `fastlane/metadata/android/{en-US,fr-FR}` as the single source for both stores: title, descriptions,
   and phone and tablet screenshots from the demo build. `cargo xtask release bump` writes a user-facing
   `changelogs/<versionCode>.txt` (500 characters at most) *(since 2026-12-28 the listing text is in all seven store
-  languages, since 2026-12-29 the images too: seven phone screenshots with captions and four of a tablet, drawn by
-  `cargo xtask store` from the captures of `store-screenshots.yml`; run it again and commit its artifact when the
-  screens change)*
+  languages, since 2026-12-29 the images too. Since 2027-01-01 they are the user's storyboard: two carousels of five
+  slides, for phones and for tablets, drawn by `cargo xtask store` from the captures of `store-screenshots.yml`; run it
+  again and commit its artifact when the screens change. What they claim and what is not true yet:
+  `docs/store/play-console.md`)*
 - [x] STORE-19 (S): `PRIVACY.md`, linked from About and the listing; `docs/store/play-console.md` with drafted answers
   (Data safety, foreground services, content rating, target audience)
 - [x] STORE-20 (S) [ci]: `release.yml` uploads the AAB to Play's internal track from the `release` environment, with the
@@ -1634,7 +1636,9 @@ account one *Encryption* row. Rules and design: ADR 0020.
 - [ ] PGP-5 (M) [io][sync]: reading; the agent gate; linked devices
 - [ ] PGP-6 (M) [io][sync]: sending, encrypted drafts, the quote rule
 - [ ] PGP-7 (L) [front][gui][tui][mobile][kt][ios]: the lock, the badge, the account's actions, in every language
-- [ ] PGP-8 (M): the documents, the privacy policy and the store texts. **[user]** the export-compliance answers
+- [ ] PGP-8 (M): the documents, the privacy policy and the store texts; slide 2 of the store carousels shot again, a
+  message that came encrypted with the reader's badge (`docs/store/play-console.md`). **[user]** the export-compliance
+  answers
 
 ---
 

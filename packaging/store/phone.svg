@@ -1,17 +1,24 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920" width="1080" height="1920">
-  <!-- STORE-18: a phone screenshot, filled in by `cargo xtask store`: a sheet of airmail paper without its colours, the
-       caption where the address goes, and the app as the letter. `shot` is a 984x1452 capture, drawn 1:1. -->
-  <rect width="1080" height="1920" fill="{{paper}}"/>
-  <g transform="skewX(-45)" stroke-width="1920">
-    <path stroke="{{ink}}" stroke-dasharray="60 140" stroke-dashoffset="30" d="M0 960H3000"/>
-    <path stroke="{{grey}}" stroke-dasharray="60 140" stroke-dashoffset="130" d="M0 960H3000"/>
+  <!-- STORE-18: a phone slide, filled in by `cargo xtask store`. The banner's drawing board on its end: every line is an
+       edge of what stands on it (the logo, the headline's last baseline, the device) and has the same place on all five
+       slides, so the lines run on from one to the next in the store's carousel. -->
+  <rect width="1080" height="1920" fill="#0a0a0a"/>
+  <g fill="none" stroke="#29292b">
+    <path stroke-width="2" d="M92 0V1920M988 0V1920M540 0V188M0 92H1080M0 188H1080M0 476H1080M0 692H1080"/>
+    <!-- The ruler in the corner: a short tick every 20 px, a long one every 100. -->
+    <path stroke-width="14" stroke-dasharray="2 18" d="M561 99H965M981 133V457"/>
+    <path stroke-width="30" stroke-dasharray="2 98" d="M561 107H965M973 133V457"/>
   </g>
-  <rect x="48" y="48" width="984" height="1824" fill="{{paper}}"/>
-  <g fill="{{ink}}" font-family="Geist" font-weight="600" font-size="{{size}}" letter-spacing="{{tracking}}">
-    <text x="92" y="{{y1}}">{{line1}}</text>
-    <text x="92" y="{{y2}}">{{line2}}</text>
+  <image x="92" y="92" width="95" height="96" href="logo"/>
+  <g font-family="Geist">
+    <g fill="#ffffff" font-weight="700" font-size="{{headline_size}}" letter-spacing="{{headline_tracking}}">
+      <text x="{{headline1_x}}" y="{{headline1_y}}">{{headline1}}</text>
+      <text x="{{headline2_x}}" y="476">{{headline2}}</text>
+    </g>
+    <g fill="#8e8e93" font-weight="450" font-size="{{text_size}}" letter-spacing="{{text_tracking}}">
+      <text x="{{text1_x}}" y="554">{{text1}}</text>
+      <text x="{{text2_x}}" y="612">{{text2}}</text>
+    </g>
   </g>
-  <!-- The letterhead's rule: the reader has no top bar to end the caption's part of the sheet. -->
-  <rect x="48" y="412" width="984" height="8" fill="{{ink}}"/>
-  <image x="48" y="420" width="984" height="1452" href="shot"/>
+  {{devices}}
 </svg>

@@ -1,12 +1,13 @@
 # The store listing's screenshots (STORE-18), by hand, on any branch:
 #   gh workflow run store-screenshots.yml --ref <branch>
-# and on a push that changes this file, the test or its mailboxes (a workflow must be on main before it can be run by
-# hand). StoreScreenshotsTest drives the demo build through the debug bridge in every store language, once with a
-# phone's window and once with a tablet's, each as large as its place in packaging/store/{phone,tablet}.svg. The
-# artifact `store-captures` holds what it shot, `<device>/<language>/<n>.png`; `store-screenshots` holds what
-# `cargo xtask store` made of it, laid out as fastlane/metadata/android wants it: copy it there and commit. After a
-# change of the captions or the paper alone, run `cargo xtask store <store-captures>` instead of this workflow.
-# It reads golden-path.yml's caches (AVD snapshot, Rust) and writes none.
+# and on a push that changes this file, what shoots the screens or their mailboxes (a workflow must be on main before it
+# can be run by hand). StoreScreenshotsTest drives the demo build through the debug bridge in every store language, once
+# with a phone's window and once with a tablet's, and desktop-store-shots.sh the desktop GUI through `dail exec`, each
+# window as large as `Kind::case` in xtask/src/store.rs says. The artifact `store-captures` holds what they shot,
+# `<device>/<language>/<n>.png`; `store-screenshots` holds what `cargo xtask store` made of it, laid out as
+# fastlane/metadata/android wants it: copy it there and commit. After a change of the words or the artwork alone, run
+# `cargo xtask store <store-captures>` instead of this workflow.
+# It reads other workflows' caches (golden-path.yml's AVD snapshot and Rust, ci.yml's Rust) and writes none.
 name: store-screenshots
 
 on:
@@ -18,6 +19,7 @@ on:
       - crates/app-testkit/fixtures/listing.json
       - crates/app-testkit/src/listing.rs
       - scripts/android-store-shots.sh
+      - scripts/desktop-store-shots.sh
 
 permissions:
   contents: read
@@ -36,19 +38,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The default AVD (golden-path.yml's snapshot) with the window of a large phone, 440 dp wide: the status line
-          # under the title fits in every language.
+          # The default AVD (golden-path.yml's snapshot) with the window of a large phone, less the status bar that
+          # `cargo xtask store` draws. 430 dp wide, so that the status line under the title fits in every language.
           - device: phone
             avd: test
             profile: ""
             options: -no-snapshot-save
-            window: 984x1452 358
-          # An AVD of its own with the Pixel Tablet's hardware, booted cold; 1216 dp wide.
+            window: 860x1856 320
+          # An AVD of its own with the Pixel Tablet's hardware, booted cold; 1251 dp wide.
           - device: tablet
             avd: dail-store-tablet
             profile: pixel_tablet
             options: -no-snapshot
-            window: 1824x984 240
+            window: 1720x1042 220
     steps:
       # The API 36 AVD's userdata partition needs ~7.4 GB (see ci.yml's android-emulator job).
       - name: Free disk space
@@ -116,8 +118,27 @@ jobs:
           path: captures/
           if-no-files-found: warn
 
+  desktop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup show active-toolchain || rustup toolchain install
+      # The dependencies as ci.yml's `test` job built them on main.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: test
+          save-if: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb xdotool ffmpeg libgl1-mesa-dri libxkbcommon-x11-0
+      - run: cargo build -p app-cli
+      - run: scripts/desktop-store-shots.sh captures/desktop target/debug/dail
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: capture-desktop
+          path: captures/
+          if-no-files-found: error
+
   draw:
-    needs: capture
+    needs: [capture, desktop]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

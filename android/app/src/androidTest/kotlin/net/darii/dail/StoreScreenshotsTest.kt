@@ -1,12 +1,8 @@
 package net.darii.dail
 
 import android.graphics.Rect
-import android.os.Bundle
 import android.os.ParcelFileDescriptor
-import android.os.SystemClock
 import android.util.Log
-import android.view.InputDevice
-import android.view.MotionEvent
 import android.view.WindowInsets
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -23,26 +19,25 @@ import org.junit.runner.RunWith
 /**
  * The captures the store listing's screenshots are made of (STORE-18): the same screens in every store language, each
  * over that language's mail (the demo build with `-Pdail.fixture=listing`), written to
- * `/data/local/tmp/store/<language>/<n>.png`. `cargo xtask store` sets them on their paper, in the order of the
- * captions in `packaging/store/listing.json`.
+ * `/data/local/tmp/store/<language>/<n>.png`. `cargo xtask store` puts them in their devices; which capture goes on
+ * which slide is the table in `xtask/src/store.rs`.
  *
- * The screens are reached by commands through the debug bridge, as an agent reaches them. Only what dail shows for a
- * touch alone is touched: a swipe under way, the undo it offers, and a send's countdown. The system bars are hidden, so
- * a capture is dail and nothing else, as large as the window `store-screenshots.yml` sets for a phone and a tablet.
+ * The screens are reached by commands through the debug bridge, as an agent reaches them; only the message's full
+ * width, which is the presenter's own, is a tap. The system bars are hidden, so a capture is dail and nothing else, as
+ * large as the window `store-screenshots.yml` sets for a phone and a tablet.
  *
  * Off unless the runner gets `-e store true`, so CI's emulator job does not run it.
  */
 @RunWith(AndroidJUnit4::class)
 @SdkSuppress(minSdkVersion = 30)
 class StoreScreenshotsTest {
-    /** A store language: its folder, its number in dail, its person's two accounts, and what they type. */
+    /** A store language: its folder, its number in dail, and its person with their two accounts. */
     private class Listing(
         val folder: String,
         val language: Int,
+        val name: String,
         val me: String,
         val studio: String,
-        val reply: String,
-        val query: String,
     )
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -116,23 +111,38 @@ class StoreScreenshotsTest {
     private fun threads(mailbox: String): List<String> =
         objects(exec("list_threads", "mailbox" to mailbox).getJSONArray("threads")).map { it.getString("id") }
 
-    /** Leaves [emails] as the only accounts, with their mail; returns the inbox of the first, open. */
-    private fun only(vararg emails: String): String {
+    /**
+     * Leaves [emails], addresses of [listing]'s person, as the only accounts, connected and with their mail; returns
+     * the inbox of the first, open.
+     */
+    private fun only(
+        listing: Listing,
+        vararg emails: String,
+    ): String {
         val before = accounts()
-        for (email in emails.filter { it !in before }) {
-            exec("add_account", "preset" to "hostinger", "email" to email, "password" to "demo")
+        for (email in emails) {
+            // The demo has opened the first one by itself, without a name and untested.
+            if (email !in before) exec("add_account", "preset" to "hostinger", "email" to email, "password" to "demo")
+            val id = accounts().getValue(email)
+            exec("update_account", "id" to id, "display_name" to listing.name)
+            if (!connected(email)) exec("test_account", "id" to id)
         }
         for (id in before.filterKeys { it !in emails }.values) {
             exec("remove_account", "id" to id, "confirm" to true)
         }
         exec("sync_now")
         for (email in emails) {
-            val mail = if (email == emails.first()) MAIL else STUDIO_MAIL
-            awaitThat("the mail of $email", seconds = 60) {
-                runCatching { threads(inbox(email)).size == mail }.getOrDefault(false)
+            val mail = if (email == listing.me) MAIL else STUDIO_MAIL
+            awaitThat("$email connected, with its mail", seconds = 60) {
+                runCatching { connected(email) && threads(inbox(email)).size == mail }.getOrDefault(false)
             }
         }
         return inbox(emails.first()).also { exec("open_mailbox", "id" to it) }
+    }
+
+    private fun connected(email: String): Boolean {
+        val account = bridge("state").getJSONObject("accounts").getJSONObject(accounts().getValue(email))
+        return account.getJSONObject("status").getString("state") == "verified"
     }
 
     /** Hides the system bars, again before each capture: a text field that wants a keyboard brings one back. */
@@ -163,135 +173,36 @@ class StoreScreenshotsTest {
         holds: (JSONObject) -> Boolean,
     ) {
         settled(what, holds)
-        capture(dir, n, what)
-    }
-
-    private fun capture(
-        dir: String,
-        n: Int,
-        what: String,
-    ) {
         shell("screencap -p $dir/$n.png")
         Log.i(TAG, "shot $dir/$n.png: $what")
     }
 
-    /** The first node on screen that [matches], with its bounds. */
-    private fun node(matches: (AccessibilityNodeInfo) -> Boolean): Pair<AccessibilityNodeInfo, Rect>? {
+    /** Taps the control called [label]. */
+    private fun tap(label: String) {
         fun find(info: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-            if (matches(info)) return info
+            if (info.contentDescription?.toString() == label) return info
             return (0 until info.childCount).firstNotNullOfOrNull { i -> info.getChild(i)?.let(::find) }
         }
-        val found = instrumentation.uiAutomation.rootInActiveWindow?.let(::find) ?: return null
-        return found to Rect().also(found::getBoundsInScreen)
-    }
-
-    private fun awaitNode(
-        what: String,
-        matches: (AccessibilityNodeInfo) -> Boolean,
-    ): Pair<AccessibilityNodeInfo, Rect> {
-        var found: Pair<AccessibilityNodeInfo, Rect>? = null
-        awaitThat("$what on screen") { node(matches).also { found = it } != null }
-        return checkNotNull(found)
-    }
-
-    /** The row of the list that shows the conversation at [index]. */
-    private fun row(index: Int): Rect {
-        val label = objects(frame().getJSONObject("list").getJSONArray("rows"))[index].getString("a11y")
-        return awaitNode("the row $label") { it.contentDescription?.toString() == label }.second
-    }
-
-    /** A finger, down since [start]. */
-    private fun touch(
-        action: Int,
-        x: Float,
-        y: Float,
-        start: Long,
-    ) {
-        val event = MotionEvent.obtain(start, SystemClock.uptimeMillis(), action, x, y, 0)
-        event.source = InputDevice.SOURCE_TOUCHSCREEN
-        instrumentation.uiAutomation.injectInputEvent(event, true)
-        event.recycle()
-    }
-
-    /** Drags [row] by [share] of its width, runs [held] with the finger down, then takes it [back] or lets go. */
-    private fun drag(
-        row: Rect,
-        share: Float,
-        back: Boolean,
-        held: () -> Unit = {},
-    ) {
-        val start = SystemClock.uptimeMillis()
-        val from = row.exactCenterX()
-        val y = row.exactCenterY()
-        val steps = 20
-
-        fun move(to: Float) {
-            touch(MotionEvent.ACTION_MOVE, to, y, start)
-            Thread.sleep(16)
+        val at = Rect()
+        awaitThat("$label on screen") {
+            val control = instrumentation.uiAutomation.rootInActiveWindow?.let(::find)
+            control?.getBoundsInScreen(at)
+            control != null
         }
-        touch(MotionEvent.ACTION_DOWN, from, y, start)
-        val far = row.width() * share
-        for (step in 1..steps) move(from + far * step / steps)
-        held()
-        if (back) {
-            for (step in steps downTo 0) move(from + far * step / steps)
-        }
-        touch(MotionEvent.ACTION_UP, if (back) from else from + far, y, start)
+        shell("input tap ${at.centerX()} ${at.centerY()}")
     }
 
-    /** One conversation swiped away, its undo offered, and the next one under the thumb. */
-    private fun swipes(
-        dir: String,
-        n: Int,
-        inbox: String,
-    ) {
-        repeat(TRIES) { attempt ->
-            val before = threads(inbox).size
-            drag(row(SWIPED), share = -0.5f, back = false)
-            awaitThat("one archived") { threads(inbox).size < before }
-            // The offer lasts 6 s: no settling here, and once more if the emulator was slower.
-            hideBars()
-            var offered = false
-            drag(row(DRAGGED), share = -0.24f, back = true) {
-                capture(dir, n, "a swipe and its undo")
-                offered = frame().optJSONObject("snackbar") != null
+    /** Gives the open message the whole window, or the panes back. The tap is repeated: a busy emulator can lose one. */
+    private fun maximize(whole: Boolean) =
+        awaitThat(if (whole) "the message alone" else "the message among the panes") {
+            val frame = frame()
+            val done = (frame.optJSONObject("list") == null) == whole
+            if (!done) {
+                tap(frame.getJSONObject("reader").getJSONObject("maximize").getString("label"))
+                Thread.sleep(TAPPED_MS)
             }
-            exec("undo")
-            awaitThat("the archive undone") { threads(inbox).size == before }
-            if (offered) return
-            Log.i(TAG, "the undo offer was gone at try ${attempt + 1}")
+            done
         }
-        error("no capture with the undo offer in $TRIES tries")
-    }
-
-    /** A reply to the conversation [thread], in the composer; returns its draft. */
-    private fun reply(
-        thread: String,
-        text: String,
-    ): String {
-        val message = objects(exec("get_thread", "id" to thread).getJSONArray("messages")).last().getString("id")
-        val draft = exec("reply", "message" to message, "body" to text).getString("id")
-        exec("open_composer", "id" to draft)
-        awaitThat("the reply open") { frame().optJSONObject("composer")?.optString("draft") == draft }
-        return draft
-    }
-
-    /** Send tapped on the open reply, then its countdown with the undo over the conversation it answers. */
-    private fun sends(
-        dir: String,
-        n: Int,
-    ) {
-        val actions = objects(frame().getJSONObject("composer").getJSONArray("actions"))
-        val label = actions.first { it.optString("icon") == "send" }.getString("label")
-        Thread.sleep(SETTLE_MS)
-        val (_, send) = awaitNode(label) { it.contentDescription?.toString() == label }
-        shell("input tap ${send.centerX()} ${send.centerY()}")
-        awaitThat("the countdown") { frame().optJSONObject("snackbar")?.optJSONObject("action") != null }
-        exec("close_composer")
-        hideBars()
-        Thread.sleep(COUNTDOWN_MS)
-        capture(dir, n, "a send's countdown")
-    }
 
     /** Whether [frame] shows a message with its body. */
     private fun opened(frame: JSONObject): Boolean {
@@ -299,82 +210,67 @@ class StoreScreenshotsTest {
         return message?.has("body_key") == true
     }
 
+    /** The settings' accounts, both of them connected. */
+    private fun shootAccounts(
+        listing: Listing,
+        dir: String,
+        n: Int,
+    ) {
+        only(listing, listing.me, listing.studio)
+        exec("open_settings", "section" to "accounts")
+        shoot(dir, n, "the accounts") { f -> f.optJSONObject("settings")?.optString("section") == "accounts" }
+        exec("close_settings")
+        only(listing, listing.me)
+    }
+
     private fun phone(
         listing: Listing,
         dir: String,
     ) {
-        val inbox = only(listing.me)
-        val mail = threads(inbox)
-        val listed = { f: JSONObject -> f.optJSONObject("reader") == null && f.optJSONObject("composer") == null }
+        val mail = threads(only(listing, listing.me))
+        val listed = { f: JSONObject -> f.optJSONObject("reader") == null && f.optJSONObject("settings") == null }
 
         shoot(dir, 1, "the inbox", listed)
-
-        exec("open_thread", "id" to mail[ORDER])
-        shoot(dir, 2, "the order, its pictures hidden", ::opened)
+        exec("open_thread", "id" to mail[FERRY])
+        shoot(dir, 3, "a letter", ::opened)
         exec("close_thread")
 
         setting("theme", DARK)
-        exec("open_thread", "id" to mail[LETTER])
-        shoot(dir, 3, "the letter at night", ::opened)
+        exec("open_thread", "id" to mail[KEYS])
+        shoot(dir, 2, "a private letter at night", ::opened)
         exec("close_thread")
-        setting("theme", LIGHT)
-
         // The conversations read so far leave none marked as the current one.
         exec("select_threads", "ids" to JSONArray())
-        settled("the inbox again", listed)
-        swipes(dir, 4, inbox)
+        shoot(dir, 5, "the inbox at night", listed)
+        setting("theme", LIGHT)
 
-        exec("open_thread", "id" to mail[FERRY])
-        val draft = reply(mail[FERRY], listing.reply)
-        sends(dir, 5)
-        exec("cancel_send", "id" to draft)
-        exec("discard_draft", "id" to draft)
-        exec("close_thread")
-
-        only(listing.me, listing.studio)
-        exec("open_unified_inbox")
-        shoot(dir, 6, "both accounts") { f -> (f.optJSONObject("list")?.optInt("total") ?: 0) > mail.size }
-        only(listing.me)
-
-        exec("open_palette")
-        val (query, _) = awaitNode("the palette's query") { it.isEditable }
-        val text = Bundle()
-        text.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, listing.query)
-        query.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, text)
-        shoot(dir, 7, "the palette") { f ->
-            f.optJSONObject("palette")?.optJSONObject("query")?.optString("text") == listing.query
-        }
-        exec("close_palette")
+        shootAccounts(listing, dir, 4)
     }
 
     private fun tablet(
         listing: Listing,
         dir: String,
     ) {
-        val inbox = only(listing.me)
-        val mail = threads(inbox)
+        val mail = threads(only(listing, listing.me))
 
         exec("open_thread", "id" to mail[ORDER])
-        shoot(dir, 1, "the inbox and the order", ::opened)
+        shoot(dir, 1, "the inbox and an order", ::opened)
+        exec("open_thread", "id" to mail[FERRY])
+        maximize(true)
+        shoot(dir, 3, "a letter and nothing else", ::opened)
+        maximize(false)
         exec("close_thread")
 
         setting("theme", DARK)
-        exec("open_thread", "id" to mail[LETTER])
-        shoot(dir, 2, "the inbox and the letter at night", ::opened)
+        exec("open_thread", "id" to mail[KEYS])
+        shoot(dir, 2, "the inbox and a private letter at night", ::opened)
         exec("close_thread")
         setting("theme", LIGHT)
 
-        only(listing.me, listing.studio)
-        exec("open_unified_inbox")
-        val draft = reply(mail[FERRY], listing.reply)
-        shoot(dir, 3, "both accounts and a reply") { f -> f.optJSONObject("composer") != null }
-        exec("close_composer")
-        exec("discard_draft", "id" to draft)
-        only(listing.me)
-
-        exec("open_settings", "section" to "appearance")
-        shoot(dir, 4, "the appearance") { f -> f.optJSONObject("settings")?.optString("section") == "appearance" }
-        exec("close_settings")
+        // The sidebar as icons: with two accounts, some languages' words do not fit it.
+        exec("toggle_sidebar")
+        shootAccounts(listing, dir, 4)
+        exec("toggle_sidebar")
     }
 
     @Test
@@ -408,58 +304,51 @@ class StoreScreenshotsTest {
                 Listing(
                     folder = "en-US",
                     language = 1,
+                    name = "Nora Hale",
                     me = "nora@hale.example",
                     studio = "nora@northlight.example",
-                    reply = "Saturday it is. I’ll bring the thermos and the good cookies.",
-                    query = "mark",
                 ),
                 Listing(
                     folder = "es-ES",
                     language = 3,
+                    name = "Lucía Vega",
                     me = "lucia@vega.example",
                     studio = "lucia@estudio-norte.example",
-                    reply = "Pues el sábado. Llevo el termo y las galletas buenas.",
-                    query = "marcar",
                 ),
                 Listing(
                     folder = "fr-FR",
                     language = 2,
+                    name = "Claire Morel",
                     me = "claire@morel.example",
                     studio = "claire@atelier-nord.example",
-                    reply = "Va pour samedi. J’apporte le thermos et les bons biscuits.",
-                    query = "marquer",
                 ),
                 Listing(
                     folder = "it-IT",
                     language = 8,
+                    name = "Giulia Ferri",
                     me = "giulia@ferri.example",
                     studio = "giulia@studio-nord.example",
-                    reply = "Vada per sabato. Porto il thermos e i biscotti buoni.",
-                    query = "segna",
                 ),
                 Listing(
                     folder = "pt-BR",
                     language = 5,
+                    name = "Marina Duarte",
                     me = "marina@duarte.example",
                     studio = "marina@estudio-norte.example",
-                    reply = "Sábado, então. Levo a garrafa térmica e os biscoitos bons.",
-                    query = "marcar",
                 ),
                 Listing(
                     folder = "pt-PT",
                     language = 6,
+                    name = "Inês Carvalho",
                     me = "ines@carvalho.example",
                     studio = "ines@atelier-norte.example",
-                    reply = "Sábado, então. Levo o termo e as bolachas boas.",
-                    query = "marcar",
                 ),
                 Listing(
                     folder = "ro",
                     language = 4,
+                    name = "Ioana Munteanu",
                     me = "ioana@munteanu.example",
                     studio = "ioana@atelier-nord.example",
-                    reply = "Rămâne pe sâmbătă. Aduc termosul și biscuiții buni.",
-                    query = "marc",
                 ),
             )
 
@@ -468,20 +357,17 @@ class StoreScreenshotsTest {
         const val STUDIO_MAIL = 4
 
         /** Places in the person's inbox, newest first. */
-        const val LETTER = 0
+        const val KEYS = 0
         const val FERRY = 1
         const val ORDER = 2
-        const val SWIPED = 4
-        const val DRAGGED = 2
 
         const val LIGHT = 1
         const val DARK = 2
         const val STORE = "/data/local/tmp/store"
         const val SETTLE_MS = 1_500L
 
-        /** For the composer to leave and the countdown to have begun. */
-        const val COUNTDOWN_MS = 1_000L
-        const val TRIES = 3
+        /** For a tap to be drawn: a second one before that would take it back. */
+        const val TAPPED_MS = 4_000L
         const val TAG = "StoreScreenshots"
     }
 }

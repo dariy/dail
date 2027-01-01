@@ -11,20 +11,23 @@ One set per store language in `fastlane/metadata/android/<language>/images/`, dr
 |---|---|
 | App icon | `icon.png` |
 | Feature graphic | `featureGraphic.png` |
-| Phone screenshots | `phoneScreenshots/1.png` to `7.png`, in this order |
-| 7-inch and 10-inch tablet screenshots | `sevenInchScreenshots/`, `tenInchScreenshots/`: `1.png` to `4.png`, the same in both |
+| Phone screenshots | `phoneScreenshots/1.png` to `5.png`, in this order |
+| 7-inch and 10-inch tablet screenshots | `sevenInchScreenshots/`, `tenInchScreenshots/`: `1.png` to `5.png`, in this order, the same in both |
 
-The captions (`packaging/store/listing.json`) are claims. What each rests on:
+Play recommends against device frames, and against added text on tablets. Neither is a reason to refuse a listing; both
+can keep it out of Play's own promotions.
 
-| Caption | In the app |
-|---|---|
-| *From* your mail server, *To* your phone, *Via* nobody; No middleman. Not even us. | dail has no server of its own (`PRIVACY.md`) |
-| Tracking number: none. | The reader never loads anything remote, so a tracking pixel never answers; dail sends no read receipts |
-| Night mail. | The dark theme |
-| Sort the mail with one thumb. | Swipe to archive or delete, with undo |
-| Return to sender within ten seconds. | Undo send; ten seconds is the default of `undo_send_ms`. If the default changes, so does the caption |
-| Every address, one mailbox. | All inboxes |
-| One word will do. | The command palette |
+The words on the slides (`packaging/store/listing.json`) and on the banner are claims, and Play's metadata policy forbids
+what the app does not do. What each rests on:
+
+| Words | In the app | True today |
+|---|---|---|
+| Email at native speed. Powered by Rust. Instant startup, zero lag. | The engine is native code (`libdail.so`). STORE-23 measures the first frame on a phone | Yes; check the start with STORE-23 |
+| Built-in encryption. End-to-end privacy without extra plugins. *Encrypted* on the banner | OpenPGP, Wave 21 | **No.** Upload slide 2 and the banner only with the release that has PGP-7. Slide 2 shows an ordinary message until then: shoot it again with the reader's badge |
+| Zero clutter. A minimal interface made for reading and writing. | The reader | Yes |
+| Open source. Local-first. Direct IMAP/SMTP. No trackers, no middlemen. *Open Source*, *No tracking* on the banner | MIT or Apache-2.0 on GitHub; mail is stored on the device; dail has no server of its own (`PRIVACY.md`), and the reader loads nothing remote by itself | Yes |
+| Everywhere you work. Android, Linux, Windows, and iPadOS. | The releases | **Not iPadOS**: CI builds unsigned IPAs, no store has the app (Wave 17) |
+| *No HTML* on the banner | The reader shows a message's HTML version by default, drawn as dail's own text | **No** |
 
 ## Data safety
 

@@ -1,10 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080">
-  <!-- STORE-18: a tablet screenshot, filled in by `cargo xtask store`: phone.svg's paper on its side. No caption: Play
-       asks for none on large screens. `shot` is a 1824x984 capture, drawn 1:1. -->
-  <rect width="1920" height="1080" fill="{{paper}}"/>
-  <g transform="skewX(-45)" stroke-width="1080">
-    <path stroke="{{ink}}" stroke-dasharray="60 140" stroke-dashoffset="30" d="M0 540H3000"/>
-    <path stroke="{{grey}}" stroke-dasharray="60 140" stroke-dashoffset="130" d="M0 540H3000"/>
+  <!-- STORE-18: a tablet slide, filled in by `cargo xtask store`: the banner's own arrangement, the logo with the words
+       beside it, over the device. The lines are as in phone.svg. -->
+  <rect width="1920" height="1080" fill="#0a0a0a"/>
+  <g fill="none" stroke="#29292b">
+    <path stroke-width="2" d="M80 0V1080M1840 0V1080M272 0V276M0 68H1920M0 212H1920M0 276H1920"/>
+    <path stroke-width="14" stroke-dasharray="2 18" d="M1517 75H1821M1833 109V193"/>
+    <path stroke-width="30" stroke-dasharray="2 98" d="M1517 83H1821M1825 109V193"/>
   </g>
-  <image x="48" y="48" width="1824" height="984" href="shot"/>
+  <image x="80" y="68" width="142" height="144" href="logo"/>
+  <g font-family="Geist">
+    <text x="{{headline1_x}}" y="140" fill="#ffffff" font-weight="700" font-size="{{headline_size}}" letter-spacing="{{headline_tracking}}">{{headline1}}</text>
+    <text x="{{text1_x}}" y="204" fill="#8e8e93" font-weight="450" font-size="{{text_size}}" letter-spacing="{{text_tracking}}">{{text1}}</text>
+  </g>
+  {{devices}}
 </svg>

@@ -50,17 +50,14 @@ fn the_mail_is_readable_and_came_today() {
                 );
             }
             assert_eq!(header.to[0].email, email);
-        }
-        // The newest four of the person's own, three of the studio's: this morning.
-        let today = if messages.len() == 8 { 4 } else { 3 };
-        for message in messages.iter().rev().take(today) {
-            let date = mime::summarize_headers(message.raw.as_bytes()).date_ms;
+            // This morning: no screenshot shows a date.
+            let date = header.date_ms;
             assert!((MIDNIGHT_MS..NOW_MS).contains(&date), "{email}: {date}");
         }
     }
 }
 
-/// The reader's screenshot says that nothing tracks it: the message does try.
+/// The listing says that nothing tracks the reader: this message does try.
 #[test]
 fn the_shop_s_tracking_pixel_is_dropped_and_its_own_picture_kept() {
     let mut shops = 0;

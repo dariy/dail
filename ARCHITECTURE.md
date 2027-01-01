@@ -3174,21 +3174,21 @@ re-rendered by `icons.yml` only when the SVG changes (MISC-39). `release.yml` ru
 A release goes out without the IPAs if only the `ios` job did not succeed.
 The store listings live in `fastlane/metadata/android/<language>` (title, short and full description, images) for
 `en-US`, `es-ES`, `fr-FR`, `it-IT`, `pt-BR`, `pt-PT` and `ro`, the single source for Google Play and F-Droid (STORE-18).
-`cargo xtask store` (`xtask/src/store.rs`: resvg, app-theme's Geist) draws their images from `packaging/store/`: an SVG
-template each for the icon, the feature graphic, a phone and a tablet screenshot, and `listing.json`, the words on them
-in every language. The design is postal stationery without its colours, for an app without colours. The feature graphic
-is an open airmail envelope whose letter is addressed as an email is (*From* your mail server, *To* your phone, *Via*
-nobody). A phone screenshot is a sheet of airmail paper with the caption where the address goes and the app as the
-letter, on white paper in the light theme and on ink in the dark one. A tablet screenshot has no caption: Play asks for
-none on large screens. The captions of a language share one size; a test keeps every one of them readable. The app's
-pixels are captures of `store-screenshots.yml` (by hand, or on a push that changes it, the test or its mailboxes):
-`StoreScreenshotsTest`, off unless the runner gets `store=true`, drives the demo build over the `listing` fixture
-(`-Pdail.fixture=listing`, `app_testkit::listing`: per store language a person with two accounts, whose mail came today)
-through the debug bridge, once with a phone's window and once with a tablet's. Each capture is exactly as large as its
-place in the template, with the system bars hidden, so nothing is scaled. Only what dail shows for a touch alone is
-touched: a swipe under way, the undo it offers, a send's countdown. The run's artifact `store-captures` is what
-`cargo xtask store <dir>` takes; `store-screenshots` is laid out as `fastlane/metadata/android` and is committed by
-hand. `release bump` also writes each language's
+`cargo xtask store` (`xtask/src/store.rs`: resvg, app-theme's Geist) draws their images from `packaging/store/`: the
+icon, the feature graphic (the banner, halved) and two carousels of five slides, one for phones and one for tablets, with
+an SVG template each and their words in every language in `listing.json`. A slide is the banner's drawing board: near
+black, a headline and a line under it beside the logo, on construction lines that have the same place on every slide,
+over the app in a matte black device. The renderer draws the devices, and in them the status bar that the captures leave
+out; which capture stands where is a table in `store.rs`. Slides 1 to 4 show one device, its capture pixel for pixel, and
+slide 5 the desktop, the tablet and the phone together in the dark theme, reduced in linear light. The headlines of a
+language share one size; a test keeps every line readable. The app's pixels are captures of `store-screenshots.yml` (by
+hand, or on a push that changes it, what shoots the screens or their mailboxes) over the `listing` fixture
+(`app_testkit::listing`: per store language a person with two accounts, whose mail came today). `StoreScreenshotsTest`,
+off unless the runner gets `store=true`, drives the demo build (`-Pdail.fixture=listing`) through the debug bridge, once
+with a phone's window and once with a tablet's, the system bars hidden; `scripts/desktop-store-shots.sh` drives the GUI
+under Xvfb through `dail exec`. The run's artifact `store-captures` is what `cargo xtask store <dir>` takes;
+`store-screenshots` is laid out as `fastlane/metadata/android` and is committed by hand. `release bump` also writes each
+language's
 `changelogs/<versionCode>.txt` for the AAB's and each ABI's code, at most 500 characters; `bump.yml` commits them and the `play` job sends the AAB's to Play. `PRIVACY.md` is the privacy
 policy, linked from the phone's About (`About.privacy`) and the listings; `docs/store/play-console.md` drafts the
 Play declarations (Data safety, foreground services, content rating, target audience; STORE-19). A tag's `play` job
@@ -3196,7 +3196,7 @@ Play declarations (Data safety, foreground services, content rating, target audi
 the GitHub Release and the manifest) to Play's internal track with `r0adkll/upload-google-play` pinned to a SHA;
 without the `DAIL_PLAY_SERVICE_ACCOUNT` secret it says so and skips. Promotion stays manual (STORE-20).
 Android's icons show the mark of `packaging/store/icon.svg` (STORE-17), an envelope whose edge rises into a *d*, on a
-grid of 16 with its fold at the stripes' 45°: an adaptive launcher icon with a monochrome layer
+grid of 16 with its fold at 45°: an adaptive launcher icon with a monochrome layer
 (`mipmap-anydpi/ic_launcher.xml`) and `drawable/ic_notification.xml` for every notification. The desktop and iOS icons
 still follow `packaging/linux/dail.svg`, the plain envelope.
 `bump.yml` makes the tag: after `ci` passes on a merge into `main` (`workflow_run`), it bumps the version (patch unless
