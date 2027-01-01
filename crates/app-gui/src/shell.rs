@@ -118,10 +118,15 @@ fn system_now_ms() -> i64 {
 }
 
 impl Shell {
-    /// Shows the shared texts in `lang`.
+    /// Shows the shared texts in `lang`, the system's language, unless the `language` setting names another.
     pub fn set_lang(&mut self, lang: app_front::i18n::Lang) {
+        self.system_lang = lang;
         self.lang = lang;
         self.composer.lang = lang;
+    }
+
+    fn lang_for(&self, settings: &app_core::Settings) -> app_front::i18n::Lang {
+        app_front::i18n::Lang::resolve(settings.language, self.system_lang)
     }
 
     /// A shell that reads the time from `clock` (Unix ms) instead of the system clock, and shows
@@ -259,7 +264,7 @@ impl Shell {
         }
         theme::zoom(ui.ctx(), state.settings.text_scale);
         let mut t = theme::tokens(ui.ctx());
-        let lang = i18n::Lang::resolve(state.settings.language, self.system_lang);
+        let lang = self.lang_for(&state.settings);
         i18n::set_current(lang);
         self.lang = lang;
         t.lang = lang;
@@ -820,4 +825,22 @@ fn result_doc(
         }
     }
     chosen
+}
+
+#[cfg(test)]
+mod tests {
+    use app_front::i18n::Lang;
+
+    use super::Shell;
+
+    /// No frame is drawn: the language of one is the whole process's, and the other tests read English.
+    #[test]
+    fn the_language_follows_the_system_until_one_is_chosen() {
+        let mut shell = Shell::default();
+        shell.set_lang(Lang::French);
+        let mut settings = app_core::Settings::default();
+        assert_eq!(shell.lang_for(&settings), Lang::French);
+        settings.language = 3;
+        assert_eq!(shell.lang_for(&settings), Lang::Spanish);
+    }
 }
