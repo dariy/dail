@@ -1615,6 +1615,29 @@ is accepted before any code. All new text ships in the 8 languages.
 
 ---
 
+## Wave 21 — OpenPGP: "one lock, one badge, no key manager"
+
+End-to-end encryption before the closed test (STORE-24). The composer has one lock, the reader one badge, and each
+account one *Encryption* row. Rules and design: ADR 0020.
+
+**Decisions** (chosen with the user on 2027-01-01)
+- Replies to encrypted mail are encrypted; other mail only when the user turns the lock on.
+- Contacts' keys come from received mail (Autocrypt), key files, and the recipient's own domain (WKD) on *Find key*.
+  No public key server.
+- Only the reader sees decrypted text: no snippet, no search index, nothing for agents.
+- The full loop on every front end: create, import, back up, read, verify, send.
+
+- [x] PGP-1 (S) [tls]: `rsa` 0.10, which fixes RUSTSEC-2023-0071; the ignore leaves `deny.toml` (ADR 0014, Amendment 1)
+- [ ] PGP-2 (L) [io]: ADR 0020; `app_io::pgp`: create, import, lock, encrypt and sign, decrypt and verify; a fuzz target
+- [ ] PGP-3 (L) [core]: types, commands, engine rules, registry, placement, scoping, replay fixtures
+- [ ] PGP-4 (L) [io][sync][tk]: key files, the keyring, contacts' keys, Autocrypt, WKD; both backends
+- [ ] PGP-5 (M) [io][sync]: reading; the agent gate; linked devices
+- [ ] PGP-6 (M) [io][sync]: sending, encrypted drafts, the quote rule
+- [ ] PGP-7 (L) [front][gui][tui][mobile][kt][ios]: the lock, the badge, the account's actions, in every language
+- [ ] PGP-8 (M): the documents, the privacy policy and the store texts. **[user]** the export-compliance answers
+
+---
+
 ## Roadmap — future waves (unordered within themes)
 
 **Responsiveness** (review of 2026-12-21)

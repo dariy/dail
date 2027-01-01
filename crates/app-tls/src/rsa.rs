@@ -1,9 +1,10 @@
-//! RSA signature verification (RFC 8017) with the `rsa` crate's stable 0.9 line (ADR 0014): RSASSA-PKCS1-v1_5
-//! (§8.2.2) and RSASSA-PSS (§8.1.2) with SHA-256/384/512. Only public keys are used: RUSTSEC-2023-0071 (Marvin) is
-//! about private-key operations. Only the glue is dail's: the key limits ring sets, and the hash a scheme names.
+//! RSA signature verification (RFC 8017) with the `rsa` crate (ADR 0014): RSASSA-PKCS1-v1_5 (§8.2.2) and
+//! RSASSA-PSS (§8.1.2) with SHA-256/384/512. Only public keys are used. Only the glue is dail's: the key limits ring
+//! sets, and the hash a scheme names.
 
 use rsa::pkcs1::der::Decode as _;
-use rsa::{BigUint, Pkcs1v15Sign, Pss, RsaPublicKey};
+use rsa::sha2::{Sha256, Sha384, Sha512};
+use rsa::{BoxedUint, Pkcs1v15Sign, Pss};
 
 use crate::Error;
 use crate::hash::SigHash;
@@ -13,14 +14,14 @@ const MIN_BITS: usize = 2048;
 const MAX_BITS: usize = 8192;
 
 /// An RSA public key, checked for verification.
-pub(crate) struct PublicKey(RsaPublicKey);
+pub(crate) struct PublicKey(rsa::PublicKey);
 
 impl PublicKey {
     /// Parses the DER `RSAPublicKey { modulus, publicExponent }` (RFC 8017 §A.1.1): the `subjectPublicKey` bytes that
     /// webpki passes. Refuses trailing bytes, a modulus outside 2048–8192 bits or even, and an even exponent or one
     /// outside 3 ≤ e < 2^33.
     pub(crate) fn from_der(der: &[u8]) -> Result<Self, Error> {
-        let parsed = rsa::pkcs1::RsaPublicKey::from_der(der).map_err(|_| Error)?;
+        let parsed = rsa::pkcs1::RsaPublicKeyRef::from_der(der).map_err(|_| Error)?;
         let (n, e) = (parsed.modulus.as_bytes(), parsed.public_exponent.as_bytes());
         let e_value = match e.len() {
             1..=5 => e
@@ -32,12 +33,11 @@ impl PublicKey {
             return Err(Error);
         }
         let odd = n.last().is_some_and(|byte| byte & 1 == 1);
-        let n = BigUint::from_bytes_be(n);
-        let bits = n.bits();
-        if !(MIN_BITS..=MAX_BITS).contains(&bits) || !odd {
+        if !odd {
             return Err(Error);
         }
-        RsaPublicKey::new_with_max_size(n, BigUint::from(e_value), MAX_BITS)
+        let n = BoxedUint::from_be_slice_vartime(n);
+        rsa::PublicKey::new_with_size_limits(n, BoxedUint::from(e_value), MIN_BITS..=MAX_BITS)
             .map(Self)
             .map_err(|_| Error)
     }
@@ -51,9 +51,9 @@ impl PublicKey {
         signature: &[u8],
     ) -> Result<(), Error> {
         let scheme = match hash {
-            SigHash::Sha256 => Pkcs1v15Sign::new::<rsa::sha2::Sha256>(),
-            SigHash::Sha384 => Pkcs1v15Sign::new::<rsa::sha2::Sha384>(),
-            SigHash::Sha512 => Pkcs1v15Sign::new::<rsa::sha2::Sha512>(),
+            SigHash::Sha256 => Pkcs1v15Sign::new::<Sha256>(),
+            SigHash::Sha384 => Pkcs1v15Sign::new::<Sha384>(),
+            SigHash::Sha512 => Pkcs1v15Sign::new::<Sha512>(),
         };
         self.check(scheme, hash, message, signature)
     }
@@ -66,12 +66,18 @@ impl PublicKey {
         message: &[u8],
         signature: &[u8],
     ) -> Result<(), Error> {
-        let scheme = match hash {
-            SigHash::Sha256 => Pss::new_with_salt::<rsa::sha2::Sha256>(hash.len()),
-            SigHash::Sha384 => Pss::new_with_salt::<rsa::sha2::Sha384>(hash.len()),
-            SigHash::Sha512 => Pss::new_with_salt::<rsa::sha2::Sha512>(hash.len()),
-        };
-        self.check(scheme, hash, message, signature)
+        let salt = hash.len();
+        match hash {
+            SigHash::Sha256 => {
+                self.check(Pss::<Sha256>::new_with_salt(salt), hash, message, signature)
+            }
+            SigHash::Sha384 => {
+                self.check(Pss::<Sha384>::new_with_salt(salt), hash, message, signature)
+            }
+            SigHash::Sha512 => {
+                self.check(Pss::<Sha512>::new_with_salt(salt), hash, message, signature)
+            }
+        }
     }
 
     /// A signature must be exactly as long as the modulus (RFC 8017 §8.1.2 step 1, §8.2.2 step 1).

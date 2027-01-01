@@ -1029,7 +1029,7 @@ the engine keeps in `status.cert_offers` for the accounts on that server. Plaint
 the build compiles C: `deny.toml` bans `ring`, and `cc` only appears under crates that build nothing with it.
 
 app-tls is the glue a TLS client needs, in safe Rust, over audited or widely used crates (ADR 0014:
-`chacha20poly1305`, `aes-gcm`, `x25519-dalek`, `p256`, `p384`, `rsa` 0.9, `sha2`): TLS 1.3 and 1.2 with
+`chacha20poly1305`, `aes-gcm`, `x25519-dalek`, `p256`, `p384`, `rsa` 0.10, `sha2`): TLS 1.3 and 1.2 with
 ChaCha20-Poly1305 first, then AES-256-GCM and AES-128-GCM (`TLS13_*`, `TLS_ECDHE_{ECDSA,RSA}_WITH_*`, nine suites), X25519,
 P-256 and P-384 key exchange, and signature verification with ECDSA P-256/P-384 (SHA-256/384) and RSA 2048–8192
 (PKCS#1 v1.5 and PSS, SHA-256/384/512). The server picks among them. Probed through app-tls on 2026-11-03

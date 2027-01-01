@@ -53,3 +53,12 @@ crates were dev-dependencies, used as test oracles, and `rsa` was kept out over 
   covers the glue only.
 - An upgrade of rustls or of one of these crates updates the glue and its tests together. `rsa` moves to 0.10 once it
   is released; that removes the advisory ignore.
+
+## Amendment 1 — `rsa` 0.10 (2027-01-01, PGP-1)
+
+- `rsa` 0.10.0 (2026-11-08) replaces `num-bigint-dig` with the constant-time `crypto-bigint`, blinds private-key
+  operations with the OS random source and rejects bad PKCS#1 v1.5 padding implicitly. RustSec lists it as the fix for
+  RUSTSEC-2023-0071, so `deny.toml` no longer ignores that advisory.
+- The Include Security audit covered an older line; 0.10's rewritten arithmetic has no audit that we know of.
+- `app-tls` still only verifies. The workspace turns on the crate's `getrandom` feature, because OpenPGP keys (ADR
+  0020) decrypt and sign, and without it private-key operations would have no default random source for blinding.

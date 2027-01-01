@@ -171,7 +171,7 @@ static RSA_PKCS1_ONLY: TestKeys = TestKeys {
 
 #[derive(Debug)]
 enum TestKey {
-    Rsa(Box<::rsa::RsaPrivateKey>, &'static [SignatureScheme]),
+    Rsa(Box<::rsa::PrivateKey>, &'static [SignatureScheme]),
     /// The P-256 private scalar.
     Ecdsa(Vec<u8>),
 }
@@ -186,7 +186,7 @@ impl KeyProvider for TestKeys {
             return Err(rustls::Error::General("PKCS#8 only".into()));
         };
         let der = pkcs8.secret_pkcs8_der();
-        if let Ok(key) = ::rsa::RsaPrivateKey::from_pkcs8_der(der) {
+        if let Ok(key) = ::rsa::PrivateKey::from_pkcs8_der(der) {
             return Ok(Arc::new(TestKey::Rsa(Box::new(key), self.rsa_schemes)));
         }
         // ECPrivateKey { version 1, privateKey OCTET STRING (32), … } inside the PKCS#8 (RFC 5915 §3).
@@ -244,44 +244,15 @@ impl Signer for TestSigner {
             (TestKey::Rsa(key, _), SignatureScheme::RSA_PKCS1_SHA256) => key
                 .sign(::rsa::Pkcs1v15Sign::new::<::rsa::sha2::Sha256>(), &hashed)
                 .unwrap(),
-            (TestKey::Rsa(key, _), _) => pss_sign(key, &hashed),
+            (TestKey::Rsa(key, _), _) => key
+                .pss_sign_prehash::<::rsa::sha2::Sha256>(&hashed)
+                .unwrap(),
         })
     }
 
     fn scheme(&self) -> SignatureScheme {
         self.scheme
     }
-}
-
-/// RSASSA-PSS-SIGN (RFC 8017 §8.1.1, EMSA-PSS-ENCODE in §9.1.1) with SHA-256, MGF1-SHA256 and a fixed 32-byte salt,
-/// as a raw `em^d mod n`: the crate's PSS signer wants a random source of an older `rand_core`.
-fn pss_sign(key: &::rsa::RsaPrivateKey, m_hash: &[u8]) -> Vec<u8> {
-    use ::rsa::traits::{PrivateKeyParts as _, PublicKeyParts as _};
-    let hash = SigHash::Sha256;
-    let n = key.n();
-    let len = key.size();
-    let em_bits = n.bits() - 1;
-    let em_len = em_bits.div_ceil(8);
-    let salt = [0x5au8; 32];
-    let h = hash.digest(&[&[0u8; 8], m_hash, &salt]);
-    let mut db = vec![0u8; em_len - salt.len() - h.len() - 2];
-    db.push(0x01);
-    db.extend_from_slice(&salt);
-    let mut mask = Vec::new();
-    let mut counter = 0u32;
-    while mask.len() < db.len() {
-        mask.extend(hash.digest(&[&h, &counter.to_be_bytes()]));
-        counter += 1;
-    }
-    for (byte, m) in db.iter_mut().zip(mask) {
-        *byte ^= m;
-    }
-    db[0] &= 0xff >> (8 * em_len - em_bits);
-    let em = [db, h, vec![0xbc]].concat();
-    let s = ::rsa::BigUint::from_bytes_be(&em)
-        .modpow(key.d(), n)
-        .to_bytes_be();
-    [vec![0u8; len - s.len()], s].concat()
 }
 
 // --- Connections in memory --------------------------------------------------------------------------------------

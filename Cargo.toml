@@ -107,8 +107,8 @@ aes-gcm = { version = "0.11", default-features = false, features = ["aes"] }
 x25519-dalek = { version = "3", default-features = false, features = ["static_secrets", "zeroize"] }
 p256 = { version = "0.14", default-features = false, features = ["std", "ecdsa", "ecdh", "precomputed-tables"] }
 p384 = { version = "0.14", default-features = false, features = ["std", "ecdsa", "ecdh", "precomputed-tables"] }
-# The stable 0.9 line; verification only (RUSTSEC-2023-0071 concerns private keys, deny.toml).
-rsa = { version = "0.9", default-features = false, features = ["std", "u64_digit", "sha2"] }
+# 0.10: constant-time private-key operations (RUSTSEC-2023-0071 fixed). app-tls only verifies; OpenPGP keys decrypt and sign (ADR 0020).
+rsa = { version = "0.10", default-features = false, features = ["std", "encoding", "getrandom", "pkcs1v15"] }
 directories = "6.0"
 # Mutexes that don't poison, so no crate needs its own lock-recovery helper (already in the tree via html5ever).
 parking_lot = "0.13"
